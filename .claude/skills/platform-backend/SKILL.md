@@ -74,6 +74,11 @@ Two loops, both started in the lifespan:
 - `core/scheduler.py`: the hourly clean-up, and the GitHub firmware check every
   `FIRMWARE_CHECK_HOURS` (`firmware/sync.py`; a failure is a warning). Periodic tasks there must be
   idempotent, short, and skip locked rows.
+- `firmware/updates.py`: one task per firmware update (the same exception as the poller, below):
+  started by the request, it holds no session while it waits, claims the device in
+  `devices/updating.py` (the poller pauses, `client_for` answers 409), and always records a result
+  and releases the device; the lifespan cancels running ones at stop and marks left-over rows
+  `interrupted` at start.
 - `devices/poller.py` and `devices/history.py`: device polling and log collection (user decision
   2026-11-27, the one exception; the collector subscribes to the bus before the poller starts). A supervisor keeps
   one task per registered device (`notify()` after an add or remove, a resync every 30 s); each task

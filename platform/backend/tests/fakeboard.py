@@ -7,6 +7,7 @@ timeouts) without the network.
 
 import asyncio
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -97,6 +98,15 @@ class FakeBoard:
     in_flight: int = 0
     max_in_flight: int = 0
     restarts: int = 0
+    # Firmware updates: the URLs it was given; after a POST /firmware it is silent for
+    # `flash_polls` requests, then back restarted on `flash_to` (default: the version in the URL).
+    firmware_urls: list[str] = field(default_factory=list)
+    flash_polls: int = 2
+    flash_to: str | None = None
+    ignore_firmware: bool = False  # takes the request and does nothing (no flash)
+    lose: set[str] = field(default_factory=set)  # paths whose answer never arrives
+    flashing: int = 0
+    _flash_version: str = ""
 
     def info(self) -> dict[str, Any]:
         return {
@@ -127,7 +137,17 @@ class FakeBoard:
                 await asyncio.sleep(self.delay_s)
             if self.unreachable:
                 raise httpx.ConnectTimeout("timed out", request=request)
-            return self.answer(request)
+            if self.flashing:
+                self.flashing -= 1
+                if not self.flashing:  # back from the restart
+                    self.sw_version = self._flash_version
+                    self.state = {**self.state, "uptime_s": 1, "rev": 1}
+                    self.restarts += 1
+                raise httpx.ConnectTimeout("flashing", request=request)
+            response = self.answer(request)
+            if request.url.path.removeprefix("/api/v1/") in self.lose:
+                raise httpx.ReadTimeout("answer lost", request=request)
+            return response
         finally:
             self.in_flight -= 1
 
@@ -151,6 +171,8 @@ class FakeBoard:
             return httpx.Response(200, json=body()) if body else error(404, "not_found")
         if path == "settings":
             return self.post_settings(json.loads(request.content or b"{}"))
+        if path == "firmware":
+            return self.firmware(json.loads(request.content or b"{}"))
         if path == "restart":
             self.restarts += 1
             return httpx.Response(200, json={"result": "restarting"})
@@ -174,6 +196,15 @@ class FakeBoard:
         state["rev"] += 1
         self.state = state
         return httpx.Response(200, json={"result": "ok", "state": state})
+
+    def firmware(self, body: dict[str, Any]) -> httpx.Response:
+        url = body.get("url", "")
+        self.firmware_urls.append(url)
+        if not self.ignore_firmware:
+            match = re.search(r"/[a-z]+-([0-9A-Za-z.+-]+)\.ota$", url)
+            self._flash_version = self.flash_to or (match.group(1) if match else self.sw_version)
+            self.flashing = self.flash_polls + 1  # the last silent one is the restart
+        return httpx.Response(200, json={"result": "flashing", "from": self.sw_version})
 
     def post_settings(self, body: dict[str, Any]) -> httpx.Response:
         if "token" in body:

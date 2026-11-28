@@ -15,6 +15,7 @@ from app.devices.client import DeviceClient, DeviceError, host_lock
 from app.devices.crypto import decrypt_token, encrypt_token
 from app.devices.drivers import device_type
 from app.devices.models import Device
+from app.devices.updating import ensure_idle
 
 log = logging.getLogger(__name__)
 
@@ -62,7 +63,7 @@ def apply_info(device: Device, info: dict[str, Any]) -> None:
     """Copy what `/info` says about the board onto its row."""
     device.name = _text(info, "name", 64) or device.device_id
     device.model = _text(info, "model", 128)
-    device.sw_version = _text(info, "sw_version", 32)
+    device.sw_version = _text(info, "sw_version", 48)  # as long as a catalogue version
     device.modem_fw = _text(info, "modem_fw", 32)
     device.mode = _text(info, "mode", 16)
     device.reset_reason = _text(info, "reset_reason", 32)
@@ -75,6 +76,8 @@ def device_token(device: Device) -> str | None:
 
 
 def client_for(device: Device) -> DeviceClient:
+    """The client for platform requests to a registered board; 409 while its firmware updates."""
+    ensure_idle(device.id)
     return DeviceClient(device.host, device_token(device))
 
 
@@ -179,6 +182,7 @@ async def _register(db: AsyncSession, host: str, info: dict[str, Any], token: st
 
 async def delete_device(db: AsyncSession, pk: int) -> None:
     device = await get_device(db, pk)
+    ensure_idle(device.id)  # its update task would finish on a removed device
     await db.delete(device)
     await db.commit()
     log.info("Removed device %s", device.device_id)
@@ -197,6 +201,7 @@ async def settle_token(db: AsyncSession, device: Device) -> bool:
     """After a rotation the board did not confirm, two tokens are stored: find the one the board
     accepts and keep only that one. True when settled (or nothing was pending); False when the board
     accepts neither right now (both stay stored)."""
+    ensure_idle(device.id)
     if device.token_previous_encrypted is None:
         return True
     current = device_token(device)

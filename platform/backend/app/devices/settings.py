@@ -31,6 +31,7 @@ from app.devices.service import (
     get_device,
     settle_token,
 )
+from app.devices.updating import ensure_idle
 from app.users.models import User
 
 log = logging.getLogger(__name__)
@@ -233,6 +234,7 @@ async def reveal_token(db: AsyncSession, device_pk: int, user: User) -> dict[str
 
 
 async def _new_host(device: Device, host: str) -> None:
+    ensure_idle(device.id)
     try:
         info = check_info(await DeviceClient(host).info())
     except DeviceError as exc:
@@ -250,6 +252,7 @@ async def update_device(
     new_host = host or device.host
     params = {"host": new_host, "token": token is not None}
     try:
+        ensure_idle(device.id)  # else the check waits behind the update and meets it flashing
         if new_host != device.host:
             await _new_host(device, new_host)
         if token is not None:

@@ -87,6 +87,11 @@ class Settings(BaseSettings):
     firmware_check_hours: float = Field(default=6, ge=1, le=168)  # the scheduler turns hourly
     firmware_dir: str = "/data/firmware"
     firmware_max_bytes: int = 1_048_576  # a .ota or .bin upload; the UNO R4 has 256 KB of flash
+    # The app's address as the boards reach it (`http://10.1.1.20:8000`): they download updates from
+    # it. Empty: updates are refused (409 device_base_url_missing); nothing else needs it.
+    device_base_url: str = Field(
+        default="", max_length=48, pattern=r"^(http://[A-Za-z0-9.-]+(:[0-9]{1,5})?)?$"
+    )
 
 
 DEFAULT_SECRET_KEY = Settings.model_fields["secret_key"].default

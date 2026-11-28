@@ -56,6 +56,12 @@ def fresh_state():
     from app.devices.bus import bus
 
     bus.reset()
+    from app.devices import updating
+    from app.firmware import download, updates
+
+    updating.reset()
+    download.reset()
+    updates._tasks.clear()
     blocked_domains.cache_clear()
     ratelimit._trusted_networks.cache_clear()
     yield

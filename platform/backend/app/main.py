@@ -16,6 +16,8 @@ from app.core.logging import configure_logging
 from app.devices import history, poller
 from app.devices.router import events_router
 from app.devices.router import router as devices_router
+from app.firmware import updates as firmware_updates
+from app.firmware.download import router as firmware_download_router
 from app.firmware.limits import UploadLimitMiddleware
 from app.firmware.router import router as firmware_router
 from app.spa import mount_spa
@@ -27,10 +29,12 @@ from app.users.router import router as users_router
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     async with get_sessionmaker()() as db:
         await ensure_admin(db)
+    await firmware_updates.recover()
     cleanup = scheduler.start()
     collecting = history.start()  # subscribes before the poller publishes
     polling = poller.start()
     yield
+    await firmware_updates.stop()  # before the poller: an update releases its device
     await poller.stop(polling)
     await history.stop(collecting)
     await scheduler.stop(cleanup)
@@ -66,6 +70,8 @@ def create_app() -> FastAPI:
     app.include_router(devices_router, prefix="/api")
     app.include_router(events_router, prefix="/api")
     app.include_router(firmware_router, prefix="/api")
+    app.include_router(firmware_download_router, prefix="/api")
+    app.include_router(firmware_updates.router, prefix="/api")
     mount_spa(app, settings.static_dir)
     return app
 

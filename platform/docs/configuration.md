@@ -120,6 +120,7 @@ in `$DATA_PATH/postgres`.
 | `FIRMWARE_DIR` | `/data/firmware` | Where the files are kept inside the container: `$DATA_PATH/firmware` on the host (`docker-compose.yml`). Not set by hand. |
 | `FIRMWARE_MAX_BYTES` | `1048576` | Largest file an admin can upload (`.ota` or `.bin`). |
 | `GITHUB_API_URL` | `https://api.github.com` | GitHub API base. Changed only by tests (e2e points it nowhere). |
+| `DEVICE_BASE_URL` | empty | The app's address as the boards reach it, `http://<LAN IP>:<APP_PORT>` (plain HTTP, no path, at most 48 characters). A board downloads its update from `<this>/api/firmware/download/<ticket>/…`. Empty: updates answer 409 `device_base_url_missing`. On the Synology: its LAN IP and `APP_PORT`, not the HTTPS proxy address. |
 
 ### Device simulators (development only)
 
@@ -145,8 +146,8 @@ network; Container Manager needs no extra setting); nothing else is needed.
   token). Reserving their addresses on the router avoids the question.
 - The boards accept one connection at a time; the app never sends them two requests at once. Keep
   other heavy pollers off them.
-- Firmware updates (phase 3) will need the opposite direction too: the boards download from the app's
-  LAN address and port (`DEVICE_BASE_URL`), so that port must be open to them.
+- Firmware updates need the opposite direction too: the boards download from the app's LAN address
+  and port (`DEVICE_BASE_URL`), so that port must be open to them.
 
 ## HTTPS behind a reverse proxy
 

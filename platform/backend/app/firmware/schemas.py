@@ -61,3 +61,32 @@ class FirmwareList(BaseModel):
 class SyncOut(BaseModel):
     added: list[FirmwareOut]
     checked_at: datetime
+
+
+class UpdateIn(BaseModel):
+    version: Version
+    source: Source | None = None  # a release first when both have the version
+
+
+class UpdateOut(BaseModel):
+    id: int
+    from_version: str
+    to_version: str
+    source: Source
+    started_at: datetime
+    finished_at: datetime | None
+    # null while it runs; ok, failed:<code>, wrong_version, timeout, interrupted
+    result: str | None
+    by: Ref | None
+
+
+class DeviceFirmwareOut(BaseModel):
+    """Home Assistant's `update` entity, plus the last update."""
+
+    installed_version: str | None
+    latest_version: str | None  # the newest stable release: test versions never count
+    release_summary: str | None
+    release_url: str | None
+    in_progress: bool
+    update_available: bool
+    last_update: UpdateOut | None

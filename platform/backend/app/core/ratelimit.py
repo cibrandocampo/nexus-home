@@ -57,6 +57,7 @@ SCAN_USER = RateLimit("scan_user", 30, 3600)  # each one probes up to 1024 addre
 COMMAND_USER = RateLimit("command_user", 30, 60)  # a door or light command reaches a board
 DEVICE_TOKEN_USER = RateLimit("device_token_user", 20, 3600)  # rotate, reveal or re-enter a token
 FIRMWARE_USER = RateLimit("firmware_user", 30, 3600)  # GitHub syncs and uploads
+FIRMWARE_UPDATE_USER = RateLimit("firmware_update_user", 20, 3600)  # updates started
 ALL = (
     LOGIN_START_IP,
     LOGIN_EMAIL,
@@ -68,6 +69,7 @@ ALL = (
     COMMAND_USER,
     DEVICE_TOKEN_USER,
     FIRMWARE_USER,
+    FIRMWARE_UPDATE_USER,
 )
 
 
