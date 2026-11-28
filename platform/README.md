@@ -18,7 +18,10 @@ manages everything). It started from a template: see [TEMPLATE.md](TEMPLATE.md).
 - **Administration** (role `admin`): find the boards with a scan of the LAN or add one by address (a
   new board without an access token gets one), remove them, change their stored settings, restart
   them, show or change their token. Device tokens are stored encrypted (`DEVICE_TOKEN_KEY`).
-- Firmware updates from the platform come in phase 3.
+- **Firmware** (role `admin`): releases from GitHub (`garage-v<version>`, checked every few hours)
+  and uploaded builds (test versions, apart); a device's page installs one: the board downloads it from
+  the platform (`DEVICE_BASE_URL`), restarts and is followed to the end. Users see that an update is
+  available. Shaped like Home Assistant's `update` entity.
 
 Devices are polled every 2 s (`GET /api/v1/state` of each board); the boards' own API is described
 in each device's README (`devices/garage-iot-controller/README.md`).
@@ -42,3 +45,4 @@ end-to-end suite, migrations, production image).
 
 One app container and PostgreSQL, with `docker-compose.yml` and `.env` (Synology Container Manager or
 any Docker host). Every variable, HTTPS and backups: [docs/configuration.md](docs/configuration.md).
+Step by step on a Synology: [docs/deployment.md](docs/deployment.md).

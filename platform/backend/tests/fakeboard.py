@@ -105,6 +105,7 @@ class FakeBoard:
     flash_to: str | None = None
     ignore_firmware: bool = False  # takes the request and does nothing (no flash)
     lose: set[str] = field(default_factory=set)  # paths whose answer never arrives
+    boot_uptime: int = 1  # its uptime when back from the restart
     flashing: int = 0
     _flash_version: str = ""
 
@@ -141,7 +142,7 @@ class FakeBoard:
                 self.flashing -= 1
                 if not self.flashing:  # back from the restart
                     self.sw_version = self._flash_version
-                    self.state = {**self.state, "uptime_s": 1, "rev": 1}
+                    self.state = {**self.state, "uptime_s": self.boot_uptime, "rev": 1}
                     self.restarts += 1
                 raise httpx.ConnectTimeout("flashing", request=request)
             response = self.answer(request)

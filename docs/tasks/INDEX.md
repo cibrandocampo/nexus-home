@@ -50,7 +50,7 @@ Plan: [docs/plans/platform-middleware.md](../plans/platform-middleware.md) · Br
 | T019 | Simulator: firmware updates | — | Completed | Approved |
 | T020 | Firmware updates from the platform | T018, T019 | Completed | Approved |
 | T021 | Frontend: firmware | T020 | Completed | Approved |
-| T022 | Firmware end-to-end, deployment docs, a real OTA on the bench board | T016, T021 | Pending | — |
+| T022 | Firmware end-to-end, deployment docs, a real OTA on the bench board | T016, T021 | Completed (bench: user) | Approved (bench: user) |
 
 ```
 T016 ───────────────────────────────────────┐

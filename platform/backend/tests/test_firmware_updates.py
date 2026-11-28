@@ -561,3 +561,25 @@ async def test_a_poll_racing_the_claim_is_skipped_not_failed(device, board, monk
     assert (delay, polling.failures) == (settings().poll_interval_s, 0)
     assert len(board.requests) == requests
     assert (await stored_device()).online is True
+
+
+async def test_a_restart_is_seen_by_an_uptime_below_the_last_one_read(
+    client, board, catalogue, admin
+):
+    """A board whose clock runs fast (the simulators at SIM_SPEED 10) is back with an uptime above
+    the time since the request, but below the uptime read before it (100 s)."""
+    _, headers = admin
+    board.boot_uptime = 50
+
+    response = await install(client, headers)
+
+    assert (await finished(response.json()["id"])).result == "ok"
+
+
+async def test_an_uptime_above_both_is_not_a_restart(client, board, catalogue, admin):
+    _, headers = admin
+    board.boot_uptime = 500
+
+    response = await install(client, headers)
+
+    assert (await finished(response.json()["id"])).result == "timeout"

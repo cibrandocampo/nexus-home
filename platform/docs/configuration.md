@@ -17,8 +17,9 @@ limits off).
 
 Updating: change `APP_TAG` if needed, then `docker compose pull && docker compose up -d`.
 
-The app container runs as a non-root user with a read-only filesystem; only the database writes to disk,
-in `$DATA_PATH/postgres`.
+The app container runs as a non-root user with a read-only filesystem; it writes only firmware files, in
+`$DATA_PATH/firmware`; the database writes in `$DATA_PATH/postgres`. Step by step on a Synology:
+[deployment.md](deployment.md).
 
 ## Variables
 

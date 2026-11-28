@@ -210,7 +210,8 @@ bench-board checks wait for the board to be plugged in.
 10. Frontend: device list, device page (entities, commands, state), history, scan/add, settings.
 11. E2E against the simulator for all of the above; bench-board checks.
 
-**Phase 3 — Firmware** (`feat/platform-firmware`)
+**Phase 3 — Firmware** (`feat/platform-firmware`) — implemented 2026-11-28 in T016–T022 (PR #10); the
+first real release and the bench-board OTA wait for the user.
 12. Release workflow in nexus-home (tag `garage-v<version>`), GitHub sync, upload + `.bin` → `.ota`,
     update flow, firmware pages, their E2E; deployment docs; a real OTA update on the bench board.
 

@@ -261,7 +261,12 @@ async def _update(
         try:
             state = await watcher.state()
             uptime = state.get("uptime_s")
-            if isinstance(uptime, int) and uptime < loop.time() - sent + RESTART_SLACK_S:
+            if isinstance(uptime, int) and (
+                uptime < loop.time() - sent + RESTART_SLACK_S
+                # or below the uptime the poller last read (a board whose clock runs fast, like the
+                # simulators at SIM_SPEED > 1, or a slow poll here)
+                or (device.uptime_s is not None and uptime < device.uptime_s)
+            ):
                 info = check_info(await watcher.info())
                 if info["id"] != device.device_id:
                     return "failed:device_mismatch", None

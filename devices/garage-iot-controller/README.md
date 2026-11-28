@@ -388,7 +388,11 @@ rollback.
 
 ## Firmware update over the network
 
-No cable needed: from a computer on the same network,
+From the platform (`platform/`, admins): a device's settings page installs a published release or an
+uploaded build; the platform serves the file to the board (`DEVICE_BASE_URL`) and follows it to the end,
+as `tools/update.sh` does below.
+
+Without the platform, and with no cable either: from a computer on the same network,
 
 ```sh
 make update ip=<controller-ip> [version=x.y.z]     # token from $GARAGE_TOKEN, or asked for
