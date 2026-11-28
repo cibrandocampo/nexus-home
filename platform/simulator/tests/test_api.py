@@ -240,10 +240,6 @@ def test_restart_reboots_after_the_answer(board: Board):
     assert [e["event"] for e in board.events()][-1] == "boot"
 
 
-def test_firmware_updates_are_not_simulated_yet(board: Board):
-    assert code(board.post("firmware", json={"url": "http://x/y.ota"})) == (501, "not_simulated")
-
-
 def test_offline_hook_silences_the_board(board: Board):
     board.hook("offline", {"seconds": 30})
     assert board.device.down_for() == pytest.approx(30)

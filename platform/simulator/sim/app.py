@@ -4,7 +4,7 @@ checks (method, origin, token) and error envelope. Test hooks live under /sim/ (
 
 Configuration (environment): SIM_ID (garage-<6 hex>), SIM_TOKEN (empty = no token, as a new board),
 SIM_NAME, SIM_VERSION, SIM_SPEED (simulated seconds per real second), SIM_LIGHT_LEVEL, SIM_IP,
-SIM_RESTART_S, SIM_HOOKS.
+SIM_RESTART_S, SIM_FLASH_S, SIM_HOOKS.
 """
 
 import asyncio
@@ -18,6 +18,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
+from sim import firmware
 from sim.device import Device, DeviceError, Identity
 from sim.garage import Settings
 
@@ -54,6 +55,7 @@ def device_from_env(env: os._Environ | dict = os.environ) -> Device:
         Settings(name=env.get("SIM_NAME", "Garage"), token=env.get("SIM_TOKEN", "")),
         speed=float(env.get("SIM_SPEED", "1")),
         restart_s=float(env.get("SIM_RESTART_S", "2")),
+        flash_s=float(env.get("SIM_FLASH_S", "20")),
     )
     device.garage.base_light_level = int(env.get("SIM_LIGHT_LEVEL", "400"))
     return device
@@ -121,7 +123,14 @@ def make_app(device: Device, hooks: bool = True, background: bool = True) -> Sta
         if path == "restart":
             return answer(200, device.restart())
         if path == "firmware":
-            return error(501, "not_simulated", "Firmware updates are not simulated yet")
+            # The board answers only after its module downloaded and verified the file.
+            url = device.firmware_url(body)
+            try:
+                await firmware.fetch(url)
+            except firmware.FirmwareError as e:
+                raise device.firmware_failed(e.code) from None
+            device.sync()
+            return answer(200, device.start_flash(url))
         return answer(200, device.command(path, request.url.query or None, body))
 
     async def hook(request: Request) -> Response:
@@ -163,6 +172,8 @@ def make_app(device: Device, hooks: bool = True, background: bool = True) -> Sta
             device.go_offline(float(body.get("seconds", 10)))
         elif name == "fail_next_save":
             device.fail_next_save = True
+        elif name == "firmware_fail":
+            device.fail_next_firmware = str(body.get("code", "download_failed"))
         elif name == "power_cycle":
             device.power_cycle()
         else:

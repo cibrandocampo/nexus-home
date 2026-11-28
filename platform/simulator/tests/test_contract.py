@@ -11,8 +11,10 @@ import os
 import re
 from pathlib import Path
 
-import pytest
+import httpx2
 from conftest import Board
+
+from sim import firmware
 
 CONTRACT = Path(os.environ.get("CONTRACT_DIR", "/contract"))
 README = (CONTRACT / "README.md").read_text()
@@ -20,11 +22,7 @@ HTTP_CPP = (CONTRACT / "firmware" / "http.cpp").read_text()
 API = README[README.index("## API") : README.index("### Home Assistant mapping")]
 
 # Codes the README's error table lists that a test cannot produce, and why.
-NOT_PRODUCIBLE = {
-    # Firmware updates are simulated in phase 3 (the simulator answers 501 not_simulated).
-    "server_unreachable",
-    "file_not_found",
-}
+NOT_PRODUCIBLE: set[str] = set()  # every documented code is produced
 
 
 def json_blocks(text: str) -> list[str]:
@@ -112,6 +110,7 @@ def test_events_sources_and_reasons_are_documented(board: Board):
     for e in board.events():
         assert e["event"] in documented_list("event")
         assert e["source"] in documented_list("source")
+    assert "firmware_update_failed" in documented_list("event")  # logged by a failed update
     reasons_table = set(re.findall(r"^\| `([a-z_]+)` \|", API, flags=re.M))
     for e in g.log:
         assert e.reason == "none" or e.reason in reasons_table
@@ -125,6 +124,12 @@ def error_table() -> dict[str, int]:
         for c in re.findall(r"`([a-z_]+\*?)`", row):
             statuses[c.rstrip("*")] = int(status)
     return statuses
+
+
+def _raise_or(answer):
+    if isinstance(answer, Exception):
+        raise answer
+    return answer
 
 
 def produce(board: Board) -> dict[str, int]:
@@ -155,6 +160,15 @@ def produce(board: Board) -> dict[str, int]:
         keep(board.post("settings", json=body))
     board.hook("fail_next_save")
     keep(board.post("settings", json={"name": "Lost"}))
+    # Firmware (refused while the door moves: let it stop): nothing answers the URL, then a server
+    # without the file.
+    board.wait(45)
+    for answer in (httpx2.ConnectError("refused"), httpx2.Response(404)):
+        firmware.transport = httpx2.MockTransport(lambda _r, a=answer: _raise_or(a))
+        try:
+            keep(board.post("firmware", json={"url": "http://10.9.9.9/garage-9.9.9.ota"}))
+        finally:
+            firmware.transport = None
     return out
 
 
@@ -185,8 +199,3 @@ def test_http_cpp_answers_the_documented_statuses():
         ):  # transport and setup mode: not in the table
             continue
         assert expected == int(status), c
-
-
-@pytest.mark.parametrize("code", sorted(NOT_PRODUCIBLE))
-def test_exemptions_are_still_documented(code):
-    assert code in error_table()

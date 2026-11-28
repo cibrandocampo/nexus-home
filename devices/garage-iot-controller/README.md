@@ -264,7 +264,7 @@ The web page shows them as "what happened" with the cause below, for example
 - `t` is the uptime in seconds when the event happened: `uptime_s - t` is how long ago.
 - `event`: `boot`, `door_closed`, `door_opening`, `door_open`, `door_closing`, `close_failed`, `light_on`,
   `light_off`, `night`, `day`, `button_ignored`, `wifi_up`, `wifi_down`, `watchdog_reset`, `settings_changed`,
-  `settings_save_failed`, `wifi_changed`, `wifi_change_failed` or `setup_mode`.
+  `settings_save_failed`, `wifi_changed`, `wifi_change_failed`, `setup_mode` or `firmware_update_failed`.
   A button press that fires the relay is logged as the door event it causes; `button_ignored` is a press
   that came less than 1.2 s after the previous pulse. `close_failed` replaces `door_open` when a close times out.
 - `source`: `button` (push button or remote), `api`, `sensor` (detected by the closed sensor, not started by the board), `auto`

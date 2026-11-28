@@ -29,6 +29,7 @@ when the simulator drifts. The Platform workflow runs when either file changes.
 | `SIM_LIGHT_LEVEL` | `400` | Light sensor level (higher = darker; night from 700) |
 | `SIM_IP` | the container's address | `wifi.ip` in the state |
 | `SIM_RESTART_S` | `2` | Real seconds it stays silent after `/restart` |
+| `SIM_FLASH_S` | `20` | Real seconds it stays silent while a firmware update flashes |
 | `SIM_HOOKS` | `1` | `0` turns the test hooks off |
 
 ## Test hooks (not on real boards)
@@ -43,6 +44,7 @@ when the simulator drifts. The Platform workflow runs when either file changes.
 | `/sim/light_level` | `{"level": 900}` | Sets the light sensor level |
 | `/sim/offline` | `{"seconds": 10}` | Stops answering for that long (requests hang, as an unreachable board) |
 | `/sim/fail_next_save` | — | The next settings change answers 500 `save_failed` |
+| `/sim/firmware_fail` | `{"code": "storage_error"}` | The next firmware update fails with that code (after its download) |
 | `/sim/power_cycle` | — | Restarts now with `reset_reason` `power` |
 
 `GET /sim/status` shows the physical door (position, motion, obstruction), the uptime and the speed.
@@ -66,7 +68,10 @@ The board does not parse JSON: it finds `"key":` in the raw body and reads the v
 - A WiFi network change always works: the board answers `testing_wifi` (old network, `wifi_trying`),
   stays silent for `SIM_RESTART_S` and comes back on the new one (`wifi_up`, `wifi_changed`); a network
   that fails (`wifi_change_failed` after 60 s on a board) is not simulated.
-- Firmware updates: `/firmware` answers 501 `not_simulated` (platform phase 3 adds them).
+- The version a firmware update installs: a board runs what its image holds; the simulator takes it from
+  the file name (`garage-<version>.ota`) and keeps its version for any other name. The download is
+  real (HEAD, then GET, then the `.ota` header's length, CRC and magic, as the WiFi module checks them)
+  and so are its errors; the flash is `SIM_FLASH_S` of silence and a restart with `reset_reason` `pin`.
 - The transport limits of the board's server: requests over 1 KB (413 `too_large`), one connection at a
   time with `Connection: close`, and its 1.5 s read timeout. A real board is slower and serial: a
   client must not rely on the simulator's concurrency or speed.
