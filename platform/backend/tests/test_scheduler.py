@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
@@ -109,6 +110,7 @@ async def test_cleanup_forgets_idle_rate_limit_keys(db, monkeypatch):
 async def test_loop_runs_the_cleanup_until_stopped(monkeypatch):
     calls = AsyncMock()
     monkeypatch.setattr(scheduler, "cleanup", calls)
+    monkeypatch.setattr(scheduler, "sync_firmware", AsyncMock())
 
     task = scheduler.start(interval=0.01)
     await asyncio.sleep(0.05)
@@ -121,6 +123,7 @@ async def test_loop_runs_the_cleanup_until_stopped(monkeypatch):
 async def test_a_failing_cleanup_does_not_stop_the_loop(monkeypatch, caplog):
     calls = AsyncMock(side_effect=RuntimeError("boom"))
     monkeypatch.setattr(scheduler, "cleanup", calls)
+    monkeypatch.setattr(scheduler, "sync_firmware", AsyncMock())
 
     task = scheduler.start(interval=0.01)
     await asyncio.sleep(0.05)
@@ -244,3 +247,29 @@ async def test_cleanup_raises_other_database_errors(db, monkeypatch):
 
     with pytest.raises(DBAPIError):
         await scheduler.cleanup(db)
+
+
+async def test_the_loop_checks_github_at_start_then_every_firmware_check_hours(monkeypatch):
+    monkeypatch.setattr(scheduler, "cleanup", AsyncMock())
+    sync = AsyncMock()
+    monkeypatch.setattr(scheduler, "sync_firmware", sync)
+    clock = {"now": 1000.0}
+    loop = asyncio.get_running_loop()
+    monkeypatch.setattr(loop, "time", lambda: clock["now"])
+    turns = 0
+    real_sleep = asyncio.sleep
+
+    async def sleep(seconds):
+        nonlocal turns
+        turns += 1
+        clock["now"] += 3600  # one clean-up interval per turn
+        await real_sleep(0)
+        if turns == 13:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(scheduler.asyncio, "sleep", sleep)
+    with contextlib.suppress(asyncio.CancelledError):
+        await scheduler._loop(3600)
+
+    # FIRMWARE_CHECK_HOURS defaults to 6: turns 0, 6 and 12 of 13.
+    assert sync.await_count == 3

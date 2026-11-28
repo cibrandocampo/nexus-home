@@ -22,6 +22,7 @@ from app.devices.bus import Rebooted, StateChanged, WentOffline, WentOnline, bus
 from app.devices.client import DeviceError
 from app.devices.models import Device
 from app.devices.service import apply_info, check_info, client_for
+from app.devices.updating import BUSY, is_updating
 
 log = logging.getLogger(__name__)
 
@@ -81,6 +82,10 @@ class DevicePoller:
 
     async def poll_once(self) -> float | None:
         settings = get_settings()
+        if is_updating(self.device_pk):
+            # Flashing and restarting: silent on purpose, so no failed poll and no offline flag.
+            # The update follows the board itself; polling resumes when it ends.
+            return settings.poll_interval_s
         async with get_sessionmaker()() as db:
             snapshot = await db.get(Device, self.device_pk)  # detached on close, fields loaded
         if snapshot is None:
@@ -88,6 +93,8 @@ class DevicePoller:
         try:
             answer: Answer | Exception = await _ask(snapshot)
         except (DeviceError, AppError) as exc:
+            if exc is BUSY:  # an update claimed it after the check above: a skipped poll
+                return settings.poll_interval_s
             answer = exc
         async with get_sessionmaker()() as db:
             device = await db.get(Device, self.device_pk)

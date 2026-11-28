@@ -33,7 +33,25 @@ class Rebooted:
     uptime_s: int
 
 
-Event = StateChanged | WentOnline | WentOffline | Rebooted
+@dataclass(frozen=True)
+class UpdateStarted:
+    """A firmware update began (Home Assistant's `update` entity: `in_progress` on)."""
+
+    device_pk: int
+    update_id: int
+    version: str
+
+
+@dataclass(frozen=True)
+class UpdateFinished:
+    """It ended: `result` is `ok`, `failed:<code>`, `wrong_version`, `timeout` or `interrupted`."""
+
+    device_pk: int
+    update_id: int
+    result: str
+
+
+Event = StateChanged | WentOnline | WentOffline | Rebooted | UpdateStarted | UpdateFinished
 
 
 class Bus:

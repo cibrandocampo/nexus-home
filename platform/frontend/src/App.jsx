@@ -27,6 +27,9 @@ const HistoryPage = lazy(() =>
 const DevicesPage = lazy(() =>
   import('./pages/admin/DevicesPage').then((module) => ({ default: module.DevicesPage })),
 );
+const FirmwarePage = lazy(() =>
+  import('./pages/admin/FirmwarePage').then((module) => ({ default: module.FirmwarePage })),
+);
 const DeviceSettingsPage = lazy(() =>
   import('./pages/admin/DeviceSettingsPage').then((module) => ({
     default: module.DeviceSettingsPage,
@@ -49,6 +52,7 @@ export function AppRoutes() {
               <Route path="/admin/users" element={<UsersPage />} />
               <Route path="/admin/devices" element={<DevicesPage />} />
               <Route path="/admin/devices/:id" element={<DeviceSettingsPage />} />
+              <Route path="/admin/firmware" element={<FirmwarePage />} />
             </Route>
             <Route element={<RequireRole min="user" />}>
               <Route index element={<HomePage />} />

@@ -22,7 +22,7 @@ const TABS = [
     to: '/admin/devices',
     icon: Router,
     label: 'nav.devices',
-    match: ['/admin/devices/*'],
+    match: ['/admin/devices/*', '/admin/firmware'],
     min: 'admin',
   },
   { to: '/admin/users', icon: Users, label: 'nav.users', match: ['/admin/users/*'], min: 'admin' },

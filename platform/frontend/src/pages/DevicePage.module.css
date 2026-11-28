@@ -25,3 +25,11 @@
   vertical-align: -0.15em;
   margin-inline-end: 0.35em;
 }
+
+.version {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+}

@@ -30,16 +30,17 @@ Errors in use:
 
 | Status | Codes |
 |---|---|
-| 400 | `invalid_request`, `invalid_credentials`, `weak_password`, `password_required`, `password_not_allowed`, `method_mismatch`, `disposable_email`, `device_token_invalid` (on add), `device_token_required`, `invalid_duration` and the board's other `invalid_*` setting codes, `scan_too_large`, `invalid_scan_ranges` (bad `SCAN_RANGES`) |
+| 400 | `invalid_request`, `invalid_credentials`, `weak_password`, `password_required`, `password_not_allowed`, `method_mismatch`, `disposable_email`, `device_token_invalid` (on add), `device_token_required`, `invalid_duration` and the board's other `invalid_*` setting codes, `scan_too_large`, `invalid_scan_ranges` (bad `SCAN_RANGES`), `invalid_firmware` (not a .ota or .bin the board can take) |
 | 401 | `unauthorized`, `token_expired`, `refresh_in_progress` (another tab is rotating: retry) |
-| 403 | `forbidden`, `account_disabled` |
-| 404 | `user_not_found`, `device_not_found`, `entity_not_found`, `command_not_found`, `settings_not_supported`, `device_has_no_token`, `not_found` |
+| 403 | `forbidden`, `account_disabled`, `release_firmware` (only uploads are removed) |
+| 404 | `user_not_found`, `device_not_found`, `entity_not_found`, `command_not_found`, `settings_not_supported`, `device_has_no_token`, `not_found`, `firmware_not_found` |
 | 405 | `method_not_allowed` (wrong method on an existing route) |
-| 409 | `email_taken`, `last_admin`, `cannot_delete_self`, `scan_in_progress`, `device_exists`, `device_offline`, `door_busy` (passed through from the board), `device_mismatch` (another board at that host), `device_token_invalid` (stored token refused by the board), `device_token_unreadable` (`DEVICE_TOKEN_KEY` changed) |
-| 422 | `validation_error`, `not_a_device`, `invalid_params` (parameters on a command that takes none) |
+| 409 | `email_taken`, `last_admin`, `cannot_delete_self`, `scan_in_progress`, `device_exists`, `device_offline`, `door_busy` (passed through from the board), `device_mismatch` (another board at that host), `device_token_invalid` (stored token refused by the board), `device_token_unreadable` (`DEVICE_TOKEN_KEY` changed), `sync_in_progress`, `firmware_exists`, `update_in_progress` (a firmware update runs: the device takes no other request), `device_base_url_missing` |
+| 422 | `validation_error`, `not_a_device`, `invalid_params` (parameters on a command that takes none), `unknown_device_type` |
+| 413 | `file_too_large` (a firmware upload over `FIRMWARE_MAX_BYTES`; checked as the body arrives) |
 | 429 | `rate_limited` (with `Retry-After`), `locked` (password lockout) |
 | 500 / 503 | `internal_error` / `database_unavailable` |
-| 502 | `device_unreachable` (the board did not answer), `device_error` (it answered an unexpected error), `device_save_failed`, `device_token_unconfirmed`, `device_token_unchanged` |
+| 502 | `device_unreachable` (the board did not answer), `device_error` (it answered an unexpected error), `device_save_failed`, `device_token_unconfirmed`, `device_token_unchanged`, `github_unreachable` |
 
 A Starlette `HTTPException` would map to `bad_request` (400) or the generic `http_error`; no endpoint
 raises one — use `AppError`.

@@ -25,7 +25,7 @@ class Device(Base):
     # admin with the current one, and settled (service.settle_token) by the next rotation, command,
     # settings read or change, restart, or a re-entered token.
     token_previous_encrypted: Mapped[str | None] = mapped_column(String(512))
-    sw_version: Mapped[str] = mapped_column(String(32), default="")
+    sw_version: Mapped[str] = mapped_column(String(48), default="")
     modem_fw: Mapped[str] = mapped_column(String(32), default="")
     mode: Mapped[str] = mapped_column(String(16), default="")
     reset_reason: Mapped[str] = mapped_column(String(32), default="")

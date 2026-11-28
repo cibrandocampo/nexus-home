@@ -32,9 +32,25 @@ export function makeUser(overrides = {}) {
 export const withSession = (user = makeUser()) =>
   http.post('/api/auth/refresh', () => HttpResponse.json({ access_token: 'token', user }));
 
+// GET /api/devices/{id}/firmware: Home Assistant's `update` entity.
+export function noUpdate(overrides = {}) {
+  return {
+    installed_version: '2.0.6',
+    latest_version: '2.0.6',
+    release_summary: null,
+    release_url: null,
+    in_progress: false,
+    update_available: false,
+    last_update: null,
+    ...overrides,
+  };
+}
+
 // Defaults: nobody is logged in and sign-up is closed. Tests override with server.use(...).
 export const server = setupServer(
   http.post('/api/auth/refresh', unauthorized),
   http.get('/api/auth/config', () => HttpResponse.json({ allow_self_signup: false })),
   http.get('/api/devices', () => HttpResponse.json({ items: [], total: 0, page: 1, size: 100 })),
+  // A device with nothing to update (pages show the firmware next to the version).
+  http.get('/api/devices/:id/firmware', () => HttpResponse.json(noUpdate())),
 );

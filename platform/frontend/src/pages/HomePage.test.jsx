@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../App';
 import { makeDevice, page } from '../test/devices';
 import { renderWithProviders } from '../test/render';
-import { apiError, makeUser, server, withSession } from '../test/server';
+import { apiError, makeUser, noUpdate, server, withSession } from '../test/server';
 
 function showDevices(...devices) {
   server.use(http.get('/api/devices', () => HttpResponse.json(page(devices))));
@@ -234,3 +234,47 @@ describe('dashboard', () => {
 });
 
 const ENTITY_SENSOR = { id: 'level', type: 'sensor', state: 'level' };
+
+describe('dashboard firmware notice', () => {
+  const available = noUpdate({ latest_version: '2.0.7', update_available: true });
+
+  it('shows admins that an update is available, with the way to install it', async () => {
+    server.use(
+      withSession(makeUser({ role: 'admin' })),
+      http.get('/api/devices/1/firmware', () => HttpResponse.json(available)),
+    );
+    showDevices(makeDevice());
+    renderWithProviders(<AppRoutes />);
+
+    const link = await (
+      await card()
+    ).findByRole('link', {
+      name: 'Garage: update available (2.0.7). Open its settings.',
+    });
+    expect(link).toHaveAttribute('href', '/admin/devices/1');
+    expect(link).toHaveTextContent('Update available: 2.0.7');
+  });
+
+  it('shows nothing when the firmware is current, and never asks for users', async () => {
+    const asked = [];
+    server.use(
+      withSession(makeUser({ role: 'admin' })),
+      http.get('/api/devices/:id/firmware', ({ params }) => {
+        asked.push(params.id);
+        return HttpResponse.json(noUpdate());
+      }),
+    );
+    showDevices(makeDevice());
+    const { unmount } = renderWithProviders(<AppRoutes />);
+    const garage = await card();
+    await waitFor(() => expect(asked).toEqual(['1']));
+    expect(garage.queryByText(/Update available/)).toBeNull();
+    unmount();
+
+    asked.length = 0;
+    server.use(withSession(makeUser({ role: 'user' })));
+    renderWithProviders(<AppRoutes />);
+    await card();
+    expect(asked).toEqual([]);
+  });
+});

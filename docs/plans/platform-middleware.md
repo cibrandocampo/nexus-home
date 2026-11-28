@@ -133,6 +133,25 @@ theme and time zone, Docker, end-to-end tests and CI.
   refused while the door moves (the device answers 409). Each update is recorded (who, from, to,
   result, duration).
 - `tools/update.sh` stays for the bench and for when the platform is down.
+- **Test versions (2026-11-28)**: GitHub pre-releases (`garage-v2.1.0-rc1`) and uploaded files are
+  shown to admins apart, marked "test", installable on purpose; they never count as the latest version
+  (neither for the "update available" notice nor for Home Assistant).
+- **Downgrades (2026-11-28)**: an admin may install any available version; an older one than the
+  installed is allowed after a warning in the confirmation (the board has no rollback of its own).
+- **Home Assistant (2026-11-28, user rule: every design must map onto HA)**: each device's firmware is
+  shaped like HA's `update` entity: `installed_version` (the board's `sw_version`), `latest_version`
+  (newest stable release for its type), `release_summary` and `release_url`, `in_progress`, and
+  "install" with an optional version. The API answers that shape per device, and update progress and
+  results go through the event bus, so an HA adapter maps them 1:1 later.
+- **Release trust (2026-11-28)**: releases come from this public repository over TLS, checked against
+  their own `SHA256SUMS` and the .ota header. That is integrity, not authorship: whoever can publish a
+  release in the repository can ship firmware. Accepted for a one-maintainer repository; signing
+  (e.g. minisign) is the step up if that changes.
+- **Catalogue list (2026-11-28)**: `GET /api/firmware` is not paginated: a handful of files per device
+  type, kept by hand.
+- **Firmware storage (2026-11-28, user)**: `$DATA_PATH/firmware`, inside the folder that is backed up
+  with Postgres; a one-off `firmware-perms` service (same image, only `CHOWN`, no network) gives it to
+  the app's user before the app starts.
 
 ### Permissions
 
@@ -191,7 +210,8 @@ bench-board checks wait for the board to be plugged in.
 10. Frontend: device list, device page (entities, commands, state), history, scan/add, settings.
 11. E2E against the simulator for all of the above; bench-board checks.
 
-**Phase 3 — Firmware** (`feat/platform-firmware`)
+**Phase 3 — Firmware** (`feat/platform-firmware`) — implemented 2026-11-28 in T016–T022 (PR #10); the
+first real release and the bench-board OTA wait for the user.
 12. Release workflow in nexus-home (tag `garage-v<version>`), GitHub sync, upload + `.bin` → `.ota`,
     update flow, firmware pages, their E2E; deployment docs; a real OTA update on the bench board.
 

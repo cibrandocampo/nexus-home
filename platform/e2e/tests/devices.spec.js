@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { expect, test } from '@playwright/test';
 
 import {
@@ -210,4 +212,75 @@ test('only administrators reach the device administration', async ({ page, brows
   await visitorPage.goto('/');
   await expect(visitorPage.getByRole('heading', { name: 'Waiting for access' })).toBeVisible();
   await visitor.close();
+});
+
+// Firmware: an uploaded test build is installed on E2E Garage through the platform, which serves the
+// file to the simulator (DEVICE_BASE_URL is the server itself here) and follows it to the end.
+const OTA = new URL('./fixtures/garage-synthetic.ota', import.meta.url).pathname;
+
+async function upload(page, version) {
+  await page.getByRole('button', { name: 'Upload a file' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Upload a file' });
+  await dialog.getByRole('textbox', { name: 'Version' }).fill(version);
+  await dialog.locator('input[type="file"]').setInputFiles({
+    name: `garage-${version}.ota`,
+    mimeType: 'application/octet-stream',
+    buffer: readFileSync(OTA),
+  });
+  await dialog.getByRole('button', { name: 'Upload', exact: true }).click();
+  await expect(page.getByText(`${version} uploaded.`)).toBeVisible();
+}
+
+test('an administrator uploads a build and installs it on a board', async ({ page }) => {
+  await loginAsAdmin(page);
+  await page.goto('/admin/devices');
+  await page.getByRole('link', { name: 'Firmware catalogue' }).click();
+  await expect(page.getByRole('heading', { name: 'Firmware', level: 1 })).toBeVisible();
+  await upload(page, '2.9.0-e2e');
+  await upload(page, '2.0.5-e2e');
+  const files = page.getByRole('region', { name: 'Garage controller' });
+  await expect(files.getByText('2.9.0-e2e', { exact: true })).toBeVisible();
+
+  await page.goto('/admin/devices');
+  await page.getByRole('table').getByRole('link', { name: 'E2E Garage' }).click();
+  const firmware = page.getByRole('region', { name: 'Firmware' });
+  await expect(firmware.getByText('Installed: 2.0.6')).toBeVisible();
+
+  // An older version is warned before installing; a test version too.
+  await firmware.getByRole('button', { name: 'Install a version…' }).click();
+  let dialog = page.getByRole('dialog', { name: 'Install firmware on E2E Garage' });
+  await dialog.getByLabel('Version').click();
+  await page.getByRole('option', { name: '2.0.5-e2e (uploaded)' }).click();
+  await expect(dialog.getByText('Older version')).toBeVisible();
+  await expect(dialog.getByText('Test version')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+  await firmware.getByRole('button', { name: 'Install a version…' }).click();
+  dialog = page.getByRole('dialog', { name: 'Install firmware on E2E Garage' });
+  await dialog.getByLabel('Version').click();
+  await page.getByRole('option', { name: '2.9.0-e2e (uploaded)' }).click();
+  await expect(dialog.getByText('Older version')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Install 2.9.0-e2e' }).click();
+
+  const status = firmware.getByRole('status');
+  await expect(status).toHaveText(/Installing 2.9.0-e2e/);
+  await expect(firmware.getByRole('button', { name: 'Install a version…' })).toBeDisabled();
+
+  // A second install while one runs is refused by the server too.
+  const { access_token: token } = await (await page.request.post('/api/auth/refresh')).json();
+  const id = page.url().split('/').pop();
+  const second = await page.request.post(`/api/devices/${id}/firmware`, {
+    headers: { Authorization: `Bearer ${token}` },
+    data: { version: '2.9.0-e2e' },
+  });
+  expect(second.status()).toBe(409);
+  expect((await second.json()).error.code).toBe('update_in_progress');
+
+  await expect(status).toHaveText(/Installed 2.9.0-e2e \(was 2.0.6\)/, { timeout: 45_000 });
+  await expect(firmware.getByText('Installed: 2.9.0-e2e')).toBeVisible();
+
+  // The device page shows the new version.
+  await page.goto(`/devices/${id}`);
+  const about = page.getByRole('region', { name: 'Device' });
+  await expect(about.getByText('2.9.0-e2e')).toBeVisible();
 });

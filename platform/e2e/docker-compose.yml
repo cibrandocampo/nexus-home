@@ -41,6 +41,8 @@ services:
     environment:
       <<: *admin
       ENV: production
+      # Hermetic: no GitHub (the start-up firmware check fails quietly and waits for its next turn).
+      GITHUB_API_URL: http://127.0.0.1:9
       APP_NAME: E2E App
       DATABASE_URL: postgresql+asyncpg://e2e:e2e@db:5432/e2e
       SECRET_KEY: e2e-only-secret-key-not-for-deployment-0123456789
@@ -58,9 +60,12 @@ services:
       SCAN_TIMEOUT_S: "1"
       POLL_INTERVAL_S: "1"
       LOG_READ_EVERY_S: "5"
+      # Firmware updates: the simulators download from the server by its service name.
+      DEVICE_BASE_URL: http://server:8000
     read_only: true
     tmpfs:
       - /tmp
+      - /data/firmware:uid=10001,gid=10001
     depends_on:
       db:
         condition: service_healthy
@@ -76,6 +81,7 @@ services:
       SIM_NAME: E2E Garage
       SIM_TOKEN: e2e-sim-token
       SIM_SPEED: "10"
+      SIM_FLASH_S: "3"
     networks:
       default:
         ipv4_address: 172.31.250.10
@@ -92,6 +98,7 @@ services:
       SIM_NAME: New Garage
       SIM_TOKEN: ""
       SIM_SPEED: "10"
+      SIM_FLASH_S: "3"
     networks:
       default:
         ipv4_address: 172.31.250.11

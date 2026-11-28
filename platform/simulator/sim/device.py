@@ -8,7 +8,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from sim import fwjson
+from sim import firmware, fwjson
 from sim.garage import TICK_HZ, Garage, Settings
 
 MODEL = "Garage IoT Controller (UNO R4 WiFi)"
@@ -170,12 +170,14 @@ class Device:
         settings: Settings | None = None,
         speed: float = 1.0,
         restart_s: float = 2.0,
+        flash_s: float = 20.0,
         now: Callable[[], float] = time.monotonic,
         rng: random.Random | None = None,
     ):
         self.identity = identity
         self.speed = speed
         self.restart_s = restart_s
+        self.flash_s = flash_s  # silent while the module reflashes the board
         self.now = now
         self.rng = rng or random.Random()
         self.garage = Garage(settings=settings or Settings(), rng=self.rng)
@@ -185,6 +187,8 @@ class Device:
         self.down_until = 0.0  # not answering (restarting, or the offline hook) until this time
         self.reboot_at: float | None = None
         self.fail_next_save = False
+        self.fail_next_firmware: str | None = None  # a board error code for the next update
+        self.flashing_to: str | None = None  # the version the board restarts with
         self.wifi_switch: tuple[str, str] | None = (
             None  # new network, joined when the board is back
         )
@@ -198,6 +202,9 @@ class Device:
             self.advance_to(self.reboot_at)
             self.reboot_at = None
             self.reset_reason = "software"
+            if self.flashing_to is not None:  # the module reset the board into its bootloader
+                self.identity.version, self.flashing_to = self.flashing_to, None
+                self.reset_reason = "pin"
             self.garage.boot()
         if self.wifi_switch and t >= self.down_until:
             self.advance_to(self.down_until)
@@ -328,6 +335,36 @@ class Device:
         self.reboot_at = self.now() + 0.3
         self.down_until = self.now() + self.restart_s
         return {"result": "restarting"}
+
+    def firmware_url(self, body: bytes) -> str:
+        """handleFirmware's checks before the download (the token was checked by the router)."""
+        result, url = fwjson.string(body, "url", 160)
+        if result is not fwjson.Result.OK:
+            raise DeviceError(400, "invalid_url", "url required")
+        try:
+            firmware.check_url(url)
+        except firmware.FirmwareError as e:
+            raise DeviceError(e.status, e.code, e.message) from None
+        if self.garage.busy:
+            raise DeviceError(409, "door_busy", "Door is moving, update refused")
+        return url
+
+    def firmware_failed(self, code: str) -> DeviceError:
+        self.garage.note("firmware_update_failed", "api")
+        return DeviceError(
+            502, code, "The firmware could not be downloaded or did not pass the checks"
+        )
+
+    def start_flash(self, url: str) -> dict:
+        """The download passed the checks: answer, then reflash and restart."""
+        if self.fail_next_firmware:
+            code, self.fail_next_firmware = self.fail_next_firmware, None
+            raise self.firmware_failed(code)
+        answer = {"result": "flashing", "from": self.identity.version}
+        self.flashing_to = firmware.version_in(url) or self.identity.version
+        self.reboot_at = self.now() + 0.5
+        self.down_until = self.now() + self.flash_s
+        return answer
 
     # ---- test hooks ----
 

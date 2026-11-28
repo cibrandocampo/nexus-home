@@ -58,7 +58,17 @@
     "invalid_close_time": "O dispositivo rexeitou este tempo de peche (de 10 a 100 s).",
     "invalid_light_time": "O dispositivo rexeitou este tempo de luz (de 10 a 600 s).",
     "invalid_night_level": "O dispositivo rexeitou este nivel de noite (de 1 a 1023).",
-    "invalid_display": "O dispositivo rexeitou este axuste da pantalla."
+    "invalid_display": "O dispositivo rexeitou este axuste da pantalla.",
+    "firmware_not_found": "Esa versión de firmware xa non está no catálogo.",
+    "firmware_exists": "Esta versión xa está subida. Usa outro nome de versión.",
+    "file_too_large": "O ficheiro é grande de máis (1 MB como moito).",
+    "invalid_firmware": "Non é un ficheiro de firmware que acepte o dispositivo (.ota ou .bin).",
+    "unknown_device_type": "Non hai ningún tipo de dispositivo con ese nome.",
+    "release_firmware": "As releases elimínanse en GitHub, non aquí.",
+    "sync_in_progress": "Xa se está a consultar GitHub. Agarda un momento.",
+    "github_unreachable": "GitHub non responde. Téntao máis tarde.",
+    "update_in_progress": "O dispositivo está a actualizar o seu firmware. Téntao cando remate.",
+    "device_base_url_missing": "As actualizacións precisan DEVICE_BASE_URL: o enderezo polo que os dispositivos chegan a esta aplicación."
   },
   "language": {
     "label": "Idioma"
@@ -492,5 +502,96 @@
       "tokenHelp": "Só se o token do dispositivo cambiou por outro lado. Déixao baleiro para manter o gardado.",
       "saved": "Conexión gardada."
     }
+  },
+  "firmware": {
+    "title": "Firmware",
+    "available": "Actualización dispoñible: {{version}}",
+    "availableFor": "{{name}}: actualización dispoñible ({{version}}). Abre os seus axustes.",
+    "installed": "Instalada: {{version}}",
+    "unknown": "descoñecida",
+    "latest": "Última release: {{version}}.",
+    "noRelease": "Aínda non hai ningunha release publicada.",
+    "notes": "Notas da versión",
+    "install": "Instalar unha versión…",
+    "installTitle": "Instalar firmware en {{name}}",
+    "installAction": "Instalar {{version}}",
+    "installText": "O dispositivo descarga o ficheiro, reiníciase só e volve nun minuto máis ou menos. A porta e a luz manteñen o seu estado.",
+    "version": "Versión",
+    "stable": "Releases",
+    "testVersions": "Versións de proba",
+    "uploadLabel": "{{version}} (subida)",
+    "testTitle": "Versión de proba",
+    "testText": "Non é unha release publicada: instálaa só adrede, nun dispositivo ao que poidas chegar se algo sae mal.",
+    "downgradeTitle": "Versión anterior",
+    "downgradeText": "{{version}} é anterior á instalada, {{installed}}. Os axustes mantéñense, pero pérdese o engadido desde entón.",
+    "sameText": "{{version}} xa está instalada: vólvese instalar.",
+    "noFiles": "Aínda non hai firmware para este dispositivo.",
+    "catalogueLink": "Catálogo de firmware",
+    "running": "Instalando {{version}}. O dispositivo reiníciase só; leva un minuto máis ou menos.",
+    "when": "{{when}}, por {{by}}",
+    "someone": "unha conta eliminada",
+    "offline": "O dispositivo está desconectado: as actualizacións agardan a que volva.",
+    "results": {
+      "ok": "Instalada a {{to}} (antes {{from}}).",
+      "wrong_version": "O dispositivo reiniciouse, pero non coa {{to}}. Revísao.",
+      "timeout": "O dispositivo non volveu coa {{to}} en 3 minutos. Revísao; unha carga por USB recupérao.",
+      "interrupted": "Detida: a plataforma reiniciouse durante a actualización. Comproba a versión do dispositivo.",
+      "failed": "Non se instalou: {{reason}}"
+    },
+    "failures": {
+      "server_unreachable": "o dispositivo non puido chegar a esta aplicación. Revisa DEVICE_BASE_URL e que o seu porto estea aberto para os dispositivos.",
+      "file_not_found": "o dispositivo non atopou o ficheiro.",
+      "download_timeout": "a descarga levou demasiado tempo.",
+      "download_failed": "fallou a descarga.",
+      "verify_failed": "o ficheiro descargado estaba danado.",
+      "storage_error": "o dispositivo non puido gardar o ficheiro.",
+      "invalid_url": "o dispositivo rexeitou o enderezo de descarga. Revisa DEVICE_BASE_URL.",
+      "no_answer": "o dispositivo non respondeu e mantivo a súa versión.",
+      "internal_error": "un erro na plataforma.",
+      "device_not_found": "o dispositivo eliminouse."
+    },
+    "catalogue": "Firmware",
+    "help": "Versións que poden instalar os dispositivos: releases de GitHub e ficheiros que subas ti (versións de proba, á parte).",
+    "backToDevices": "Volver a dispositivos",
+    "none": "Aínda non hai firmware. Consulta GitHub ou sube un ficheiro.",
+    "added": "Engadida",
+    "actions": "Accións",
+    "test": "Proba",
+    "sources": {
+      "release": "Release",
+      "upload": "Subida"
+    },
+    "size": "{{kb}} KB",
+    "types": {
+      "garage": "Controlador do garaxe"
+    },
+    "sync": {
+      "action": "Consultar GitHub agora",
+      "added_one": "Engadiuse {{count}} versión nova.",
+      "added_other": "Engadíronse {{count}} versións novas.",
+      "none": "Non hai versións novas en GitHub."
+    },
+    "upload": {
+      "title": "Subir un ficheiro",
+      "type": "Tipo de dispositivo",
+      "versionHelp": "Como 2.0.7 ou 2.0.7-bench. O que subes é sempre unha versión de proba.",
+      "versionInvalid": "Usa unha versión como 2.0.7 ou 2.0.7-bench.",
+      "file": "Ficheiro",
+      "fileHelp": "Un ficheiro .ota, ou o .bin dunha compilación (convértese aquí).",
+      "fileRequired": "Escolle un ficheiro.",
+      "fileType": "Escolle un ficheiro .ota ou .bin.",
+      "action": "Subir",
+      "done": "{{version}} subida."
+    },
+    "delete": {
+      "title": "Eliminar {{version}}?",
+      "text": "Elimínase o ficheiro subido. Os dispositivos manteñen o firmware que xa teñen.",
+      "action": "Eliminar",
+      "done": "{{version}} eliminada.",
+      "label": "Eliminar {{version}}"
+    },
+    "unnamed": "unha conta sen nome",
+    "choose": "Escolle unha versión",
+    "installShort": "Instalar"
   }
 }

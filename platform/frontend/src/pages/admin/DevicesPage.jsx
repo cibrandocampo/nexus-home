@@ -317,6 +317,9 @@ export function DevicesPage() {
           {t('adminDevices.add.byAddress')}
         </Button>
       </Group>
+      <Anchor component={Link} to="/admin/firmware">
+        {t('firmware.catalogueLink')}
+      </Anchor>
       <Registered onRemove={setRemoving} />
       <Scan onAdd={setAdding} added={added} />
       {adding !== null && (

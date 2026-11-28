@@ -58,7 +58,17 @@
     "invalid_close_time": "El dispositivo rechazó este tiempo de cierre (de 10 a 100 s).",
     "invalid_light_time": "El dispositivo rechazó este tiempo de luz (de 10 a 600 s).",
     "invalid_night_level": "El dispositivo rechazó este nivel de noche (de 1 a 1023).",
-    "invalid_display": "El dispositivo rechazó este ajuste de la pantalla."
+    "invalid_display": "El dispositivo rechazó este ajuste de la pantalla.",
+    "firmware_not_found": "Esa versión de firmware ya no está en el catálogo.",
+    "firmware_exists": "Esta versión ya está subida. Usa otro nombre de versión.",
+    "file_too_large": "El archivo es demasiado grande (1 MB como máximo).",
+    "invalid_firmware": "No es un archivo de firmware que acepte el dispositivo (.ota o .bin).",
+    "unknown_device_type": "No existe un tipo de dispositivo con ese nombre.",
+    "release_firmware": "Las releases se eliminan en GitHub, no aquí.",
+    "sync_in_progress": "Ya se está consultando GitHub. Espera un momento.",
+    "github_unreachable": "GitHub no responde. Inténtalo más tarde.",
+    "update_in_progress": "El dispositivo está actualizando su firmware. Inténtalo cuando termine.",
+    "device_base_url_missing": "Las actualizaciones necesitan DEVICE_BASE_URL: la dirección por la que los dispositivos llegan a esta aplicación."
   },
   "language": {
     "label": "Idioma"
@@ -492,5 +502,96 @@
       "tokenHelp": "Solo si el token del dispositivo cambió por otro lado. Déjalo vacío para mantener el guardado.",
       "saved": "Conexión guardada."
     }
+  },
+  "firmware": {
+    "title": "Firmware",
+    "available": "Actualización disponible: {{version}}",
+    "availableFor": "{{name}}: actualización disponible ({{version}}). Abre sus ajustes.",
+    "installed": "Instalada: {{version}}",
+    "unknown": "desconocida",
+    "latest": "Última release: {{version}}.",
+    "noRelease": "Aún no hay ninguna release publicada.",
+    "notes": "Notas de la versión",
+    "install": "Instalar una versión…",
+    "installTitle": "Instalar firmware en {{name}}",
+    "installAction": "Instalar {{version}}",
+    "installText": "El dispositivo descarga el archivo, se reinicia solo y vuelve en un minuto más o menos. La puerta y la luz mantienen su estado.",
+    "version": "Versión",
+    "stable": "Releases",
+    "testVersions": "Versiones de prueba",
+    "uploadLabel": "{{version}} (subida)",
+    "testTitle": "Versión de prueba",
+    "testText": "No es una release publicada: instálala solo a propósito, en un dispositivo al que puedas acceder si algo sale mal.",
+    "downgradeTitle": "Versión anterior",
+    "downgradeText": "{{version}} es anterior a la instalada, {{installed}}. Los ajustes se mantienen, pero se pierde lo añadido desde entonces.",
+    "sameText": "{{version}} ya está instalada: se vuelve a instalar.",
+    "noFiles": "Aún no hay firmware para este dispositivo.",
+    "catalogueLink": "Catálogo de firmware",
+    "running": "Instalando {{version}}. El dispositivo se reinicia solo; tarda un minuto más o menos.",
+    "when": "{{when}}, por {{by}}",
+    "someone": "una cuenta eliminada",
+    "offline": "El dispositivo está desconectado: las actualizaciones esperan a que vuelva.",
+    "results": {
+      "ok": "Instalada {{to}} (antes {{from}}).",
+      "wrong_version": "El dispositivo se reinició, pero no con {{to}}. Revísalo.",
+      "timeout": "El dispositivo no volvió con {{to}} en 3 minutos. Revísalo; una carga por USB lo recupera.",
+      "interrupted": "Detenida: la plataforma se reinició durante la actualización. Comprueba la versión del dispositivo.",
+      "failed": "No se instaló: {{reason}}"
+    },
+    "failures": {
+      "server_unreachable": "el dispositivo no pudo llegar a esta aplicación. Revisa DEVICE_BASE_URL y que su puerto esté abierto para los dispositivos.",
+      "file_not_found": "el dispositivo no encontró el archivo.",
+      "download_timeout": "la descarga tardó demasiado.",
+      "download_failed": "falló la descarga.",
+      "verify_failed": "el archivo descargado estaba dañado.",
+      "storage_error": "el dispositivo no pudo guardar el archivo.",
+      "invalid_url": "el dispositivo rechazó la dirección de descarga. Revisa DEVICE_BASE_URL.",
+      "no_answer": "el dispositivo no respondió y mantuvo su versión.",
+      "internal_error": "un error en la plataforma.",
+      "device_not_found": "el dispositivo se eliminó."
+    },
+    "catalogue": "Firmware",
+    "help": "Versiones que pueden instalar los dispositivos: releases de GitHub y archivos que subes tú (versiones de prueba, aparte).",
+    "backToDevices": "Volver a dispositivos",
+    "none": "Aún no hay firmware. Consulta GitHub o sube un archivo.",
+    "added": "Añadida",
+    "actions": "Acciones",
+    "test": "Prueba",
+    "sources": {
+      "release": "Release",
+      "upload": "Subida"
+    },
+    "size": "{{kb}} KB",
+    "types": {
+      "garage": "Controlador de garaje"
+    },
+    "sync": {
+      "action": "Consultar GitHub ahora",
+      "added_one": "Se añadió {{count}} versión nueva.",
+      "added_other": "Se añadieron {{count}} versiones nuevas.",
+      "none": "No hay versiones nuevas en GitHub."
+    },
+    "upload": {
+      "title": "Subir un archivo",
+      "type": "Tipo de dispositivo",
+      "versionHelp": "Como 2.0.7 o 2.0.7-bench. Lo que subes es siempre una versión de prueba.",
+      "versionInvalid": "Usa una versión como 2.0.7 o 2.0.7-bench.",
+      "file": "Archivo",
+      "fileHelp": "Un archivo .ota, o el .bin de una compilación (se convierte aquí).",
+      "fileRequired": "Elige un archivo.",
+      "fileType": "Elige un archivo .ota o .bin.",
+      "action": "Subir",
+      "done": "{{version}} subida."
+    },
+    "delete": {
+      "title": "¿Eliminar {{version}}?",
+      "text": "Se elimina el archivo subido. Los dispositivos mantienen el firmware que ya tienen.",
+      "action": "Eliminar",
+      "done": "{{version}} eliminada.",
+      "label": "Eliminar {{version}}"
+    },
+    "unnamed": "una cuenta sin nombre",
+    "choose": "Elige una versión",
+    "installShort": "Instalar"
   }
 }

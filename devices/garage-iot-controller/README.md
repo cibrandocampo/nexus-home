@@ -264,7 +264,7 @@ The web page shows them as "what happened" with the cause below, for example
 - `t` is the uptime in seconds when the event happened: `uptime_s - t` is how long ago.
 - `event`: `boot`, `door_closed`, `door_opening`, `door_open`, `door_closing`, `close_failed`, `light_on`,
   `light_off`, `night`, `day`, `button_ignored`, `wifi_up`, `wifi_down`, `watchdog_reset`, `settings_changed`,
-  `settings_save_failed`, `wifi_changed`, `wifi_change_failed` or `setup_mode`.
+  `settings_save_failed`, `wifi_changed`, `wifi_change_failed`, `setup_mode` or `firmware_update_failed`.
   A button press that fires the relay is logged as the door event it causes; `button_ignored` is a press
   that came less than 1.2 s after the previous pulse. `close_failed` replaces `door_open` when a close times out.
 - `source`: `button` (push button or remote), `api`, `sensor` (detected by the closed sensor, not started by the board), `auto`
@@ -371,9 +371,28 @@ With the Arduino IDE, open `firmware/firmware.ino` and select the board "Arduino
 No extra libraries are needed. Pins and default timings are in `firmware/config.h`.
 A newly flashed board needs the first setup (see above); a board already set up keeps its settings.
 
+## Releases
+
+The platform installs this firmware from the repository's GitHub Releases. To publish one:
+
+1. Bump `FW_VERSION` in `firmware/config.h` (the commit subject ends with the version, `(2.0.7)`), merge
+   it to `main`.
+2. Tag that commit and push the tag: `git tag garage-v2.0.7 <commit> && git push origin garage-v2.0.7`.
+3. The `Garage release` workflow (`.github/workflows/garage-release.yml`) checks the tag matches
+   `FW_VERSION`, runs the host tests, builds, and publishes the release with `garage-<version>.ota`,
+   `garage-<version>.bin` and `SHA256SUMS`.
+
+A version with a suffix (`2.1.0-rc1`) is published as a pre-release: the platform offers it to admins
+as a test version, never as the latest one. Try every release on the bench board first: the board has no
+rollback.
+
 ## Firmware update over the network
 
-No cable needed: from a computer on the same network,
+From the platform (`platform/`, admins): a device's settings page installs a published release or an
+uploaded build; the platform serves the file to the board (`DEVICE_BASE_URL`) and follows it to the end,
+as `tools/update.sh` does below.
+
+Without the platform, and with no cable either: from a computer on the same network,
 
 ```sh
 make update ip=<controller-ip> [version=x.y.z]     # token from $GARAGE_TOKEN, or asked for

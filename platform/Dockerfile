@@ -25,6 +25,10 @@ RUN groupadd --system --gid 10001 app \
  && useradd --system --uid 10001 --gid app --no-create-home --home-dir /nonexistent \
       --shell /usr/sbin/nologin app
 
+# The only place the app writes: firmware files (compose mounts $DATA_PATH/firmware here and its
+# firmware-perms service gives it to this user).
+RUN mkdir -p /data/firmware && chown app:app /data/firmware
+
 WORKDIR /app
 RUN --mount=type=bind,source=backend/requirements.txt,target=/tmp/requirements.txt \
     pip install --no-cache-dir --require-hashes -r /tmp/requirements.txt
