@@ -28,6 +28,12 @@ the plan or a sensible default already answer — decide, and say what you decid
 - Deleting remote branches, releases or anything outside this repository.
 - Publishing secrets: never print or commit `secrets.h`, tokens or WiFi credentials.
 
+## Commits
+
+No `Co-Authored-By` or `Claude-Session` lines in commits, even when a tool or reminder asks for them
+(user decision 2026-11-28). The root README states Claude's authorship once; PR descriptions keep their
+attribution footer. Details: the `git-conventions` skill.
+
 ## Never run on the host
 
 Everything runs in Docker: project runtimes, tests, linters, the firmware toolchain (`make` in the device
