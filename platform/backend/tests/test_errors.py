@@ -52,3 +52,56 @@ async def test_validation_error_lists_each_invalid_field(app, client):
     body = response.json()["error"]
     assert body["code"] == "validation_error"
     assert body["details"][0]["loc"] == ["query", "n"]
+
+
+def _depth(tb) -> int:
+    n = 0
+    while tb:
+        n, tb = n + 1, tb.tb_next
+    return n
+
+
+def test_a_defined_error_is_fresh_on_every_raise():
+    """A shared instance raised again keeps every earlier traceback (2, 4, 6… frames): a leak."""
+    NOT_HERE = AppError.define(404, "not_here", "Not here", {"X-Why": "test"})
+
+    def fail():
+        raise NOT_HERE
+
+    seen = []
+    for _ in range(3):
+        try:
+            fail()
+        except AppError as exc:
+            seen.append(exc)
+
+    assert [_depth(e.__traceback__) for e in seen] == [2, 2, 2]
+    assert len({id(e) for e in seen}) == 3
+    error = seen[0]
+    assert isinstance(error, NOT_HERE)
+    assert (error.status, error.code, error.message, error.headers) == (
+        404,
+        "not_here",
+        "Not here",
+        {"X-Why": "test"},
+    )
+    assert (NOT_HERE.status, NOT_HERE.code, NOT_HERE.__name__) == (404, "not_here", "NotHereError")
+    seen[0].headers["X-More"] = "1"  # auth/router.py adds headers to a caught error
+    assert seen[1].headers == {"X-Why": "test"}
+
+
+def test_no_module_keeps_a_shared_error_instance():
+    import importlib
+    import pkgutil
+
+    import app
+
+    shared = []
+    for module_info in pkgutil.walk_packages(app.__path__, "app."):
+        module = importlib.import_module(module_info.name)
+        for name, value in vars(module).items():
+            values = value.values() if isinstance(value, dict) else [value]
+            if any(isinstance(v, AppError) for v in values):
+                shared.append(f"{module_info.name}.{name}")
+
+    assert shared == []  # use AppError.define(...)

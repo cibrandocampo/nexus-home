@@ -16,12 +16,12 @@ from app.users.models import User
 
 log = logging.getLogger(__name__)
 
-NOT_FOUND = AppError(404, "firmware_not_found", "No such firmware")
-EXISTS = AppError(409, "firmware_exists", "This version is already uploaded")
-TOO_LARGE = AppError(413, "file_too_large", "The file is too large for this device")
-UNKNOWN_TYPE = AppError(422, "unknown_device_type", "No device type of that name")
-RELEASE = AppError(403, "release_firmware", "A release is removed from GitHub, not here")
-SYNC_RUNNING = AppError(409, "sync_in_progress", "GitHub is already being checked")
+NOT_FOUND = AppError.define(404, "firmware_not_found", "No such firmware")
+EXISTS = AppError.define(409, "firmware_exists", "This version is already uploaded")
+TOO_LARGE = AppError.define(413, "file_too_large", "The file is too large for this device")
+UNKNOWN_TYPE = AppError.define(422, "unknown_device_type", "No device type of that name")
+RELEASE = AppError.define(403, "release_firmware", "A release is removed from GitHub, not here")
+SYNC_RUNNING = AppError.define(409, "sync_in_progress", "GitHub is already being checked")
 
 _syncing = False  # one sync at a time (one app instance, one event loop)
 

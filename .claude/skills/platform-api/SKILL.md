@@ -54,6 +54,9 @@ raises one — use `AppError`.
 ```
 
 - Raise `AppError(status, code, message)` (`core/errors.py`); never `HTTPException` with a free text.
+  An error raised from several places is a module constant made with `AppError.define(...)` (a class:
+  each `raise` is a fresh instance); never a module-level `AppError(...)` instance, which keeps every
+  traceback it was raised with (a test fails if one exists).
 - `code` is stable `snake_case` and the frontend translates it (`login.errors.*`, `users.errors.*`,
   `profile.password.errors.*`) — add the three translations with every new code.
 - `message` is for developers (English); never user data, SQL or tracebacks. Unhandled exceptions

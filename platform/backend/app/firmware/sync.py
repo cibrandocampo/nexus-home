@@ -29,7 +29,7 @@ log = logging.getLogger(__name__)
 TAG = re.compile(r"^([a-z][a-z0-9]{0,31})-v([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)$")
 VERSION_MAX = 48  # FirmwareFile.version
 RELEASE_PAGE = re.compile(r"^https://github\.com/\S{1,280}$")  # the only release_url kept
-UNREACHABLE = AppError(502, "github_unreachable", "GitHub did not answer: try again later")
+UNREACHABLE = AppError.define(502, "github_unreachable", "GitHub did not answer: try again later")
 NOTES_MAX = 4000
 HEADERS = {"User-Agent": "nexusHome-platform", "Accept": "application/vnd.github+json"}
 

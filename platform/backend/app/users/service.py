@@ -12,8 +12,8 @@ from app.core.security import hash_password_async, validate_password
 from app.users.models import ROLE_LEVEL, AuthMethod, Role, User, normalise_email
 from app.users.schemas import UserCreate, UserUpdate
 
-LAST_ADMIN = AppError(409, "last_admin", "At least one active administrator must remain")
-USER_NOT_FOUND = AppError(404, "user_not_found", "User not found")
+LAST_ADMIN = AppError.define(409, "last_admin", "At least one active administrator must remain")
+USER_NOT_FOUND = AppError.define(404, "user_not_found", "User not found")
 
 
 async def list_users(

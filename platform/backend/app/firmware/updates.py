@@ -50,11 +50,11 @@ RESTART_SLACK_S = 5  # a fresh uptime: below the time since the request plus thi
 IMMEDIATE_S = 3  # the board refuses at once (door_busy): answered as a 409, not as a 202
 SUMMARY_MAX = 255  # Home Assistant's release_summary limit
 
-BASE_URL_MISSING = AppError(
+BASE_URL_MISSING = AppError.define(
     409, "device_base_url_missing", "Set DEVICE_BASE_URL: the boards download updates from it"
 )
-OFFLINE = AppError(409, "device_offline", "The device is offline")
-DOOR_BUSY = AppError(409, "door_busy", "The door is moving: update when it stops")
+OFFLINE = AppError.define(409, "device_offline", "The device is offline")
+DOOR_BUSY = AppError.define(409, "door_busy", "The door is moving: update when it stops")
 
 router = APIRouter(prefix="/devices", tags=["firmware"])
 Db = Annotated[AsyncSession, Depends(get_session)]

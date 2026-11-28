@@ -19,18 +19,18 @@ from app.devices.updating import ensure_idle
 
 log = logging.getLogger(__name__)
 
-DEVICE_NOT_FOUND = AppError(404, "device_not_found", "Device not found")
-DEVICE_EXISTS = AppError(409, "device_exists", "This device is already registered")
-UNREACHABLE = AppError(502, "device_unreachable", "The device did not answer")
-NOT_A_DEVICE = AppError(422, "not_a_device", "No nexusHome device API at this address")
-TOKEN_INVALID = AppError(400, "device_token_invalid", "The device refused this token")
-TOKEN_REQUIRED = AppError(400, "device_token_required", "This device has a token: enter it")
+DEVICE_NOT_FOUND = AppError.define(404, "device_not_found", "Device not found")
+DEVICE_EXISTS = AppError.define(409, "device_exists", "This device is already registered")
+UNREACHABLE = AppError.define(502, "device_unreachable", "The device did not answer")
+NOT_A_DEVICE = AppError.define(422, "not_a_device", "No nexusHome device API at this address")
+TOKEN_INVALID = AppError.define(400, "device_token_invalid", "The device refused this token")
+TOKEN_REQUIRED = AppError.define(400, "device_token_required", "This device has a token: enter it")
 
 # `<type>-<id>`: lower-case letters and digits, as the boards build it (`garage-3562d4`).
 DEVICE_ID = re.compile(r"^[a-z][a-z0-9]{0,30}-[0-9a-z]{1,32}$")
 
 
-def device_error(exc: DeviceError) -> AppError:
+def device_error(exc: DeviceError) -> AppError | type[AppError]:
     """A board failure as the platform reports it (no board error code leaks unmapped)."""
     if exc.status is None:
         return UNREACHABLE

@@ -33,6 +33,24 @@ class AppError(Exception):
         self.message = message
         self.headers = headers or {}
 
+    @classmethod
+    def define(
+        cls, status: int, code: str, message: str, headers: dict[str, str] | None = None
+    ) -> type[AppError]:
+        """A named error raised from many places (`NOT_FOUND = AppError.define(...)`).
+
+        It is a class, so every `raise NOT_FOUND` makes a fresh instance. A module-level instance
+        would be raised again and again: Python appends each raise's frames to the traceback it
+        already holds, so it would keep every frame (and its locals) it was ever raised from.
+        """
+
+        def __init__(self: AppError) -> None:
+            AppError.__init__(self, status, code, message, dict(headers or {}))  # each its own
+
+        name = "".join(part.title() for part in code.split("_")) + "Error"
+        attrs = {"__init__": __init__, "status": status, "code": code, "message": message}
+        return type(name, (cls,), attrs)
+
 
 def error_body(code: str, message: str, **extra: object) -> dict:
     return {"error": {"code": code, "message": message, **extra}}

@@ -23,11 +23,13 @@ from app.devices.service import check_info
 log = logging.getLogger(__name__)
 
 MAX_ADDRESSES = 1024  # a /22: a typo such as /8 must not probe sixteen million addresses
-SCAN_IN_PROGRESS = AppError(409, "scan_in_progress", "A scan is already running")
-SCAN_TOO_LARGE = AppError(
+SCAN_IN_PROGRESS = AppError.define(409, "scan_in_progress", "A scan is already running")
+SCAN_TOO_LARGE = AppError.define(
     400, "scan_too_large", f"The ranges hold more than {MAX_ADDRESSES} addresses"
 )
-INVALID_RANGES = AppError(400, "invalid_scan_ranges", "SCAN_RANGES is not a list of IPv4 CIDRs")
+INVALID_RANGES = AppError.define(
+    400, "invalid_scan_ranges", "SCAN_RANGES is not a list of IPv4 CIDRs"
+)
 
 _scanning = False  # one scan at a time (one app instance, one event loop)
 
