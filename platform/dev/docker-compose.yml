@@ -49,6 +49,8 @@ services:
       SMTP_USER: ""
       SMTP_PASSWORD: ""
       SITE_URL: http://localhost:15173
+      # Firmware files in the bind-mounted backend folder (owned by you; git ignores it).
+      FIRMWARE_DIR: /app/.firmware
       ALLOW_SELF_SIGNUP: "true"
       RATE_LIMIT_ENABLED: "false"
       MAILPIT_API_URL: http://mailpit:8025

@@ -32,7 +32,7 @@ in `$DATA_PATH/postgres`.
 | `DOCKER_IMAGE` | — (required) | Image repository, e.g. `cibrandocampo/nexus-home`. |
 | `APP_TAG` | `stable` | Image tag: `stable`, `latest`, a version (`1.2.0`) or `local` (`make build`). |
 | `APP_PORT` | `8000` | Host port the app is published on. |
-| `DATA_PATH` | `./data` | Folder for persistent data (`postgres/` inside). |
+| `DATA_PATH` | `./data` | Folder for persistent data (`postgres/` and `firmware/` inside). |
 | `ENV` | `production` | Set by the compose files; production enforces the secret check below and hides the API docs. |
 | `APP_VERSION` | `dev` | Set by the image build; reported by `/api/health`. |
 | `STATIC_DIR` | `/app/static` | Where the image keeps the built frontend. Not set by hand. |
@@ -111,6 +111,16 @@ in `$DATA_PATH/postgres`.
 | `EVENT_RETENTION_DAYS` | `365` | Days the event history is kept; the hourly clean-up deletes older events. |
 | `LOG_READ_EVERY_S` | `60` | Each online device's event log is read on every change it reports and at least this often. A board keeps only its last 64 events: more than that between two reads (a burst of commands) loses the oldest, and the platform logs a warning. |
 
+### Firmware
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `GITHUB_REPO` | `cibrandocampo/nexus-home` | Repository whose GitHub Releases tagged `<type>-v<version>` the platform installs (`.github/workflows/garage-release.yml` makes them). Public: no token. |
+| `FIRMWARE_CHECK_HOURS` | `6` | Hours between GitHub checks for new releases, 1 to 168 (the scheduler runs hourly); an admin can also check at once. |
+| `FIRMWARE_DIR` | `/data/firmware` | Where the files are kept inside the container: `$DATA_PATH/firmware` on the host (`docker-compose.yml`). Not set by hand. |
+| `FIRMWARE_MAX_BYTES` | `1048576` | Largest file an admin can upload (`.ota` or `.bin`). |
+| `GITHUB_API_URL` | `https://api.github.com` | GitHub API base. Changed only by tests (e2e points it nowhere). |
+
 ### Device simulators (development only)
 
 Read by `dev/docker-compose.yml` for its two simulated garage boards; production ignores them.
@@ -157,6 +167,11 @@ Login Portal → Advanced → Reverse Proxy, from `https://app.example.com` to `
 All state is in Postgres, except the key that decrypts the device tokens: keep a copy of
 `DEVICE_TOKEN_KEY` (from `.env`) with the backups. Without it a restored database works, but each
 device must be given its token again (Devices → device → Change address or token).
+
+Firmware files live in `$DATA_PATH/firmware`, so a copy of `DATA_PATH` keeps them (files an admin
+uploaded exist only there; releases would come back from GitHub on their own). The one-off
+`firmware-perms` service gives that folder to the app's user (uid 10001) at every start: nothing to set
+by hand, and a restored folder works as it is.
 
 A consistent dump while the stack runs:
 

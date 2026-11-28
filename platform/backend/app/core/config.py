@@ -80,6 +80,14 @@ class Settings(BaseSettings):
     event_retention_days: int = Field(default=365, ge=1, le=3650)
     log_read_every_s: float = Field(default=60.0, ge=5, le=3600)
 
+    # Firmware: the repository whose `<type>-v<version>` releases the app installs (public: no
+    # token), how often it is checked, and where the files are kept (a volume).
+    github_repo: str = "cibrandocampo/nexus-home"
+    github_api_url: str = "https://api.github.com"
+    firmware_check_hours: float = Field(default=6, ge=1, le=168)  # the scheduler turns hourly
+    firmware_dir: str = "/data/firmware"
+    firmware_max_bytes: int = 1_048_576  # a .ota or .bin upload; the UNO R4 has 256 KB of flash
+
 
 DEFAULT_SECRET_KEY = Settings.model_fields["secret_key"].default
 DEFAULT_DEVICE_TOKEN_KEY = Settings.model_fields["device_token_key"].default

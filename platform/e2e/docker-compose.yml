@@ -41,6 +41,8 @@ services:
     environment:
       <<: *admin
       ENV: production
+      # Hermetic: no GitHub (the start-up firmware check fails quietly and waits for its next turn).
+      GITHUB_API_URL: http://127.0.0.1:9
       APP_NAME: E2E App
       DATABASE_URL: postgresql+asyncpg://e2e:e2e@db:5432/e2e
       SECRET_KEY: e2e-only-secret-key-not-for-deployment-0123456789
@@ -61,6 +63,7 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+      - /data/firmware:uid=10001,gid=10001
     depends_on:
       db:
         condition: service_healthy

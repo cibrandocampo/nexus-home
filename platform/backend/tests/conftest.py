@@ -119,3 +119,23 @@ def lan(monkeypatch):
     client.reset_locks()
     yield network
     client.reset_locks()
+
+
+@pytest.fixture(autouse=True)
+def no_github(monkeypatch, tmp_path):
+    """No test reaches GitHub (tests that need it set a transport), and firmware files go to a
+    temporary folder."""
+    import httpx
+
+    from app.core.config import get_settings
+    from app.firmware import sync
+
+    def refuse(request):
+        raise httpx.ConnectError("no network in tests", request=request)
+
+    monkeypatch.setattr(sync, "transport", httpx.MockTransport(refuse))
+    monkeypatch.setattr(sync, "_etag", {})
+    monkeypatch.setenv("FIRMWARE_DIR", str(tmp_path / "firmware"))
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()

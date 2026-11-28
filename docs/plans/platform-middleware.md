@@ -143,6 +143,15 @@ theme and time zone, Docker, end-to-end tests and CI.
   (newest stable release for its type), `release_summary` and `release_url`, `in_progress`, and
   "install" with an optional version. The API answers that shape per device, and update progress and
   results go through the event bus, so an HA adapter maps them 1:1 later.
+- **Release trust (2026-11-28)**: releases come from this public repository over TLS, checked against
+  their own `SHA256SUMS` and the .ota header. That is integrity, not authorship: whoever can publish a
+  release in the repository can ship firmware. Accepted for a one-maintainer repository; signing
+  (e.g. minisign) is the step up if that changes.
+- **Catalogue list (2026-11-28)**: `GET /api/firmware` is not paginated: a handful of files per device
+  type, kept by hand.
+- **Firmware storage (2026-11-28, user)**: `$DATA_PATH/firmware`, inside the folder that is backed up
+  with Postgres; a one-off `firmware-perms` service (same image, only `CHOWN`, no network) gives it to
+  the app's user before the app starts.
 
 ### Permissions
 

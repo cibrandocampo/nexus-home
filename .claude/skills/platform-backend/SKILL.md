@@ -71,8 +71,9 @@ address or the body.
 
 Two loops, both started in the lifespan:
 
-- `core/scheduler.py`: the hourly clean-up. Periodic tasks there must be idempotent, short, and skip
-  locked rows.
+- `core/scheduler.py`: the hourly clean-up, and the GitHub firmware check every
+  `FIRMWARE_CHECK_HOURS` (`firmware/sync.py`; a failure is a warning). Periodic tasks there must be
+  idempotent, short, and skip locked rows.
 - `devices/poller.py` and `devices/history.py`: device polling and log collection (user decision
   2026-11-27, the one exception; the collector subscribes to the bus before the poller starts). A supervisor keeps
   one task per registered device (`notify()` after an add or remove, a resync every 30 s); each task

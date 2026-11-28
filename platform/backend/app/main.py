@@ -16,6 +16,8 @@ from app.core.logging import configure_logging
 from app.devices import history, poller
 from app.devices.router import events_router
 from app.devices.router import router as devices_router
+from app.firmware.limits import UploadLimitMiddleware
+from app.firmware.router import router as firmware_router
 from app.spa import mount_spa
 from app.users.bootstrap import ensure_admin
 from app.users.router import router as users_router
@@ -54,6 +56,7 @@ def create_app() -> FastAPI:
         redirect_slashes=False,
     )
     # The last one added is the outermost: even a 500 carries the security headers.
+    app.add_middleware(UploadLimitMiddleware)  # inside: its 413 still gets the headers
     app.add_middleware(UnhandledErrorMiddleware)
     app.add_middleware(SecurityHeadersMiddleware)
     register_error_handlers(app)
@@ -62,6 +65,7 @@ def create_app() -> FastAPI:
     app.include_router(users_router, prefix="/api")
     app.include_router(devices_router, prefix="/api")
     app.include_router(events_router, prefix="/api")
+    app.include_router(firmware_router, prefix="/api")
     mount_spa(app, settings.static_dir)
     return app
 

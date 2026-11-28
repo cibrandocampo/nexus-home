@@ -54,3 +54,6 @@ Thumbs.db
 !downloads/
 !instance/
 !cover/
+
+# Firmware files of the dev stack (FIRMWARE_DIR in dev/docker-compose.yml)
+backend/.firmware/

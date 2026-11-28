@@ -89,13 +89,31 @@ async def cleanup(db: AsyncSession) -> None:
         limit.prune()
 
 
+async def sync_firmware() -> None:
+    """New firmware releases from GitHub (app/firmware/sync.py); a failure waits for the next
+    check."""
+    from app.firmware import service  # imported here: firmware imports the devices package
+
+    try:
+        async with get_sessionmaker()() as db:
+            await service.run_sync(db)
+    except Exception as exc:  # GitHub away is routine: one line, no traceback
+        log.warning("Firmware check on GitHub failed (%s); trying again later", exc)
+
+
 async def _loop(interval: float) -> None:
+    last_firmware: float | None = None  # loop time of the last GitHub check
     while True:
         try:
             async with get_sessionmaker()() as db:
                 await cleanup(db)
         except Exception:
             log.exception("Periodic clean-up failed")
+        now = asyncio.get_running_loop().time()
+        every = get_settings().firmware_check_hours * 3600
+        if last_firmware is None or now - last_firmware >= every - interval / 2:
+            last_firmware = now
+            await sync_firmware()
         await asyncio.sleep(interval)
 
 

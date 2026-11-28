@@ -10,7 +10,7 @@ from app.devices.schemas import EventOut, Ref
 from app.users.models import User
 
 
-def _user_name(user: User) -> str | None:
+def user_name(user: User) -> str | None:
     # Only the name: users see each other's names in the history, never their email addresses.
     return f"{user.first_name} {user.last_name}".strip() or None
 
@@ -53,7 +53,7 @@ async def list_events(
             reason=e.reason,
             value=e.value,
             device=Ref(id=e.device_pk, name=device_name),
-            user=Ref(id=user.id, name=_user_name(user)) if user else None,
+            user=Ref(id=user.id, name=user_name(user)) if user else None,
         )
         for e, device_name, user in rows
     ]

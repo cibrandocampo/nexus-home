@@ -14,10 +14,12 @@ services:
     ports:
       - "${APP_PORT:-8000}:8000"
     restart: unless-stopped
-    # Nothing in the container is written to except /tmp.
+    # Nothing in the container is written to except /tmp and the firmware files.
     read_only: true
     tmpfs:
-      - /tmp
+      - /tmp:size=64m  # in RAM: capped (uploads are cut at FIRMWARE_MAX_BYTES before this)
+    volumes:
+      - ${DATA_PATH:-./data}/firmware:/data/firmware
     cap_drop:
       - ALL
     security_opt:
@@ -25,6 +27,26 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      firmware-perms:
+        condition: service_completed_successfully
+
+  # Runs once before the app: the firmware folder (created by Docker as root, or by you) is given to
+  # the app's user (uid 10001), with what is in it (a restored copy may have another owner); no network.
+  firmware-perms:
+    image: ${DOCKER_IMAGE:?Set DOCKER_IMAGE in .env}:${APP_TAG:-stable}
+    user: "0"
+    entrypoint: ["chown", "-R", "10001:10001", "/data/firmware"]
+    volumes:
+      - ${DATA_PATH:-./data}/firmware:/data/firmware
+    network_mode: none
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"
 
   db:
     image: postgres:19-alpine
