@@ -92,8 +92,9 @@ Every feature goes through the same process (the workflow is in [CLAUDE.md](CLAU
    assumed.
 2. **Planning**: a plan in `docs/plans/` (design, decisions, scope), split into self-contained tasks
    in `docs/tasks/`.
-3. **Refuting**: the plan and each task are challenged before any code: assumptions checked against
-   the code, the board and its documentation, alternatives weighed, risks named.
+3. **Refuting**: before any code, an independent `refuter` agent tries to prove the plan and the tasks
+   wrong (assumptions checked against the code, the boards and their docs, failure modes, simpler
+   alternatives); each objection is fixed or answered in the plan.
 4. **Build**: one task at a time, one commit per task, on one branch per feature (or per phase).
 5. **QA**: an independent QA agent re-runs every check from scratch and returns the task until it
    passes; evidence is kept per task.

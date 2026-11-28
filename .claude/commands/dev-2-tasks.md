@@ -63,7 +63,14 @@ Concrete instructions. Example code only to illustrate a pattern.
 
 No TODOs or placeholders. Hardware-only checks that need the user are marked as such in the DoD.
 
-## Phase 4 — Index
+## Phase 4 — Refute
+
+Launch the `refuter` subagent (`.claude/agents/refuter.md`) on the new series. It checks that each
+task can be done from its file alone, that its DoD proves it, that order and dependencies hold and
+that nothing the plan needs fell between tasks. Fix the tasks for each objection (or note in the task
+why it stands); ask the user what only they can answer. Again after substantial changes.
+
+## Phase 5 — Index
 
 Create or extend `docs/tasks/INDEX.md` (keep earlier series):
 
