@@ -9,8 +9,8 @@ import i18n from '../i18n';
 import { server } from './server';
 
 // The first render of a file (Mantine, coverage instrumentation, a loaded container) can take more
-// than the default 1 s that findBy/waitFor wait.
-configure({ asyncUtilTimeout: 3000 });
+// than the default 1 s that findBy/waitFor wait; several suites on one machine, much more.
+configure({ asyncUtilTimeout: 10_000 }); // within the 15 s each test has (vite.config.js)
 
 // jsdom lacks APIs Mantine uses.
 window.matchMedia ??= (query) => ({
