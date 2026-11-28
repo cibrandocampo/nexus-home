@@ -15,7 +15,7 @@ from app.core.errors import AppError
 from app.firmware import store
 
 TICKET_MAX_S = 600
-NOT_FOUND = AppError(404, "not_found", "Not found")
+NOT_FOUND = AppError.define(404, "not_found", "Not found")
 
 router = APIRouter(prefix="/firmware/download", tags=["firmware"])
 

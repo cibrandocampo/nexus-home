@@ -93,7 +93,7 @@ class DevicePoller:
         try:
             answer: Answer | Exception = await _ask(snapshot)
         except (DeviceError, AppError) as exc:
-            if exc is BUSY:  # an update claimed it after the check above: a skipped poll
+            if isinstance(exc, BUSY):  # an update claimed it after the check above: a skipped poll
                 return settings.poll_interval_s
             answer = exc
         async with get_sessionmaker()() as db:

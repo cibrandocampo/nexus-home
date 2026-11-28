@@ -9,7 +9,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from app.core.config import get_settings
 from app.core.errors import AppError
 
-TOKEN_UNREADABLE = AppError(
+TOKEN_UNREADABLE = AppError.define(
     409,
     "device_token_unreadable",
     "The stored device token cannot be decrypted (DEVICE_TOKEN_KEY changed): re-enter it",

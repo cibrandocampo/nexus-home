@@ -36,14 +36,18 @@ from app.users.models import User
 
 log = logging.getLogger(__name__)
 
-NOT_SUPPORTED = AppError(404, "settings_not_supported", "This device type has no settings form")
-SAVE_FAILED = AppError(502, "device_save_failed", "The device could not store its settings")
-UNCONFIRMED = AppError(
+NOT_SUPPORTED = AppError.define(
+    404, "settings_not_supported", "This device type has no settings form"
+)
+SAVE_FAILED = AppError.define(502, "device_save_failed", "The device could not store its settings")
+UNCONFIRMED = AppError.define(
     502, "device_token_unconfirmed", "The device did not confirm the new token: check it"
 )
-OTHER_DEVICE = AppError(409, "device_mismatch", "Another device answers at this address")
-NO_TOKEN = AppError(404, "device_has_no_token", "This device has no stored token")
-UNCHANGED = AppError(502, "device_token_unchanged", "The device answered but kept its old token")
+OTHER_DEVICE = AppError.define(409, "device_mismatch", "Another device answers at this address")
+NO_TOKEN = AppError.define(404, "device_has_no_token", "This device has no stored token")
+UNCHANGED = AppError.define(
+    502, "device_token_unchanged", "The device answered but kept its old token"
+)
 
 
 def _bytes(limit: int):
@@ -107,7 +111,7 @@ def _record(db: AsyncSession, device: Device, user: User, entity: str, command: 
     )
 
 
-def _settings_error(exc: DeviceError) -> AppError:
+def _settings_error(exc: DeviceError) -> AppError | type[AppError]:
     if exc.code.startswith("invalid_") and exc.status == 400:
         return AppError(400, exc.code, "The device refused this value")
     if exc.code == "save_failed":

@@ -23,17 +23,17 @@ from app.users.models import User
 
 log = logging.getLogger(__name__)
 
-ENTITY_NOT_FOUND = AppError(404, "entity_not_found", "The device has no such entity")
-COMMAND_NOT_FOUND = AppError(404, "command_not_found", "The entity has no such command")
-OFFLINE = AppError(409, "device_offline", "The device is offline")
-INVALID_PARAMS = AppError(422, "invalid_params", "This command takes no parameters")
+ENTITY_NOT_FOUND = AppError.define(404, "entity_not_found", "The device has no such entity")
+COMMAND_NOT_FOUND = AppError.define(404, "command_not_found", "The entity has no such command")
+OFFLINE = AppError.define(409, "device_offline", "The device is offline")
+INVALID_PARAMS = AppError.define(422, "invalid_params", "This command takes no parameters")
 
 # Board error codes passed through with their meaning (README "Errors"); any other → device_error.
 PASS_THROUGH = {
-    "door_busy": AppError(
+    "door_busy": AppError.define(
         409, "door_busy", "The door is moving or was just triggered, retry later"
     ),
-    "invalid_duration": AppError(400, "invalid_duration", "The duration is not valid"),
+    "invalid_duration": AppError.define(400, "invalid_duration", "The duration is not valid"),
 }
 # Commands that take parameters, and which.
 PARAMS = {("light", "on"): {"duration"}}
@@ -68,7 +68,7 @@ def find_command(device: Device, entity: str, command: str) -> None:
     raise ENTITY_NOT_FOUND
 
 
-def _board_error(exc: DeviceError) -> AppError:
+def _board_error(exc: DeviceError) -> AppError | type[AppError]:
     if exc.status is None:
         return AppError(502, "device_unreachable", "The device did not answer")
     if exc.code == "unauthorized":

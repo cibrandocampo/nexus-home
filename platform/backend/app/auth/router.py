@@ -37,7 +37,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 Db = Annotated[AsyncSession, Depends(get_session)]
 RefreshCookie = Annotated[str | None, Cookie(alias=sessions.REFRESH_COOKIE)]
 
-INVALID_CREDENTIALS = AppError(400, "invalid_credentials", "Wrong email, code or password")
+INVALID_CREDENTIALS = AppError.define(400, "invalid_credentials", "Wrong email, code or password")
 
 
 def _now() -> datetime:

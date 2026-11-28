@@ -7,7 +7,7 @@ waiting behind the update's request for the host lock (up to 150 s).
 
 from app.core.errors import AppError
 
-BUSY = AppError(409, "update_in_progress", "The device is updating its firmware")
+BUSY = AppError.define(409, "update_in_progress", "The device is updating its firmware")
 
 _updating: set[int] = set()  # device pks (one app instance, one event loop)
 

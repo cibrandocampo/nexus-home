@@ -28,7 +28,7 @@ MAGIC = 0x23411002
 VERSION_BYTES = bytes([0, 0, 0, 0, 0, 0, 0, 0x40])
 HEADER = 8 + 4 + len(VERSION_BYTES)
 
-INVALID = AppError(400, "invalid_firmware", "Not a firmware file for this device")
+INVALID = AppError.define(400, "invalid_firmware", "Not a firmware file for this device")
 
 
 class _BitWriter:
