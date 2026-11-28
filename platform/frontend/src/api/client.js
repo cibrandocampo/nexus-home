@@ -48,7 +48,9 @@ async function toError(response) {
 
 function send(path, { method = 'GET', body, headers } = {}) {
   const init = { method, credentials: 'same-origin', headers: { ...headers } };
-  if (body !== undefined) {
+  if (body instanceof FormData) {
+    init.body = body; // multipart: the browser sets the Content-Type with its boundary
+  } else if (body !== undefined) {
     init.headers['Content-Type'] = 'application/json';
     init.body = JSON.stringify(body);
   }

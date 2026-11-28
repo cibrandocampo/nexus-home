@@ -58,7 +58,17 @@
     "invalid_close_time": "The device refused this closing time (10 to 100 s).",
     "invalid_light_time": "The device refused this light time (10 to 600 s).",
     "invalid_night_level": "The device refused this night level (1 to 1023).",
-    "invalid_display": "The device refused this display setting."
+    "invalid_display": "The device refused this display setting.",
+    "firmware_not_found": "That firmware version is no longer in the catalogue.",
+    "firmware_exists": "This version is already uploaded. Use another version name.",
+    "file_too_large": "The file is too large (1 MB at most).",
+    "invalid_firmware": "This is not a firmware file the device can take (.ota or .bin).",
+    "unknown_device_type": "There is no device type of that name.",
+    "release_firmware": "Releases are removed on GitHub, not here.",
+    "sync_in_progress": "GitHub is already being checked. Wait a moment.",
+    "github_unreachable": "GitHub did not answer. Try again later.",
+    "update_in_progress": "The device is updating its firmware. Try again when it finishes.",
+    "device_base_url_missing": "Updates need DEVICE_BASE_URL: the address where the devices reach this app."
   },
   "language": {
     "label": "Language"
@@ -492,5 +502,96 @@
       "tokenHelp": "Only if the device's token changed elsewhere. Leave it empty to keep the stored one.",
       "saved": "Connection saved."
     }
+  },
+  "firmware": {
+    "title": "Firmware",
+    "available": "Update available: {{version}}",
+    "availableFor": "{{name}}: update available ({{version}}). Open its settings.",
+    "installed": "Installed: {{version}}",
+    "unknown": "unknown",
+    "latest": "Latest release: {{version}}.",
+    "noRelease": "No release published yet.",
+    "notes": "Release notes",
+    "install": "Install a version…",
+    "installTitle": "Install firmware on {{name}}",
+    "installAction": "Install {{version}}",
+    "installText": "The device downloads the file, restarts by itself and is back in about a minute. Its door and light keep their state.",
+    "version": "Version",
+    "stable": "Releases",
+    "testVersions": "Test versions",
+    "uploadLabel": "{{version}} (uploaded)",
+    "testTitle": "Test version",
+    "testText": "Not a published release: install it only on purpose, on a device you can reach if it goes wrong.",
+    "downgradeTitle": "Older version",
+    "downgradeText": "{{version}} is older than the installed {{installed}}. Its settings stay, but features added since then are lost.",
+    "sameText": "{{version}} is already installed: it is installed again.",
+    "noFiles": "No firmware for this device yet.",
+    "catalogueLink": "Firmware catalogue",
+    "running": "Installing {{version}}. The device restarts by itself; this takes about a minute.",
+    "when": "{{when}}, by {{by}}",
+    "someone": "a removed account",
+    "offline": "The device is offline: updates wait until it is back.",
+    "results": {
+      "ok": "Installed {{to}} (was {{from}}).",
+      "wrong_version": "The device restarted, but not on {{to}}. Check it.",
+      "timeout": "The device did not come back with {{to}} in 3 minutes. Check it; a USB upload recovers it.",
+      "interrupted": "Stopped: the platform restarted during the update. Check the device's version.",
+      "failed": "Not installed: {{reason}}"
+    },
+    "failures": {
+      "server_unreachable": "the device could not reach this app. Check DEVICE_BASE_URL and that its port is open to the devices.",
+      "file_not_found": "the device could not find the file.",
+      "download_timeout": "the download took too long.",
+      "download_failed": "the download failed.",
+      "verify_failed": "the downloaded file was damaged.",
+      "storage_error": "the device could not store the file.",
+      "invalid_url": "the device refused the download address. Check DEVICE_BASE_URL.",
+      "no_answer": "the device did not answer and kept its version.",
+      "internal_error": "an error in the platform.",
+      "device_not_found": "the device was removed."
+    },
+    "catalogue": "Firmware",
+    "help": "Versions the devices can install: releases from GitHub, and files you upload (test versions, offered apart).",
+    "backToDevices": "Back to devices",
+    "none": "No firmware yet. Check GitHub, or upload a file.",
+    "added": "Added",
+    "actions": "Actions",
+    "test": "Test",
+    "sources": {
+      "release": "Release",
+      "upload": "Uploaded"
+    },
+    "size": "{{kb}} KB",
+    "types": {
+      "garage": "Garage controller"
+    },
+    "sync": {
+      "action": "Check GitHub now",
+      "added_one": "{{count}} new version added.",
+      "added_other": "{{count}} new versions added.",
+      "none": "No new versions on GitHub."
+    },
+    "upload": {
+      "title": "Upload a file",
+      "type": "Device type",
+      "versionHelp": "As in 2.0.7 or 2.0.7-bench. Uploads are always test versions.",
+      "versionInvalid": "Use a version such as 2.0.7 or 2.0.7-bench.",
+      "file": "File",
+      "fileHelp": "A .ota file, or the .bin of a build (converted here).",
+      "fileRequired": "Choose a file.",
+      "fileType": "Choose a .ota or .bin file.",
+      "action": "Upload",
+      "done": "{{version}} uploaded."
+    },
+    "delete": {
+      "title": "Delete {{version}}?",
+      "text": "The uploaded file is deleted. Devices keep the firmware they run.",
+      "action": "Delete",
+      "done": "{{version}} deleted.",
+      "label": "Delete {{version}}"
+    },
+    "unnamed": "an account with no name",
+    "choose": "Choose a version",
+    "installShort": "Install"
   }
 }

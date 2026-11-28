@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
 import { makeDevice, page } from '../test/devices';
 import { renderWithProviders } from '../test/render';
-import { apiError, makeUser, server, withSession } from '../test/server';
+import { apiError, makeUser, noUpdate, server, withSession } from '../test/server';
 
 function showDevice(device = makeDevice()) {
   server.use(http.get(`/api/devices/${device.id}`, () => HttpResponse.json(device)));
@@ -158,5 +158,21 @@ describe('device page', () => {
     await userEvent.click(await screen.findByRole('link', { name: 'Garage' }));
     expect(await screen.findByRole('heading', { name: 'Garage', level: 1 })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
+  });
+});
+
+describe('device page firmware notice', () => {
+  it('shows anyone that an update is available next to the version', async () => {
+    server.use(
+      withSession(makeUser()),
+      http.get('/api/devices/1/firmware', () =>
+        HttpResponse.json(noUpdate({ latest_version: '2.0.7', update_available: true })),
+      ),
+    );
+    showDevice();
+    renderWithProviders(<AppRoutes />, { route: '/devices/1' });
+
+    const about = await screen.findByRole('region', { name: 'Device' });
+    expect(await within(about).findByText('Update available: 2.0.7')).toBeInTheDocument();
   });
 });

@@ -27,7 +27,8 @@ See the platform-architecture skill for the folders. Rules:
 
 ## Data and the API
 
-- `api/client.js` `api(path, { method, body })`: JSON, the access token from memory, one shared refresh
+- `api/client.js` `api(path, { method, body })`: JSON (a `FormData` body goes as multipart, the browser
+  sets its Content-Type), the access token from memory, one shared refresh
   on 401 (then a single retry), `ApiError { status, code, message, details }` on failure. Never call
   `fetch` directly.
 - Server state with TanStack Query: one hook per query/mutation (`useUsers`, `useUpdateUser`…), query
@@ -64,6 +65,9 @@ respected. ESLint's jsx-a11y must stay clean.
 - MSW (`test/server.js`): handlers per test with `server.use(...)`; unhandled requests fail the test.
   Helpers: `withSession(user)`, `makeUser(overrides)`, `apiError(status, code)`.
 - Mantine runs with `env="test"` (no transitions); notifications are cleared after each test.
+- Uploads: Node's fetch cannot send jsdom's `FormData` (its `File` is not a Node `Blob`), so a test
+  answers the upload by spying on `fetch` for that one URL and reading the `FormData` the page built
+  (`FirmwarePage.test.jsx`); everything else goes through MSW.
 - Coverage thresholds 95 / 90 / 95 / 95 (statements / branches / functions / lines); currently ~100 %.
 - The real flows (login with codes, roles, persistence) are covered by the Playwright suite in `e2e/`.
 

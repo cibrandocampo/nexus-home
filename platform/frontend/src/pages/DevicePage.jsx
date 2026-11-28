@@ -9,20 +9,10 @@ import { DoorControl } from '../devices/DoorControl';
 import { formatDateTime, formatSeconds, valueAt } from '../devices/format';
 import { LightControl } from '../devices/LightControl';
 import { OnlineStatus } from '../devices/OnlineStatus';
+import { Section } from '../devices/Section';
+import { useDeviceFirmware } from '../firmware/firmwareApi';
+import { UpdateBadge } from '../firmware/UpdateBadge';
 import classes from './DevicePage.module.css';
-
-function Section({ title, children }) {
-  return (
-    <Paper withBorder p="md" radius="md" component="section" aria-label={title}>
-      <Stack gap="sm">
-        <Title order={2} size="h3">
-          {title}
-        </Title>
-        {children}
-      </Stack>
-    </Paper>
-  );
-}
 
 // A binary sensor or a sensor, in words.
 function reading(t, entity, value) {
@@ -63,9 +53,18 @@ function Sensors({ device }) {
 function About({ device }) {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
+  const firmware = useDeviceFirmware(device.id);
   const rows = [
     ['model', device.model],
-    ['firmware', device.sw_version],
+    [
+      'firmware',
+      device.sw_version && (
+        <span className={classes.version}>
+          {device.sw_version}
+          <UpdateBadge firmware={firmware.data} />
+        </span>
+      ),
+    ],
     ['modem', device.modem_fw],
     ['address', device.host],
     // The board's own IP, when the device is registered by name or the board moved.

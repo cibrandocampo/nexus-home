@@ -22,8 +22,10 @@ import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 
 import { DeviceErrorAlert } from '../../devices/DeviceErrorAlert';
+import { Section } from '../../devices/Section';
 import { useDevice } from '../../devices/devicesApi';
 import { byteLength, GARAGE_FIELDS } from '../../devices/garageFields';
+import { FirmwareSection } from './FirmwareSection';
 import {
   useDeviceSettings,
   useRestart,
@@ -34,19 +36,6 @@ import {
 } from './devicesAdminApi';
 
 const NUMBERS = ['open_s', 'close_s', 'light_s', 'night_level'];
-
-function Section({ title, children }) {
-  return (
-    <Paper withBorder p="md" radius="md" component="section" aria-label={title}>
-      <Stack gap="sm">
-        <Title order={2} size="h3">
-          {title}
-        </Title>
-        {children}
-      </Stack>
-    </Paper>
-  );
-}
 
 // The garage board's stored settings; only the fields that changed are sent.
 function SettingsForm({ device, settings }) {
@@ -404,6 +393,7 @@ export function DeviceSettingsPage() {
         {settings.error && <DeviceErrorAlert error={settings.error} />}
         {settings.data && <SettingsForm device={device.data} settings={settings.data} />}
       </Section>
+      <FirmwareSection device={device.data} />
       <Actions device={device.data} />
     </Stack>
   );

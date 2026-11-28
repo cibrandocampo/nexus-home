@@ -36,6 +36,17 @@ const CODES = [
   'scan_in_progress',
   'scan_too_large',
   'settings_not_supported',
+  // Firmware (app/firmware).
+  'device_base_url_missing',
+  'file_too_large',
+  'firmware_exists',
+  'firmware_not_found',
+  'github_unreachable',
+  'invalid_firmware',
+  'release_firmware',
+  'sync_in_progress',
+  'unknown_device_type',
+  'update_in_progress',
 ];
 
 describe('device error messages', () => {
