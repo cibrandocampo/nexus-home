@@ -181,3 +181,9 @@ push the tag; pre-releases; what the platform does with them). `platform-ci` ski
 
 - `platform-ci` describes the two jobs, the `main` check, `--latest=false` and where the notes start.
 - The Version step fails clearly on a `config.h` without `FW_VERSION` and on a bare `garage-v` tag.
+
+## DoD 2 (after the push, 2026-11-28)
+
+PR #10 run 46122581040: `Build` passed, `Publish the release` skipped, artifact `garage-2.0.6`
+(156 KB). `garage-2.0.6.ota` sha256 `2d556aee…edfc2`, identical to the local `make ota` build: the
+build is reproducible. DoD 4 (first real release) is the user's.
