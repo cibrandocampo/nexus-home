@@ -69,13 +69,25 @@ What is unit-tested, what is integration-tested, how devices are simulated, what
 real hardware (and therefore the user).
 
 ## Risks
+
+## Refutation
+The `refuter`'s objections (Phase 4) and how each was resolved, or why it stands.
 ```
 
 The plan must be self-contained: someone without this conversation must understand it.
 
-## Phase 4 — Approve
+## Phase 4 — Refute
 
-Present the plan (summary + path). Iterate until the user approves. Then create the feature branch
+Launch the `refuter` subagent (`.claude/agents/refuter.md`) on the plan file. It tries to prove the
+design wrong: assumptions against the real code, the boards' docs and external systems, failure
+modes, edge cases, simpler alternatives. For each objection: fix the plan, or answer it in
+`## Refutation` with the reason it stands. Questions it raises that only the user can answer go to
+the user (`AskUserQuestion`). Run it again after substantial changes, until it `HOLDS` or every
+remaining objection is answered.
+
+## Phase 5 — Approve
+
+Present the plan (summary + path) with the refutation summary (what changed because of it). Iterate until the user approves. Then create the feature branch
 from an up-to-date `main` (`git-conventions`) and commit the plan as the branch's first commit
 (`docs(<scope>): plan <feature>`). No push needed yet.
 
