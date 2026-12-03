@@ -97,6 +97,12 @@ def test_a_file_with_another_name_keeps_the_version(board, files):
             ),
             "download_failed",
         ),
+        # A valid file whose length header is lower case (uvicorn's httptools writes it so): the
+        # module does not find "Content-Length" and its download never starts.
+        (
+            httpx2.Response(200, content=ota(), headers={"content-length": str(len(ota()))}),
+            "download_failed",
+        ),
         (httpx2.Response(200, content=ota()[:-1]), "verify_failed"),
         (httpx2.Response(200, content=ota(magic=0x12345678)), "verify_failed"),
         (httpx2.Response(200, content=b"<html>"), "verify_failed"),

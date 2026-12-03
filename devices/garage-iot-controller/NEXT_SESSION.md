@@ -1,17 +1,18 @@
 # Next session
 
-Hand-off updated on 2026-11-19. Read [NOTES.md](NOTES.md) first for the full context and decisions.
+Hand-off updated on 2026-12-03. Read [NOTES.md](NOTES.md) first for the full context and decisions.
 The user wants answers in Spanish (code and repository text in English).
 
 ## Where we are
 
-- **Garage board** (`garage-3562d4`, `http://10.1.3.103/`): in production with the new wiring. Runs 2.0.3;
-  2.0.4 (door stopped part way, see README "Stopped part way") is committed and about to be installed and
-  checked on the real door: stop a close, then Push button (must open), Close (three pulses), Open (three
-  pulses). Someone must watch the door. Installation checks: NOTES, "Garage installation".
+- **Garage board** (`garage-3562d4`, `http://10.1.3.103/`): in production with the new wiring, runs 2.0.6
+  (release `garage-v2.0.6`). Installation checks: NOTES, "Garage installation".
 - **Bench board** (`garage-33ad84`, `/dev/ttyACM0`, `http://10.1.3.114/`, DHCP): nothing wired, A0 floating
-  (~200). Door commands can be tested freely. Runs 2.0.4.
-- Updates: `tools/update.sh <ip>` over the network (token from `$GARAGE_TOKEN` or asked), or USB for the bench.
+  (~200). Door commands can be tested freely. Runs 2.0.6.
+- Updates: from the platform (`platform/`, a device's settings page), `tools/update.sh <ip>` over the
+  network (token from `$GARAGE_TOKEN` or asked), or USB for the bench. The platform's update was checked
+  on the bench board on 2026-12-03 (2.0.6 → test build → 2.0.6), after a fix: the WiFi module needs the
+  download's `Content-Length` header spelled exactly so (README, "Limits of the WiFi module firmware").
 - **Light level logger**: `build/lightlog/log_light.sh` (detached, every 30 s) writes `build/lightlog/light.csv`.
   In a few days: read the midday level with the door closed and adjust the night level (700 now) from the web.
   Stop the logger afterwards.
@@ -20,11 +21,10 @@ The user wants answers in Spanish (code and repository text in English).
 
 ## Next
 
-1. Check 2.0.4 on the garage door (above).
-2. Night threshold from the logged data (above).
-3. WiFi network picker (NOTES, To do 11).
-4. Update server in a Docker container on the user's server (LAN, plain HTTP), later the Home Assistant
-   gateway. Ask the user for the server details.
+1. Night threshold from the logged data (above).
+2. WiFi network picker (NOTES, To do 11).
+3. Deploy the platform on the user's server (`platform/docs/deployment.md`), later the Home Assistant
+   gateway.
 
 ## Bench tests with jumpers (still open: WiFi loss, one event per touch with a real button)
 

@@ -85,6 +85,11 @@ async def fetch(url: str) -> bytes:
             raise FirmwareError(502, "download_failed", failed) from None
     if response.status_code != 200 or not response.content:
         raise FirmwareError(502, "download_failed", failed)
+    if not any(name == b"Content-Length" for name, _ in response.headers.raw):
+        # The module's HTTP client matches "Content-Length: " case-sensitively and, without it,
+        # fails to start the download and then crashes polling it: the real board hangs until a
+        # power cycle. The simulator fails loudly instead, so tests and e2e catch such a server.
+        raise FirmwareError(502, "download_failed", failed)
     verify(response.content)
     return response.content
 
