@@ -1,6 +1,6 @@
 # Playwright runner for the end-to-end specs (e2e/docker-compose.yml). The image version must match
 # @playwright/test in package.json.
-FROM mcr.microsoft.com/playwright:v1.65.1-noble
+FROM mcr.microsoft.com/playwright:v1.65.2-noble
 
 ENV NPM_CONFIG_UPDATE_NOTIFIER=false NPM_CONFIG_FUND=false NPM_CONFIG_AUDIT=false
 WORKDIR /e2e

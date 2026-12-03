@@ -1,5 +1,5 @@
 # Development image: dependencies only; the code is bind-mounted from ../backend.
-FROM python:3.14-slim
+FROM python:3.15-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
