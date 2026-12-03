@@ -5,5 +5,5 @@ starlette~=1.10
 uvicorn~=0.54.0
 pytest~=9.2
 httpx2~=2.16
-coverage~=7.17
+coverage~=7.18
 ruff~=0.17.0
