@@ -1,7 +1,7 @@
 # Garage board simulator (development and tests only). Speaks the garage's /api/v1 on port 80, as a
 # real board does. The code is copied in (rebuild after changing it); `make test-simulator` mounts
 # the working copy.
-FROM python:3.14-slim
+FROM python:3.15-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
