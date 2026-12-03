@@ -1,82 +1,122 @@
 # nexusHome
 
-A modular home automation hub for managing IoT devices in your home. This project consists of two main components: a web platform for centralized device management and Arduino-based controllers for each IoT device.
+<p align="center">
+  <a href="https://github.com/cibrandocampo/nexus-home/actions/workflows/platform.yml"><img src="https://img.shields.io/github/actions/workflow/status/cibrandocampo/nexus-home/platform.yml?branch=main&logo=githubactions&logoColor=white&label=Platform" alt="Platform workflow"/></a>
+  <a href="https://github.com/cibrandocampo/nexus-home/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/cibrandocampo/nexus-home/ci.yml?branch=main&logo=githubactions&logoColor=white&label=Firmware" alt="Firmware workflow"/></a>
+  <a href="https://github.com/cibrandocampo/nexus-home"><img src="https://img.shields.io/badge/Source-GitHub-181717?logo=github&logoColor=white" alt="Source on GitHub"/></a>
+  <a href="https://github.com/cibrandocampo/nexus-home/releases"><img src="https://img.shields.io/github/v/release/cibrandocampo/nexus-home?filter=garage-v*&label=Garage%20firmware" alt="Last garage firmware release"/></a>
+  <a href="https://github.com/cibrandocampo/nexus-home/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-yellow.svg" alt="License AGPL-3.0"/></a>
+</p>
 
-## Architecture
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.15-3776AB?logo=python&logoColor=white" alt="Python 3.15"/>
+  <img src="https://img.shields.io/badge/FastAPI-0.165-009688?logo=fastapi&logoColor=white" alt="FastAPI 0.165"/>
+  <img src="https://img.shields.io/badge/PostgreSQL-19-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL 19"/>
+  <img src="https://img.shields.io/badge/React-19.3-61DAFB?logo=react&logoColor=white" alt="React 19.3"/>
+  <img src="https://img.shields.io/badge/Mantine-9.8-339AF0?logo=mantine&logoColor=white" alt="Mantine 9.8"/>
+  <img src="https://img.shields.io/badge/Arduino-UNO%20R4%20WiFi-00878F?logo=arduino&logoColor=white" alt="Arduino UNO R4 WiFi"/>
+</p>
 
-The project is structured in two main blocks:
+<p align="center">
+  <i>A home automation hub for the devices you build yourself.</i>
+  <br/>
+  Arduino controllers on your WiFi, one platform to run them, Home Assistant next. Your LAN, your hardware.
+</p>
 
-### 1. Web Platform
-A centralized web application for managing all IoT devices:
-- **Middleware** (`platform/`, FastAPI + PostgreSQL + React, in Docker), built in phases: sign-in, users and roles are in place (phase 1); registering the WiFi devices, their state, history, commands and settings come in phase 2, firmware updates in phase 3, Home Assistant integration later. See [platform/README.md](platform/README.md).
-- **Purpose**: Provides a unified interface to monitor, control, and configure all connected IoT devices
+---
 
-### 2. Arduino Device Controllers
-Individual Arduino-based controllers for each IoT device:
-- Each device has its own controller module
-- Controllers communicate with the web platform via WiFi
-- Each controller exposes a REST API for device control and status monitoring
+## What it is
 
-## Project Structure
+Two blocks that work together:
+
+- **Device controllers** (`devices/`): an Arduino board per device, on the home WiFi. Each one does its
+  job on its own (a button still opens the garage with the network down) and exposes a small REST API
+  shaped like Home Assistant entities.
+- **The platform** (`platform/`): FastAPI + PostgreSQL + React in one Docker image. It finds the boards
+  on the LAN, keeps their state and history, sends commands, changes their settings and updates their
+  firmware over the network. Sign-in by emailed code or password, with users and roles.
+
+What the platform does today:
+
+- **Dashboard and device pages**: every device with its door and light, quick actions, sensors,
+  online or offline (polled every 2 s).
+- **History**: the boards' event logs kept for a year, with who sent each command.
+- **Administration**: LAN scan or add by address, tokens encrypted at rest, settings, restart, token
+  rotation.
+- **Firmware**: GitHub releases and uploaded test builds; a device's page installs one and follows it to
+  the end, shaped like Home Assistant's `update` entity.
+
+Details: [platform/README.md](platform/README.md).
+
+## Devices
+
+### Garage IoT Controller
+
+Garage door and lighting on an Arduino UNO R4 WiFi, in production on a real door.
+
+- Door control by button or API, with the door's sensor and a stop part way
+- Automatic light from the door state and the light level (night threshold)
+- Status on the LED matrix; web page with actions and the recent activity log
+- REST API mapped onto Home Assistant entities; updates over the network (no rollback: try them on a
+  bench board first)
+- WiFi with automatic reconnection
+
+[devices/garage-iot-controller/README.md](devices/garage-iot-controller/README.md)
+
+### Smart Sound System Controller
+
+Automates a legacy sound system (Sony HCD-H150/H500) on an Arduino UNO: it watches the TV and
+Chromecast audio inputs, powers the system on and picks the input (the TV first) when a signal is
+confirmed, and powers it off after a quiet period.
+
+[devices/sound-system/README.md](devices/sound-system/README.md)
+
+## Getting started
+
+Everything runs in Docker; the host needs Docker with Compose, `make` and `git`.
+
+```sh
+cd platform
+make init        # creates .env and starts the dev stack at http://localhost:15173
+```
+
+Two simulated garage boards run in the dev stack, so no hardware is needed to try it. For the firmware,
+`make help` in the device folder (host tests, build, USB upload, network update), all in a container.
+
+| | |
+|---|---|
+| [Platform](platform/README.md) | What it does, development, `make` targets |
+| [Configuration](platform/docs/configuration.md) | Every environment variable, HTTPS, backups |
+| [Deployment](platform/docs/deployment.md) | Step by step on a Synology NAS |
+| [Garage controller](devices/garage-iot-controller/README.md) | Wiring, API, settings, releases, updates |
+| [Plan](docs/plans/platform-middleware.md) | Platform design and roadmap |
+
+### Adding a new device
+
+1. Create a directory under `devices/` with a descriptive name.
+2. Implement the controller following the garage controller's structure and API.
+3. Document it in its own `README.md` and add it to this file.
+
+## Project structure
 
 ```
 nexus-home/
-├── devices/                    # Arduino device controllers
-│   ├── garage-iot-controller/ # Garage door and lighting controller
-│   │   ├── firmware/          # Arduino sketch
-│   │   ├── test/              # Host tests and API smoke test
-│   │   └── README.md          # Device-specific documentation
-│   └── sound-system/          # Smart sound system controller
-│       ├── audio.ino          # Arduino source code
-│       └── README.md          # Device-specific documentation
-├── platform/                   # Web platform (FastAPI + React, Docker)
-└── README.md                  # This file
+├── devices/
+│   ├── garage-iot-controller/   # firmware/, test/, tools/, docker/, README, NOTES
+│   └── sound-system/            # audio.ino, README
+├── platform/                    # backend/, frontend/, simulator/, e2e/, dev/, docs/
+├── docs/                        # plans/ and tasks/
+└── .github/workflows/           # firmware CI and releases, platform CI and image
 ```
 
-## Current Devices
+## Roadmap
 
-### Garage IoT Controller
-An Arduino-based controller for automated garage door and lighting system using Arduino UNO WiFi R4.
-
-**Features:**
-- Garage door control via button or API
-- Automatic lighting based on door state and time of day
-- Real-time status display on LED matrix
-- Web page with action buttons and a recent activity log
-- REST API for remote control, designed to map onto Home Assistant entities
-- WiFi connectivity with automatic reconnection
-
-See [devices/garage-iot-controller/README.md](devices/garage-iot-controller/README.md) for detailed documentation.
-
-### Smart Sound System Controller
-An Arduino-based controller for automating legacy sound systems (compatible with Sony HCD-H150/H500) using Arduino UNO.
-
-**Features:**
-- Automatic audio signal detection from multiple inputs (TV and Chromecast)
-- Priority-based input switching (TV has priority over Chromecast)
-- Automatic system power management (turns on/off based on signal presence)
-- Signal confirmation system to prevent false activations
-- Real-time signal monitoring and response
-- Serial logging for debugging and monitoring
-
-**How it works:**
-The controller continuously monitors audio signal levels from two inputs. When a signal is detected and confirmed, it automatically turns on the sound system and switches to the appropriate input. When no signal is detected for a configured period, it automatically turns off the system to save power.
-
-See [devices/sound-system/README.md](devices/sound-system/README.md) for detailed documentation.
-
-## Getting Started
-
-### Prerequisites
-- Docker with Compose, `make` and `git`: the platform and its tools run in containers
-  ([platform/README.md](platform/README.md))
-- For device controllers: the firmware toolchain runs in Docker too (`make help` in the device folder); the Arduino IDE also works
-
-### Adding a New Device
-
-1. Create a new directory under `devices/` with a descriptive name
-2. Implement the Arduino controller following the structure of existing devices
-3. Document the device in its own README.md
-4. Update this README to include the new device
+- [x] Garage controller v2 in production, releases on GitHub
+- [x] Platform: sign-in, users and roles
+- [x] Platform: devices (LAN scan, state, history, commands, settings, dashboard)
+- [x] Platform: firmware releases and updates over the network
+- [ ] Home Assistant integration ([plan](docs/plans/platform-middleware.md))
+- [ ] Device scheduling and automation rules
 
 ## Development
 
@@ -102,15 +142,7 @@ Every feature goes through the same process (the workflow is in [CLAUDE.md](CLAU
    `garage-release.yml` for its releases, `platform.yml` for the platform), the maintainer merges, and
    the deployment is documented ([platform/docs/deployment.md](platform/docs/deployment.md)).
 
-## Future Development
-
-- [x] Platform phases 2 (devices) and 3 (firmware updates)
-- [ ] Home Assistant integration ([plan](docs/plans/platform-middleware.md))
-- [x] Device discovery and registration (LAN scan)
-- [x] Centralized device management dashboard
-- [x] Authentication and roles (platform phase 1: sign-in by email code or password, users, roles)
-- [ ] Support for device scheduling and automation rules
-
 ## License
 
-See [LICENSE](LICENSE) file for details.
+[GNU AGPL-3.0](LICENSE). Use it, change it and self-host it; if you distribute it or run a modified
+version as a network service, its source must stay available under the same licence. No warranty.
