@@ -2,5 +2,5 @@
 -r requirements.in
 pytest~=9.2
 pytest-asyncio~=1.5
-coverage~=7.17
+coverage~=7.18
 ruff~=0.17.0
