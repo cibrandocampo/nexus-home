@@ -2,7 +2,8 @@
 
 The boards fetch over plain HTTP with no credentials (their WiFi module's download takes only a
 URL), so the URL itself is the credential: a random ticket made for one update and valid only while
-it runs (at most TICKET_MAX_S). Any other ticket or name is a 404. No redirects, Content-Length set.
+it runs (at most TICKET_MAX_S). Any other ticket or name is a 404. No redirects, Content-Length set
+(spelled exactly so: the module's HTTP client does not find it in lower case).
 """
 
 import asyncio
@@ -62,4 +63,13 @@ async def download(ticket: str, name: str) -> Response:
     except OSError:
         raise NOT_FOUND from None
     # HEAD: uvicorn sends the headers (Content-Length included) and drops the body.
-    return Response(data, media_type="application/octet-stream")
+    response = Response(data, media_type="application/octet-stream")
+    # The WiFi module's HTTP client (ArduinoHttpClient) matches "Content-Length: " case-sensitively;
+    # without it the module's download hangs the board until a power cycle. Starlette writes header
+    # names in lower case, so this one is renamed; uvicorn runs with `--http h11`, which sends names
+    # as given (httptools would lower them again).
+    response.raw_headers = [
+        (b"Content-Length" if name == b"content-length" else name, value)
+        for name, value in response.raw_headers
+    ]
+    return response

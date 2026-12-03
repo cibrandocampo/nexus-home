@@ -453,9 +453,11 @@ async def test_the_ticket_serves_the_file_only_while_the_update_runs(
     other = await client.get("/api/firmware/download/nope/garage-2.0.7.ota")
 
     assert (got.status_code, got.content) == (200, OTA)
-    assert got.headers["content-length"] == str(len(OTA))
+    # Spelled exactly: the WiFi module's HTTP client matches "Content-Length: " case-sensitively.
+    assert (b"Content-Length", str(len(OTA)).encode()) in got.headers.raw
     assert "authorization" not in {k.lower() for k in got.request.headers}
-    assert (head.status_code, head.headers["content-length"]) == (200, str(len(OTA)))
+    assert head.status_code == 200
+    assert (b"Content-Length", str(len(OTA)).encode()) in head.headers.raw
     assert (wrong_name.status_code, other.status_code) == (404, 404)
     await finished(started["id"])
     assert (await client.get(path)).status_code == 404

@@ -420,7 +420,11 @@ Limits of the WiFi module firmware (checked on the bench with module firmware 0.
 - **There is no rollback.** A firmware that starts but cannot reach the network has to be fixed over USB. Try
   every build on a bench board first.
 - **The module's own download hangs the module** (network, web and even the USB serial port, which also goes
-  through it) when the server does not answer. That is why the URL is checked first.
+  through it) whenever it fails to start: its AT handler (`cmds_ota.h`) keeps polling a download whose HTTP
+  client was already freed. That happens when the server does not answer (that is why the URL is checked
+  first), and when the answer lacks a `Content-Length` header **spelled exactly so**: ArduinoHttpClient
+  matches it case-sensitively, so a server that writes `content-length` (uvicorn with httptools, the
+  platform before it ran with `--http h11`) hangs the board until a power cycle.
 - **Uploading the file to the module from the board does not work reliably:** its file write command stops
   listening to the board after any error, until a power cycle. Not used.
 

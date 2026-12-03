@@ -18,7 +18,7 @@
 1. `make e2e` twice in a row green; the Platform workflow green on the PR.
 2. Bench board flow recorded (NEEDS USER: plug in the board).
 
-## Status: Completed except step 3 (NEEDS USER: the bench board) — 2026-11-28
+## Status: Completed — 2026-11-28 (step 3, the bench board: 2026-12-03)
 
 ### Implementation notes
 
@@ -119,3 +119,25 @@
 ### Observations (non-blocking)
 
 - None new. The approval covers everything except the bench board (NEEDS USER) and CI on the PR.
+
+## Step 3 / DoD 2 — bench board (2026-12-03)
+
+The first attempt (2026-11-28, update 13) and its repeat (update 14) ended in `timeout`: the board
+downloaded the file (HEAD and GET 200 in the backend log) and then hung, with no network and no USB
+serial, until a power cycle. Cause: the WiFi module's HTTP client (ArduinoHttpClient in
+uno-r4-wifi-usb-bridge 0.6.0) matches `Content-Length: ` case-sensitively; uvicorn with httptools writes
+`content-length`, so `startDownload` failed with `HttpHeaderError`, and the module's AT handler
+(`cmds_ota.h`) still queued `otaDownloadProgress`, which polls the freed HTTP client and crashes the
+module. `tools/update.sh` worked because `python -m http.server` writes `Content-Length`.
+
+Fixed in `fix/ota-content-length`: the download renames the header and uvicorn runs with `--http h11`
+(which keeps names as written); the simulator refuses a lower-case header like the module; tests in the
+backend and the simulator. Then, on the bench board `garage-33ad84` from the dev platform
+(`DEVICE_BASE_URL` = this computer's LAN address, a local change not committed):
+
+| Update | From → to | Source | Result | Took |
+|--------|-----------|--------|--------|------|
+| 17 | 2.0.6 → 2.0.7-bench | upload | `ok`, `/info` 2.0.7-bench, `reset_reason` pin | 30 s |
+| 18 | 2.0.7-bench → 2.0.6 | release `garage-v2.0.6` | `ok`, `/info` 2.0.6 | 31 s |
+
+Evidence: `docs/tasks/evidence/T022/bench/backend-log-2026-12-03.txt`. Step 3 / DoD 2: done.

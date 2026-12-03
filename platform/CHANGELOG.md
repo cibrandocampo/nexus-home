@@ -19,3 +19,9 @@ a published GitHub release `platform-vX.Y.Z` publishes the image tags `X.Y.Z` an
   `$DATA_PATH/firmware`; updates installed from the platform and followed to the end, shaped like Home
   Assistant's `update` entity (`DEVICE_BASE_URL`); catalogue and update pages (en, es, gl). Synology
   deployment guide (`docs/deployment.md`).
+
+### Fixed
+- Firmware updates on real boards: the download is served with `Content-Length` spelled exactly so
+  (uvicorn now runs with `--http h11`, which keeps header names as written). The boards' WiFi module
+  matches that header case-sensitively and hung until a power cycle on `content-length`. The
+  simulator now refuses such a download, as the module does.
