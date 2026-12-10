@@ -12,7 +12,8 @@ Paths are relative to `platform/`; run `make` targets from there.
 - Everything under `/api`; one router per package with its prefix (`/api/auth`, `/api/users`).
 - Plural nouns, lowercase with hyphens, **no trailing slash** (`redirect_slashes=False`: `/api/users/`
   is a 404, not a redirect). Actions that are not CRUD are sub-paths: `POST /api/users/{id}/set-password`,
-  `POST /api/auth/change-password`.
+  `POST /api/auth/change-password`. A singleton — something the platform has exactly one of, not a
+  collection — takes a singular path: `GET /api/health`, `GET /api/system/status`.
 - Integer ids (`/api/users/{user_id}`, `/api/devices/{id}`): users are an admin-only API, and every `user`
   can list all devices anyway, so enumeration is not a concern. Use opaque ids for a resource someone
   must not be able to enumerate.

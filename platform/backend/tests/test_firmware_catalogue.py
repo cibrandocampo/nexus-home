@@ -13,7 +13,7 @@ from app.core.security import create_access_token
 from app.firmware import limits, store, sync
 from app.firmware.limits import PATH as PATH_UPLOAD
 from app.firmware.limits import UploadLimitMiddleware
-from app.firmware.models import FirmwareFile, Source
+from app.firmware.models import FirmwareFile, FirmwareSync, Source
 from app.users.models import Role
 from tests.helpers import auth
 
@@ -233,6 +233,72 @@ async def test_the_scheduler_checks_github_and_survives_errors(db, github, caplo
     assert "Firmware check on GitHub failed" in caplog.text
     failed = next(r for r in caplog.records if "Firmware check" in r.message)
     assert failed.exc_info is None  # one line: GitHub away is routine
+
+
+# ---- the last check, kept for the Settings page ----
+
+
+async def last_check(db) -> FirmwareSync | None:
+    db.expire_all()
+    return await db.get(FirmwareSync, 1)
+
+
+async def test_a_good_check_is_recorded(client, db, github, admin):
+    github.releases = [release("2.0.7")]
+    before = datetime.now(UTC)
+
+    await client.post("/api/firmware/sync", headers=admin[1])
+
+    row = await last_check(db)
+    assert (row.ok, row.error) == (True, None)
+    assert row.checked_at >= before
+
+
+async def test_a_failed_check_is_recorded_with_its_code_and_replaced_by_the_next(
+    client, db, github, admin
+):
+    github.down = True
+    await client.post("/api/firmware/sync", headers=admin[1])
+    assert ((await last_check(db)).ok, (await last_check(db)).error) == (
+        False,
+        "github_unreachable",
+    )
+
+    github.down = False
+    await client.post("/api/firmware/sync", headers=admin[1])
+    assert ((await last_check(db)).ok, (await last_check(db)).error) == (True, None)
+
+
+async def test_an_unexpected_failure_is_recorded_without_its_text(db, github, monkeypatch):
+    class Coded(RuntimeError):
+        code = "e3q8"  # SQLAlchemy's errors carry codes of their own: they are not ours
+
+    async def broken(_db):
+        raise Coded("disk full at /data/firmware")
+
+    monkeypatch.setattr(sync, "sync", broken)
+
+    await sync_firmware()  # the scheduler logs it and goes on
+
+    row = await last_check(db)
+    assert (row.ok, row.error) == (False, "sync_failed")
+
+
+async def test_the_scheduler_records_its_checks(db, github):
+    await sync_firmware()
+
+    assert (await last_check(db)).ok is True
+
+
+async def test_a_refused_second_sync_records_nothing(client, db, github, admin, monkeypatch):
+    from app.firmware import service
+
+    monkeypatch.setattr(service, "_syncing", True)
+
+    response = await client.post("/api/firmware/sync", headers=admin[1])
+
+    assert response.status_code == 409
+    assert await last_check(db) is None
 
 
 # ---- uploads ----

@@ -19,7 +19,7 @@ with a `dl`:
 - Dispositivos: "2 de 2 online"; seguimiento: "consulta cada 2 s" (`poll_interval_s`) — phase B adds
   push;
 - Firmware: last check (relative time), result (OK / the error code translated:
-  `github_unreachable`, `github_rate_limited`, `bad_answer`, anything else "error"), latest version, or
+  `github_unreachable`, `sync_failed`, anything else "error"), latest version (`firmware.latest.garage`, T024), or
   "Never checked".
 - Admins, a second group "Servicios": email configured (yes/no), scan ranges, `DEVICE_BASE_URL` (or
   "Not set — firmware updates unavailable").

@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -11,7 +12,7 @@ from app.core.config import get_settings
 from app.core.errors import AppError
 from app.devices.drivers import driver_for
 from app.firmware import ota, store, sync
-from app.firmware.models import FirmwareFile, Source
+from app.firmware.models import FirmwareFile, FirmwareSync, Source
 from app.users.models import User
 
 log = logging.getLogger(__name__)
@@ -50,9 +51,29 @@ async def run_sync(db: AsyncSession) -> list[FirmwareFile]:
         raise SYNC_RUNNING
     _syncing = True
     try:
-        return await sync.sync(db)
+        try:
+            added = await sync.sync(db)
+        except Exception as exc:
+            await db.rollback()
+            # Only our own codes: other exceptions carry codes too (SQLAlchemy's e3q8, gkpj…).
+            await _record_sync(db, error=exc.code if isinstance(exc, AppError) else "sync_failed")
+            raise
+        await _record_sync(db, error=None)
+        return added
     finally:
         _syncing = False
+
+
+async def _record_sync(db: AsyncSession, error: str | None) -> None:
+    """Keep the last GitHub check, whoever started it (the scheduler or an admin)."""
+    row = await db.get(FirmwareSync, 1) or FirmwareSync(id=1)
+    row.checked_at, row.ok, row.error = datetime.now(UTC), error is None, error
+    db.add(row)
+    await db.commit()
+
+
+async def last_sync(db: AsyncSession) -> FirmwareSync | None:
+    return await db.get(FirmwareSync, 1)
 
 
 async def upload(

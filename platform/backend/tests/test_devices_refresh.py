@@ -237,6 +237,19 @@ async def test_a_caller_arriving_during_a_read_joins_it(lan, device):
     assert state_reads(board) == 1
 
 
+async def test_a_cancelled_read_is_forgotten(lan, device):
+    """At shutdown the shared read can be cancelled: its callers see it, the next refresh reads."""
+    lan.boards[HOST].delay_s = 0.2
+    caller = asyncio.create_task(poller.refresh(device.id, lambda: None))
+    await asyncio.sleep(0.05)
+
+    poller._refreshing[device.id].cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await caller
+    assert device.id not in poller._refreshing
+
+
 async def test_a_device_removed_while_its_board_answers_is_404(db, lan, device):
     board = lan.boards[HOST]
     board.delay_s = 0.2

@@ -113,9 +113,11 @@ counted by the same limit).
 **Platform status.** `GET /api/system/status` (role `user`):
 
 - for everyone: `version`, `started_at`, `devices: {total, online, push}`, `poll_interval_s`,
-  `heartbeat_s` (phase B), `firmware: {checked_at, ok, error, latest_version}`;
-- admins also: `email_configured`, `scan_ranges`, `device_base_url`. (No database field: with the
-  database down the endpoint cannot authenticate anyone, so it could never say "error".)
+  `heartbeat_s` (phase B), `firmware: {checked_at, ok, error, latest}` (`latest`: device type → newest
+  stable release in the catalogue, e.g. `{"garage": "2.0.6"}`);
+- admins also, nested under `admin` (`null` for users): `email_configured`, `scan_ranges`,
+  `device_base_url`. (No database field: with the database down the endpoint cannot authenticate
+  anyone, so it could never say "error".)
 
 The firmware sync starts recording its last attempt (time, success, error code) in the database, so the
 status survives restarts. The Settings page shows the block (refreshed on open and every 30 s) and, for

@@ -65,3 +65,15 @@ class FirmwareUpdate(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # ok, failed:<code>, wrong_version, timeout, interrupted (the app stopped while it ran)
     result: Mapped[str | None] = mapped_column(String(64))
+
+
+class FirmwareSync(Base):
+    """The last GitHub check (one row, id 1): the Settings page's status block reads it."""
+
+    __tablename__ = "firmware_sync"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ok: Mapped[bool]
+    # An error code (`github_unreachable`, `sync_failed`): never the exception's text.
+    error: Mapped[str | None] = mapped_column(String(64))
