@@ -33,7 +33,6 @@ describe('BottomNav', () => {
   it.each([
     ['/devices', 'Devices', 1],
     ['/devices/5', 'Devices', 1],
-    ['/devices/5/settings', 'Devices', 1],
     ['/devices/firmware', 'Devices', 1],
     ['/devices/5/history', 'History', 2],
     ['/history', 'History', 2],

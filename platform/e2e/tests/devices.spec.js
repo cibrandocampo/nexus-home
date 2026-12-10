@@ -172,7 +172,8 @@ test('an administrator changes the light time and the token; the board keeps wor
   await loginAsAdmin(page);
   await page.goto('/devices');
   await page.getByRole('link', { name: 'E2E Garage' }).click();
-  await expect(page.getByRole('heading', { name: 'Settings of E2E Garage' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'E2E Garage', level: 1 })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Stored on the device' })).toBeVisible();
 
   const lightTime = page.getByRole('textbox', { name: 'Light time (seconds)' });
   await expect(lightTime).toHaveValue('120');
@@ -205,8 +206,13 @@ test('only administrators reach the device administration', async ({ page, brows
   await expect(page.getByRole('button', { name: 'Add by address' })).toHaveCount(0);
   await page.goto('/devices/firmware');
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
-  await page.goto('/admin/devices/1');
-  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  // A user opens a device: its information, none of its administration.
+  await page.goto('/devices');
+  await page.getByRole('table').getByRole('link').first().click();
+  await expect(page.getByRole('region', { name: 'Information' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Refresh' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Stored on the device' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Restart' })).toHaveCount(0);
 
   // An account without a role waits, also at the device pages.
   const visitor = await browser.newContext();
@@ -273,7 +279,7 @@ test('an administrator uploads a build and installs it on a board', async ({ pag
 
   // A second install while one runs is refused by the server too.
   const { access_token: token } = await (await page.request.post('/api/auth/refresh')).json();
-  const id = new URL(page.url()).pathname.split('/')[2]; // /devices/<id>/settings
+  const id = new URL(page.url()).pathname.split('/')[2]; // /devices/<id>
   const second = await page.request.post(`/api/devices/${id}/firmware`, {
     headers: { Authorization: `Bearer ${token}` },
     data: { version: '2.9.0-e2e' },
@@ -286,6 +292,6 @@ test('an administrator uploads a build and installs it on a board', async ({ pag
 
   // The device page shows the new version.
   await page.goto(`/devices/${id}`);
-  const about = page.getByRole('region', { name: 'Device' });
+  const about = page.getByRole('region', { name: 'Information' });
   await expect(about.getByText('2.9.0-e2e')).toBeVisible();
 });

@@ -66,7 +66,7 @@ Plan: [docs/plans/navigation-and-push.md](../plans/navigation-and-push.md) · Br
 | T023 | Device refresh endpoint | — | Completed | Approved |
 | T024 | Firmware sync status and `GET /api/system/status` | — | Completed | Approved |
 | T025 | Routes, redirects and the new bottom bar | — | Completed | Approved |
-| T026 | One device page, dashboard card header and refresh buttons | T023, T025 | Pending | — |
+| T026 | One device page, dashboard card header and refresh buttons | T023, T025 | Completed | Approved |
 | T027 | Devices list for every user, catalogue under Devices | T023, T025, T026 | Pending | — |
 | T028 | Settings page: platform status and users | T024, T025 | Pending | — |
 | T029 | Phase A end-to-end tests and docs | T026, T027, T028 | Pending | — |

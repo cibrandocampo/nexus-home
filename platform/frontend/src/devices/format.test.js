@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatDateTime, formatSeconds, valueAt } from './format';
+import { formatDateTime, formatSeconds, signalQuality, valueAt } from './format';
 
 describe('device formats', () => {
   it('reads an entity value by its state path', () => {
@@ -30,5 +30,20 @@ describe('device formats', () => {
       'Nov 27, 2026, 11:00 AM',
     );
     expect(formatDateTime('2026-11-27T10:00:00Z', 'en', 'UTC')).toBe('Nov 27, 2026, 10:00 AM');
+  });
+});
+
+describe('signalQuality', () => {
+  it.each([
+    [-30, 'excellent', 4],
+    [-55, 'excellent', 4],
+    [-56, 'good', 3],
+    [-67, 'good', 3],
+    [-68, 'weak', 2],
+    [-80, 'weak', 2],
+    [-81, 'poor', 1],
+    [-100, 'poor', 1],
+  ])('%i dBm is %s (%i bars)', (rssi, word, bars) => {
+    expect(signalQuality(rssi)).toEqual({ word, bars });
   });
 });

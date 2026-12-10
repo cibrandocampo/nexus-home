@@ -287,19 +287,34 @@
     "door": "Puerta",
     "light": "Luz",
     "sensors": "Sensores",
-    "about": "Dispositivo",
+    "about": "Información",
     "notFound": "Dispositivo no encontrado",
     "fields": {
       "model": "Modelo",
       "firmware": "Firmware",
       "modem": "Módulo WiFi",
-      "address": "Dirección",
+      "address": "Dirección registrada",
       "id": "Identificador",
       "uptime": "Encendido desde hace",
       "lastSeen": "Visto por última vez",
-      "ip": "Dirección IP"
+      "ip": "Dirección IP",
+      "mac": "Dirección MAC",
+      "network": "Red",
+      "signal": "Señal WiFi",
+      "resetReason": "Último reinicio"
     },
-    "history": "Ver su historial"
+    "history": "Ver su historial",
+    "refresh": "Actualizar",
+    "refreshAll": "Actualizar todo",
+    "refreshed": "Dispositivos actualizados.",
+    "refreshedSome": "{{updated}} de {{total}} dispositivos actualizados.",
+    "signal": {
+      "excellent": "Excelente",
+      "good": "Buena",
+      "weak": "Débil",
+      "poor": "Mala",
+      "value": "{{quality}} ({{rssi}} dBm)"
+    }
   },
   "entities": {
     "names": {
@@ -424,11 +439,8 @@
     "where": "{{id}} en {{host}}, firmware {{version}}",
     "added": "{{name}} añadido.",
     "removed": "{{name}} quitado.",
-    "back": "Volver a los dispositivos",
-    "open": "Abrir la página del dispositivo",
-    "settingsTitle": "Ajustes de {{name}}",
     "stored": "Guardado en el dispositivo",
-    "board": "Dispositivo",
+    "board": "Reiniciar el dispositivo",
     "add": {
       "byAddress": "Añadir por dirección",
       "title": "Añadir un dispositivo",

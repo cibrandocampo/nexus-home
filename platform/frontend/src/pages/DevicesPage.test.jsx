@@ -75,7 +75,7 @@ describe('devices admin page', () => {
     ]);
     expect(within(rows[0]).getByRole('link', { name: 'Garage' })).toHaveAttribute(
       'href',
-      '/devices/1/settings',
+      '/devices/1',
     );
     expect(screen.getByRole('link', { name: 'Devices' })).toHaveAttribute('aria-current', 'page');
   });
@@ -231,7 +231,7 @@ describe('devices admin page', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
-  it('opens a device settings from its menu', async () => {
+  it('opens a device settings, on its page, from its menu', async () => {
     setup();
     server.use(
       http.get('/api/devices/1', () => HttpResponse.json(makeDevice())),
@@ -250,8 +250,10 @@ describe('devices admin page', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Actions for Garage' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Settings' }));
 
-    expect(await screen.findByRole('heading', { name: 'Settings of Garage' })).toBeInTheDocument();
-    expect(field('Name')).toHaveValue('Garage');
+    expect(
+      await screen.findByRole('heading', { name: 'Stored on the device' }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(field('Name')).toHaveValue('Garage'));
   });
 });
 

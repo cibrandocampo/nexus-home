@@ -35,16 +35,18 @@ describe('device page', () => {
       ['Door problem', 'None'],
       ['Night', 'Day'],
       ['Light level', '420'],
-      ['WiFi signal', '-60 dBm'],
     ]);
-    expect(rows(screen.getByRole('region', { name: 'Device' }))).toEqual([
-      ['Model', 'Garage IoT Controller (UNO R4 WiFi)'],
+    expect(rows(screen.getByRole('region', { name: 'Information' }))).toEqual([
+      ['Last seen', 'Nov 27, 2026, 11:00 AM'],
+      ['Running for', '1 hr, 1 min'],
       ['Firmware', '2.0.6'],
       ['WiFi module', '0.6.0'],
-      ['Address', '10.1.3.103'],
+      ['IP address', '10.1.3.103'],
+      ['MAC address', 'B4:3A:45:35:62:D4'],
+      ['WiFi signal', 'Good (-60 dBm)'],
+      ['Model', 'Garage IoT Controller (UNO R4 WiFi)'],
       ['Device id', 'garage-3562d4'],
-      ['Running for', '1 hr, 1 min'],
-      ['Last seen', 'Nov 27, 2026, 11:00 AM'],
+      ['Last restart', 'power'],
     ]);
   });
 
@@ -87,17 +89,24 @@ describe('device page', () => {
 
   it('shows unknown readings and leaves out what the device does not report', async () => {
     server.use(withSession());
-    const device = makeDevice({ last_seen_at: null, uptime_s: null, modem_fw: '' });
+    const device = makeDevice({
+      last_seen_at: null,
+      uptime_s: null,
+      modem_fw: '',
+      mac: '',
+      reset_reason: '',
+    });
     device.state = { rev: 1, door: { state: 'closed' } };
     showDevice(device);
     renderWithProviders(<AppRoutes />, { route: '/devices/1' });
 
     const sensors = await screen.findByRole('region', { name: 'Sensors' });
     expect(rows(sensors)).toContainEqual(['Light level', 'Unknown']);
-    expect(rows(screen.getByRole('region', { name: 'Device' })).map(([k]) => k)).toEqual([
-      'Model',
+    // No IP, network or signal before the board reports them: the registered address stands in.
+    expect(rows(screen.getByRole('region', { name: 'Information' })).map(([k]) => k)).toEqual([
       'Firmware',
-      'Address',
+      'Registered address',
+      'Model',
       'Device id',
     ]);
   });
@@ -113,14 +122,49 @@ describe('device page', () => {
     expect(screen.queryByRole('region', { name: 'Sensors' })).not.toBeInTheDocument();
   });
 
-  it("shows the board's IP when it is registered by name", async () => {
+  it("shows the board's IP and the registered name when they differ, and the network", async () => {
     server.use(withSession());
-    showDevice(makeDevice({ host: 'sim-garage-a' }));
+    showDevice(
+      makeDevice({
+        host: 'sim-garage-a',
+        state: { wifi: { ip: '10.1.3.103', rssi: -81, ssid: 'casa' } },
+      }),
+    );
     renderWithProviders(<AppRoutes />, { route: '/devices/1' });
 
-    const about = await screen.findByRole('region', { name: 'Device' });
-    expect(rows(about)).toContainEqual(['Address', 'sim-garage-a']);
+    const about = await screen.findByRole('region', { name: 'Information' });
     expect(rows(about)).toContainEqual(['IP address', '10.1.3.103']);
+    expect(rows(about)).toContainEqual(['Registered address', 'sim-garage-a']);
+    expect(rows(about)).toContainEqual(['Network', 'casa']);
+    expect(rows(about)).toContainEqual(['WiFi signal', 'Poor (-81 dBm)']);
+  });
+
+  it('refreshes the device on demand and shows the answer', async () => {
+    let calls = 0;
+    let answer = () => HttpResponse.json(makeDevice({ uptime_s: 7200 }));
+    server.use(
+      withSession(),
+      http.post('/api/devices/1/refresh', async () => {
+        calls += 1;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return answer();
+      }),
+    );
+    showDevice();
+    renderWithProviders(<AppRoutes />, { route: '/devices/1' });
+    const button = await screen.findByRole('button', { name: 'Refresh' });
+
+    await userEvent.click(button);
+    await vi.waitFor(() => expect(button).toHaveAttribute('data-loading', 'true'));
+    const about = screen.getByRole('region', { name: 'Information' });
+    await vi.waitFor(() => expect(rows(about)).toContainEqual(['Running for', '2 hr']));
+    expect(calls).toBe(1);
+
+    answer = () => apiError(502, 'device_unreachable');
+    await userEvent.click(button);
+    expect(
+      await screen.findByText('The device did not answer. Try again in a moment.'),
+    ).toBeInTheDocument();
   });
 
   it('names a yes/no sensor it has no words for', async () => {
@@ -155,6 +199,7 @@ describe('device page', () => {
     showDevice();
     renderWithProviders(<AppRoutes />);
 
+    // The card's whole header is the link, named by the device.
     await userEvent.click(await screen.findByRole('link', { name: 'Garage' }));
     expect(await screen.findByRole('heading', { name: 'Garage', level: 1 })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Devices' })).toHaveAttribute('aria-current', 'page');
@@ -162,9 +207,10 @@ describe('device page', () => {
 });
 
 describe('device page firmware notice', () => {
-  it('shows anyone that an update is available next to the version', async () => {
+  it('shows admins that an update is available next to the version', async () => {
     server.use(
-      withSession(makeUser()),
+      withSession(makeUser({ role: 'admin' })),
+      http.get('/api/devices/1/settings', () => HttpResponse.json({})),
       http.get('/api/devices/1/firmware', () =>
         HttpResponse.json(noUpdate({ latest_version: '2.0.7', update_available: true })),
       ),
@@ -172,7 +218,24 @@ describe('device page firmware notice', () => {
     showDevice();
     renderWithProviders(<AppRoutes />, { route: '/devices/1' });
 
-    const about = await screen.findByRole('region', { name: 'Device' });
+    const about = await screen.findByRole('region', { name: 'Information' });
     expect(await within(about).findByText('Update available: 2.0.7')).toBeInTheDocument();
+  });
+
+  it('does not ask on behalf of a user', async () => {
+    const asked = [];
+    server.use(
+      withSession(makeUser()),
+      http.get('/api/devices/1/firmware', () => {
+        asked.push('firmware');
+        return HttpResponse.json(noUpdate({ latest_version: '2.0.7', update_available: true }));
+      }),
+    );
+    showDevice();
+    renderWithProviders(<AppRoutes />, { route: '/devices/1' });
+
+    await screen.findByRole('region', { name: 'Information' });
+    expect(screen.queryByText('Update available: 2.0.7')).not.toBeInTheDocument();
+    expect(asked).toEqual([]);
   });
 });

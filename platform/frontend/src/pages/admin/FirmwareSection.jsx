@@ -155,7 +155,7 @@ export function FirmwareSection({ device }) {
   const [open, setOpen] = useState(false);
   const data = firmware.data;
   return (
-    <Section title={t('firmware.title')}>
+    <Section title={t('firmware.title')} id="firmware">
       {firmware.isPending && <Loader aria-label={t('common.loading')} />}
       {firmware.error && <DeviceErrorAlert error={firmware.error} />}
       {data && (

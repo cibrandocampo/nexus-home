@@ -1,18 +1,26 @@
-import { Anchor, Group, Loader, Paper, SimpleGrid, Stack, Text, Title } from '@mantine/core';
-import { Moon, Sun } from 'lucide-react';
+import { Anchor, Button, Group, Loader, SimpleGrid, Stack, Title } from '@mantine/core';
+import { Moon, RefreshCw, Signal, SignalHigh, SignalLow, SignalMedium, Sun } from 'lucide-react';
+import { lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 
 import { useAuth } from '../auth/useAuth';
-import { useDevice } from '../devices/devicesApi';
+import { useDevice, useRefresh } from '../devices/devicesApi';
 import { DoorControl } from '../devices/DoorControl';
-import { formatDateTime, formatSeconds, valueAt } from '../devices/format';
+import { formatDateTime, formatSeconds, signalQuality, valueAt } from '../devices/format';
 import { LightControl } from '../devices/LightControl';
 import { OnlineStatus } from '../devices/OnlineStatus';
 import { Section } from '../devices/Section';
 import { useDeviceFirmware } from '../firmware/firmwareApi';
 import { UpdateBadge } from '../firmware/UpdateBadge';
 import classes from './DevicePage.module.css';
+
+// The admin sections load on demand: users never download them.
+const DeviceAdmin = lazy(() =>
+  import('./admin/DeviceAdmin').then((module) => ({ default: module.DeviceAdmin })),
+);
+
+const BARS = { 1: SignalLow, 2: SignalMedium, 3: SignalHigh, 4: Signal };
 
 // A binary sensor or a sensor, in words.
 function reading(t, entity, value) {
@@ -26,7 +34,10 @@ function reading(t, entity, value) {
 
 function Sensors({ device }) {
   const { t } = useTranslation();
-  const sensors = device.entities.filter((e) => e.type === 'sensor' || e.type === 'binary_sensor');
+  // The WiFi signal is shown with the device's information, in words.
+  const sensors = device.entities.filter(
+    (e) => (e.type === 'sensor' || e.type === 'binary_sensor') && e.state !== 'wifi.rssi',
+  );
   if (sensors.length === 0) return null;
   const night = device.state?.night;
   return (
@@ -50,36 +61,56 @@ function Sensors({ device }) {
   );
 }
 
-function About({ device }) {
+function SignalValue({ rssi }) {
+  const { t } = useTranslation();
+  const { word, bars } = signalQuality(rssi);
+  const Icon = BARS[bars];
+  return (
+    <>
+      <span className={classes.icon}>
+        <Icon aria-hidden size={16} />
+      </span>
+      {t('device.signal.value', { quality: t(`device.signal.${word}`), rssi })}
+    </>
+  );
+}
+
+// What the device is and how it is connected: for everyone, each row only when known.
+function Information({ device, admin }) {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
-  const firmware = useDeviceFirmware(device.id);
+  const firmware = useDeviceFirmware(device.id, { enabled: admin });
+  const wifi = device.state?.wifi ?? {};
   const rows = [
-    ['model', device.model],
-    [
-      'firmware',
-      device.sw_version && (
-        <span className={classes.version}>
-          {device.sw_version}
-          <UpdateBadge firmware={firmware.data} />
-        </span>
-      ),
-    ],
-    ['modem', device.modem_fw],
-    ['address', device.host],
-    // The board's own IP, when the device is registered by name or the board moved.
-    ['ip', device.state?.wifi?.ip !== device.host ? device.state?.wifi?.ip : null],
-    ['id', device.device_id],
-    ['uptime', device.uptime_s != null ? formatSeconds(device.uptime_s, i18n.language) : null],
     [
       'lastSeen',
       device.last_seen_at
         ? formatDateTime(device.last_seen_at, i18n.language, user.timezone)
         : null,
     ],
+    ['uptime', device.uptime_s != null ? formatSeconds(device.uptime_s, i18n.language) : null],
+    [
+      'firmware',
+      device.sw_version && (
+        <span className={classes.version}>
+          {device.sw_version}
+          {admin && <UpdateBadge firmware={firmware.data} />}
+        </span>
+      ),
+    ],
+    ['modem', device.modem_fw],
+    ['ip', wifi.ip],
+    // The registered address, when the device was added by name or the board moved.
+    ['address', wifi.ip !== device.host ? device.host : null],
+    ['mac', device.mac],
+    ['network', wifi.ssid], // reported from firmware 2.1.0 on
+    ['signal', typeof wifi.rssi === 'number' ? <SignalValue rssi={wifi.rssi} /> : null],
+    ['model', device.model],
+    ['id', device.device_id],
+    ['resetReason', device.reset_reason],
   ].filter(([, value]) => value);
   return (
-    <Section title={t('device.about')}>
+    <Section title={t('device.about')} id="information">
       <dl className={classes.list}>
         {rows.map(([key, value]) => (
           <div key={key} className={classes.row}>
@@ -92,9 +123,27 @@ function About({ device }) {
   );
 }
 
+function RefreshButton({ device }) {
+  const { t } = useTranslation();
+  const refresh = useRefresh(device);
+  return (
+    <Button
+      variant="default"
+      leftSection={<RefreshCw size={16} aria-hidden />}
+      loading={refresh.isPending}
+      onClick={() => refresh.mutate()}
+    >
+      {t('device.refresh')}
+    </Button>
+  );
+}
+
+// The one device page: state and controls for everyone, its administration inline for admins.
 export function DevicePage() {
   const { t } = useTranslation();
   const { id } = useParams();
+  const { user } = useAuth();
+  const admin = user.role === 'admin';
   const { data: device, isPending, error } = useDevice(id);
 
   if (isPending) return <Loader aria-label={t('common.loading')} />;
@@ -113,13 +162,13 @@ export function DevicePage() {
 
   return (
     <Stack>
-      <Group justify="space-between" wrap="wrap" gap="xs" align="baseline">
-        <Title order={1}>{device.name}</Title>
-        <OnlineStatus device={device} />
+      <Group justify="space-between" wrap="wrap" gap="xs" align="center">
+        <Stack gap={4}>
+          <Title order={1}>{device.name}</Title>
+          <OnlineStatus device={device} />
+        </Stack>
+        <RefreshButton device={device} />
       </Group>
-      <Anchor component={Link} to={`/devices/${device.id}/history`}>
-        {t('device.history')}
-      </Anchor>
       <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
         {covers.map((entity) => (
           <Section key={entity.id} title={t('device.door')}>
@@ -132,8 +181,16 @@ export function DevicePage() {
           </Section>
         ))}
         <Sensors device={device} />
-        <About device={device} />
+        <Information device={device} admin={admin} />
       </SimpleGrid>
+      <Anchor component={Link} to={`/devices/${device.id}/history`}>
+        {t('device.history')}
+      </Anchor>
+      {admin && (
+        <Suspense fallback={<Loader aria-label={t('common.loading')} />}>
+          <DeviceAdmin device={device} />
+        </Suspense>
+      )}
     </Stack>
   );
 }

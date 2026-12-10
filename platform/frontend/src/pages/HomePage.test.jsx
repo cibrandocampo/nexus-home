@@ -235,6 +235,78 @@ describe('dashboard', () => {
 
 const ENTITY_SENSOR = { id: 'level', type: 'sensor', state: 'level' };
 
+describe('dashboard card header and refresh all', () => {
+  it('makes the whole card header one link to the device, controls outside it', async () => {
+    server.use(withSession());
+    showDevices(
+      makeDevice(),
+      makeDevice({ id: 2, name: 'Shed', online: false, last_seen_at: null }),
+    );
+    renderWithProviders(<AppRoutes />);
+
+    const header = (await card()).getByRole('link', { name: 'Garage' });
+    expect(header).toHaveAttribute('href', '/devices/1');
+    // Named by the device, described by its status: screen readers still hear whether it is online.
+    expect(header).toHaveAccessibleDescription('Online');
+    expect((await card('Shed')).getByRole('link', { name: 'Shed' })).toHaveAccessibleDescription(
+      'Offline',
+    );
+    expect(within(header).getByRole('heading', { name: 'Garage', level: 2 })).toBeInTheDocument();
+    expect(within(header).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('refreshes every device at once and says so', async () => {
+    const asked = [];
+    server.use(
+      withSession(),
+      http.post('/api/devices/:id/refresh', ({ params }) => {
+        asked.push(params.id);
+        return HttpResponse.json(makeDevice({ id: Number(params.id), name: `Fresh ${params.id}` }));
+      }),
+    );
+    showDevices(makeDevice(), makeDevice({ id: 2, name: 'Shed' }));
+    renderWithProviders(<AppRoutes />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Refresh all' }));
+
+    expect(await screen.findByText('Devices updated.')).toBeInTheDocument();
+    expect(asked.sort()).toEqual(['1', '2']);
+    // The cards show what the boards answered, before the next poll.
+    expect(await screen.findByRole('article', { name: 'Fresh 1' })).toBeInTheDocument();
+    expect(screen.getByRole('article', { name: 'Fresh 2' })).toBeInTheDocument();
+  });
+
+  it('says how many were updated when some boards do not answer', async () => {
+    server.use(
+      withSession(),
+      http.post('/api/devices/:id/refresh', ({ params }) =>
+        params.id === '2'
+          ? apiError(502, 'device_unreachable')
+          : HttpResponse.json(makeDevice({ id: Number(params.id) })),
+      ),
+    );
+    showDevices(
+      makeDevice(),
+      makeDevice({ id: 2, name: 'Shed' }),
+      makeDevice({ id: 3, name: 'Gate' }),
+    );
+    renderWithProviders(<AppRoutes />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Refresh all' }));
+
+    expect(await screen.findByText('2 of 3 devices updated.')).toBeInTheDocument();
+  });
+
+  it('offers no refresh without devices', async () => {
+    server.use(withSession());
+    showDevices();
+    renderWithProviders(<AppRoutes />);
+
+    await screen.findByText('No devices yet.');
+    expect(screen.queryByRole('button', { name: 'Refresh all' })).not.toBeInTheDocument();
+  });
+});
+
 describe('dashboard firmware notice', () => {
   const available = noUpdate({ latest_version: '2.0.7', update_available: true });
 
@@ -251,7 +323,7 @@ describe('dashboard firmware notice', () => {
     ).findByRole('link', {
       name: 'Garage: update available (2.0.7). Open its settings.',
     });
-    expect(link).toHaveAttribute('href', '/devices/1/settings');
+    expect(link).toHaveAttribute('href', '/devices/1#firmware');
     expect(link).toHaveTextContent('Update available: 2.0.7');
   });
 

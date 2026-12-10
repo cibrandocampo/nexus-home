@@ -287,19 +287,34 @@
     "door": "Porta",
     "light": "Luz",
     "sensors": "Sensores",
-    "about": "Dispositivo",
+    "about": "Información",
     "notFound": "Dispositivo non atopado",
     "fields": {
       "model": "Modelo",
       "firmware": "Firmware",
       "modem": "Módulo WiFi",
-      "address": "Enderezo",
+      "address": "Enderezo rexistrado",
       "id": "Identificador",
       "uptime": "Aceso dende hai",
       "lastSeen": "Visto por última vez",
-      "ip": "Enderezo IP"
+      "ip": "Enderezo IP",
+      "mac": "Enderezo MAC",
+      "network": "Rede",
+      "signal": "Sinal wifi",
+      "resetReason": "Último reinicio"
     },
-    "history": "Ver o seu historial"
+    "history": "Ver o seu historial",
+    "refresh": "Actualizar",
+    "refreshAll": "Actualizar todo",
+    "refreshed": "Dispositivos actualizados.",
+    "refreshedSome": "{{updated}} de {{total}} dispositivos actualizados.",
+    "signal": {
+      "excellent": "Excelente",
+      "good": "Boa",
+      "weak": "Feble",
+      "poor": "Mala",
+      "value": "{{quality}} ({{rssi}} dBm)"
+    }
   },
   "entities": {
     "names": {
@@ -424,11 +439,8 @@
     "where": "{{id}} en {{host}}, firmware {{version}}",
     "added": "{{name}} engadido.",
     "removed": "{{name}} quitado.",
-    "back": "Volver aos dispositivos",
-    "open": "Abrir a páxina do dispositivo",
-    "settingsTitle": "Axustes de {{name}}",
     "stored": "Gardado no dispositivo",
-    "board": "Dispositivo",
+    "board": "Reiniciar o dispositivo",
     "add": {
       "byAddress": "Engadir polo enderezo",
       "title": "Engadir un dispositivo",

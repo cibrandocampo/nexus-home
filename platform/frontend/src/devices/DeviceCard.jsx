@@ -1,4 +1,5 @@
 import { Anchor, Divider, Group, Paper, Stack, Title } from '@mantine/core';
+import { ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -6,6 +7,7 @@ import { useAuth } from '../auth/useAuth';
 import { useDeviceFirmware } from '../firmware/firmwareApi';
 import { UpdateBadge } from '../firmware/UpdateBadge';
 
+import classes from './DeviceCard.module.css';
 import { DoorControl } from './DoorControl';
 import { LightControl } from './LightControl';
 import { OnlineStatus } from './OnlineStatus';
@@ -29,18 +31,26 @@ export function DeviceCard({ device }) {
       aria-labelledby={`device-${device.id}`}
     >
       <Stack gap="md">
-        <Group justify="space-between" wrap="wrap" gap="xs">
+        {/* The whole header opens the device page; the controls below stay outside the link. */}
+        <Link
+          to={`/devices/${device.id}`}
+          className={classes.header}
+          aria-labelledby={`device-${device.id}`}
+          aria-describedby={`device-${device.id}-status`}
+          data-card-header
+        >
           <Title order={2} size="h3" id={`device-${device.id}`}>
-            <Anchor component={Link} to={`/devices/${device.id}`} inherit underline="hover">
-              {device.name}
-            </Anchor>
+            {device.name}
           </Title>
-          <OnlineStatus device={device} />
-        </Group>
+          <Group gap="xs" wrap="nowrap">
+            <OnlineStatus device={device} id={`device-${device.id}-status`} />
+            <ChevronRight size={18} aria-hidden className={classes.chevron} />
+          </Group>
+        </Link>
         {admin && firmware.data?.update_available && (
           <Anchor
             component={Link}
-            to={`/devices/${device.id}/settings`}
+            to={`/devices/${device.id}#firmware`}
             size="sm"
             aria-label={t('firmware.availableFor', {
               name: device.name,

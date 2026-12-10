@@ -156,11 +156,7 @@ function Registered({ admin, onRemove }) {
         {data.items.map((device) => (
           <Table.Tr key={device.id}>
             <Table.Td>
-              <Anchor
-                component={Link}
-                to={admin ? `/devices/${device.id}/settings` : `/devices/${device.id}`}
-                fw={600}
-              >
+              <Anchor component={Link} to={`/devices/${device.id}`} fw={600}>
                 {device.name}
               </Anchor>
               <Text size="sm" c="dimmed">
@@ -191,7 +187,7 @@ function Registered({ admin, onRemove }) {
                   <Menu.Dropdown>
                     <Menu.Item
                       component={Link}
-                      to={`/devices/${device.id}/settings`}
+                      to={`/devices/${device.id}#settings`}
                       leftSection={<Settings size={16} aria-hidden />}
                     >
                       {t('adminDevices.settings')}

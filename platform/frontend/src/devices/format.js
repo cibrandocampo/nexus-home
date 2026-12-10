@@ -34,3 +34,15 @@ export function formatDateTime(iso, locale, timeZone) {
     timeZone,
   }).format(new Date(iso));
 }
+
+// A WiFi signal (RSSI, dBm) in words and bars (0–4), for people who do not read dBm.
+const SIGNAL = [
+  [-55, 'excellent', 4],
+  [-67, 'good', 3],
+  [-80, 'weak', 2],
+];
+
+export function signalQuality(rssi) {
+  const [, word, bars] = SIGNAL.find(([floor]) => rssi >= floor) ?? [null, 'poor', 1];
+  return { word, bars };
+}

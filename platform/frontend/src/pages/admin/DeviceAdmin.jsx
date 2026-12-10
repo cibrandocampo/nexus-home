@@ -1,5 +1,4 @@
 import {
-  Anchor,
   Button,
   Code,
   CopyButton,
@@ -7,23 +6,21 @@ import {
   Loader,
   Modal,
   NumberInput,
-  Paper,
   PasswordInput,
   Stack,
   Switch,
   Text,
   TextInput,
-  Title,
 } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { notifications } from '@mantine/notifications';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams } from 'react-router';
+import { useLocation } from 'react-router';
 
+import { useAuth } from '../../auth/useAuth';
 import { DeviceErrorAlert } from '../../devices/DeviceErrorAlert';
 import { Section } from '../../devices/Section';
-import { useDevice } from '../../devices/devicesApi';
 import { byteLength, GARAGE_FIELDS } from '../../devices/garageFields';
 import { FirmwareSection } from './FirmwareSection';
 import {
@@ -303,17 +300,7 @@ function Actions({ device }) {
   const close = () => setOpen(null);
   return (
     <>
-      <Section title={t('adminDevices.board')}>
-        <Text size="sm" c="dimmed">
-          {t('adminDevices.restart.help')}
-        </Text>
-        <Group>
-          <Button variant="default" onClick={() => setOpen('restart')}>
-            {t('adminDevices.restart.action')}
-          </Button>
-        </Group>
-      </Section>
-      <Section title={t('adminDevices.token.title')}>
+      <Section title={t('adminDevices.token.title')} id="connection">
         <Text size="sm" c="dimmed">
           {t('adminDevices.token.help')}
         </Text>
@@ -326,6 +313,16 @@ function Actions({ device }) {
           </Button>
           <Button variant="default" onClick={() => setOpen('connection')}>
             {t('adminDevices.connection.title')}
+          </Button>
+        </Group>
+      </Section>
+      <Section title={t('adminDevices.board')} id="restart" danger>
+        <Text size="sm" c="dimmed">
+          {t('adminDevices.restart.help')}
+        </Text>
+        <Group>
+          <Button color="red" variant="outline" onClick={() => setOpen('restart')}>
+            {t('adminDevices.restart.action')}
           </Button>
         </Group>
       </Section>
@@ -359,42 +356,30 @@ function Actions({ device }) {
   );
 }
 
-export function DeviceSettingsPage() {
+// The device page's sections only admins see (`DevicePage` renders them for admins only, so a user
+// never asks for the admin-only settings): the stored settings, firmware, connection and token, and
+// the restart last, as the danger zone.
+export function DeviceAdmin({ device }) {
   const { t } = useTranslation();
-  const { id } = useParams();
-  const device = useDevice(id);
-  const settings = useDeviceSettings(id);
+  // Never asked for by a user's page, even if one rendered this by mistake: the endpoint is admin-only.
+  const settings = useDeviceSettings(device.id, { enabled: useAuth().user.role === 'admin' });
+  const { hash } = useLocation();
 
-  if (device.error) {
-    return (
-      <Stack>
-        <Title order={1}>{t('device.notFound')}</Title>
-        <Anchor component={Link} to="/devices">
-          {t('adminDevices.back')}
-        </Anchor>
-      </Stack>
-    );
-  }
-  if (!device.data) return <Loader aria-label={t('common.loading')} />;
+  // A link to `/devices/:id#firmware` arrives before these sections exist (they load on demand):
+  // jump to the section once they are in the page.
+  useEffect(() => {
+    if (hash) document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView();
+  }, [hash]);
 
   return (
-    <Stack>
-      <Title order={1}>{t('adminDevices.settingsTitle', { name: device.data.name })}</Title>
-      <Group gap="md">
-        <Anchor component={Link} to="/devices">
-          {t('adminDevices.back')}
-        </Anchor>
-        <Anchor component={Link} to={`/devices/${id}`}>
-          {t('adminDevices.open')}
-        </Anchor>
-      </Group>
-      <Section title={t('adminDevices.stored')}>
+    <>
+      <Section title={t('adminDevices.stored')} id="settings">
         {settings.isPending && <Loader aria-label={t('common.loading')} />}
         {settings.error && <DeviceErrorAlert error={settings.error} />}
-        {settings.data && <SettingsForm device={device.data} settings={settings.data} />}
+        {settings.data && <SettingsForm device={device} settings={settings.data} />}
       </Section>
-      <FirmwareSection device={device.data} />
-      <Actions device={device.data} />
-    </Stack>
+      <FirmwareSection device={device} />
+      <Actions device={device} />
+    </>
   );
 }

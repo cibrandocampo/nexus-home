@@ -30,19 +30,14 @@ const DevicesPage = lazy(() =>
 const FirmwarePage = lazy(() =>
   import('./pages/FirmwarePage').then((module) => ({ default: module.FirmwarePage })),
 );
-const DeviceSettingsPage = lazy(() =>
-  import('./pages/admin/DeviceSettingsPage').then((module) => ({
-    default: module.DeviceSettingsPage,
-  })),
-);
 const SettingsPage = lazy(() =>
   import('./pages/SettingsPage').then((module) => ({ default: module.SettingsPage })),
 );
 
-// Old admin URL of a device (bookmarks, emails): the device's settings now live under /devices.
-function ToDeviceSettings() {
+// Old admin URL of a device (bookmarks, emails): its administration is now on the device page.
+function ToDevicePage() {
   const { id } = useParams();
-  return <Navigate to={`/devices/${id}/settings`} replace />;
+  return <Navigate to={`/devices/${id}`} replace />;
 }
 
 export function AppRoutes() {
@@ -59,11 +54,10 @@ export function AppRoutes() {
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/admin/users" element={<Navigate to="/settings/users" replace />} />
             <Route path="/admin/devices" element={<Navigate to="/devices" replace />} />
-            <Route path="/admin/devices/:id" element={<ToDeviceSettings />} />
+            <Route path="/admin/devices/:id" element={<ToDevicePage />} />
             <Route path="/admin/firmware" element={<Navigate to="/devices/firmware" replace />} />
             <Route element={<RequireRole min="admin" />}>
               <Route path="/settings/users" element={<UsersPage />} />
-              <Route path="/devices/:id/settings" element={<DeviceSettingsPage />} />
               <Route path="/devices/firmware" element={<FirmwarePage />} />
             </Route>
             <Route element={<RequireRole min="user" />}>

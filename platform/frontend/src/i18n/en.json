@@ -287,19 +287,34 @@
     "door": "Door",
     "light": "Light",
     "sensors": "Sensors",
-    "about": "Device",
+    "about": "Information",
     "notFound": "Device not found",
     "fields": {
       "model": "Model",
       "firmware": "Firmware",
       "modem": "WiFi module",
-      "address": "Address",
+      "address": "Registered address",
       "id": "Device id",
       "uptime": "Running for",
       "lastSeen": "Last seen",
-      "ip": "IP address"
+      "ip": "IP address",
+      "mac": "MAC address",
+      "network": "Network",
+      "signal": "WiFi signal",
+      "resetReason": "Last restart"
     },
-    "history": "See its history"
+    "history": "See its history",
+    "refresh": "Refresh",
+    "refreshAll": "Refresh all",
+    "refreshed": "Devices updated.",
+    "refreshedSome": "{{updated}} of {{total}} devices updated.",
+    "signal": {
+      "excellent": "Excellent",
+      "good": "Good",
+      "weak": "Weak",
+      "poor": "Poor",
+      "value": "{{quality}} ({{rssi}} dBm)"
+    }
   },
   "entities": {
     "names": {
@@ -424,11 +439,8 @@
     "where": "{{id}} at {{host}}, firmware {{version}}",
     "added": "{{name}} added.",
     "removed": "{{name}} removed.",
-    "back": "Back to devices",
-    "open": "Open the device page",
-    "settingsTitle": "Settings of {{name}}",
     "stored": "Stored on the device",
-    "board": "Device",
+    "board": "Restart the device",
     "add": {
       "byAddress": "Add by address",
       "title": "Add a device",

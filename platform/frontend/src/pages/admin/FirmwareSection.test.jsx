@@ -60,7 +60,7 @@ function setup({ answers = [AVAILABLE], device = makeDevice(), install } = {}) {
       return install ? install() : HttpResponse.json(UPDATE, { status: 202 });
     }),
   );
-  renderWithProviders(<AppRoutes />, { route: '/devices/1/settings' });
+  renderWithProviders(<AppRoutes />, { route: '/devices/1' });
   return sent;
 }
 

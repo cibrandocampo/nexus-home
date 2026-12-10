@@ -34,7 +34,7 @@ describe('App', () => {
   it.each([
     ['/admin/users', '/settings/users'],
     ['/admin/devices', '/devices'],
-    ['/admin/devices/7', '/devices/7/settings'],
+    ['/admin/devices/7', '/devices/7'],
     ['/admin/firmware', '/devices/firmware'],
   ])('sends the old %s to %s', async (old, now) => {
     server.use(withSession(makeUser({ role: 'admin' })));

@@ -43,8 +43,9 @@ export const useRotateToken = (id) =>
 export const useRevealToken = (id) =>
   useMutation({ mutationFn: () => api(`/devices/${id}/token`), gcTime: 0, onError: () => {} });
 
-export function useDeviceSettings(id) {
+export function useDeviceSettings(id, options = {}) {
   return useQuery({
+    ...options,
     queryKey: ['devices', 'settings', String(id)],
     queryFn: () => api(`/devices/${id}/settings`),
     meta: { handlesErrors: true },

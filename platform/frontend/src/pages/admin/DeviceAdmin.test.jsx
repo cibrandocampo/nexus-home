@@ -30,7 +30,7 @@ function setup({ settings = () => HttpResponse.json(SETTINGS), device = makeDevi
       return HttpResponse.json({ ...SETTINGS, ...body });
     }),
   );
-  const { queryClient } = renderWithProviders(<AppRoutes />, { route: '/devices/1/settings' });
+  const { queryClient } = renderWithProviders(<AppRoutes />, { route: '/devices/1' });
   cache = queryClient.getMutationCache();
   return sent;
 }
@@ -41,11 +41,11 @@ const input = (label) =>
   screen.getAllByLabelText(label).find((element) => element.tagName === 'INPUT');
 
 async function loaded() {
-  await screen.findByRole('heading', { name: 'Settings of Garage' });
+  await screen.findByRole('heading', { name: 'Stored on the device' });
   await waitFor(() => expect(input('Name')).toHaveValue('Garage'));
 }
 
-describe('device settings page', () => {
+describe('device page, administration sections', () => {
   it('shows the stored settings with their limits', async () => {
     setup();
     await loaded();
@@ -55,14 +55,6 @@ describe('device settings page', () => {
     expect(screen.getByText('How long the door takes to open: 5 to 100.')).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'LED matrix on' })).toBeChecked();
     expect(screen.getByText('6 of 32 bytes (accents count twice)')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Back to devices' })).toHaveAttribute(
-      'href',
-      '/devices',
-    );
-    expect(screen.getByRole('link', { name: 'Open the device page' })).toHaveAttribute(
-      'href',
-      '/devices/1',
-    );
   });
 
   it('sends only what changed', async () => {
@@ -159,7 +151,7 @@ describe('device settings page', () => {
       http.get('/api/devices/9', () => apiError(404, 'device_not_found')),
       http.get('/api/devices/9/settings', () => apiError(404, 'device_not_found')),
     );
-    renderWithProviders(<AppRoutes />, { route: '/devices/9/settings' });
+    renderWithProviders(<AppRoutes />, { route: '/devices/9' });
 
     expect(await screen.findByRole('heading', { name: 'Device not found' })).toBeInTheDocument();
     expect(screen.queryByText('The device no longer exists.')).not.toBeInTheDocument();
@@ -288,11 +280,62 @@ describe('device settings page', () => {
   });
 });
 
-describe('device settings page access', () => {
-  it('is for administrators only', async () => {
-    server.use(withSession(makeUser({ role: 'user' })));
-    renderWithProviders(<AppRoutes />, { route: '/devices/1/settings' });
+describe('device page administration, by role', () => {
+  it('shows the sections in order to an administrator, the restart last', async () => {
+    setup();
+    await loaded();
 
-    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+    const titles = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    expect(titles.slice(-4)).toEqual([
+      'Stored on the device',
+      'Firmware',
+      'Access token',
+      'Restart the device',
+    ]);
+    expect(document.getElementById('settings')).toHaveAccessibleName('Stored on the device');
+    expect(document.getElementById('firmware')).toHaveAccessibleName('Firmware');
+    expect(document.getElementById('restart')).toHaveAttribute('data-danger');
+  });
+
+  it('shows a user none of them, and never asks for the settings', async () => {
+    const asked = [];
+    server.use(
+      withSession(makeUser({ role: 'user' })),
+      http.get('/api/devices/1', () => HttpResponse.json(makeDevice())),
+      http.get('/api/devices/1/settings', () => {
+        asked.push('settings');
+        return HttpResponse.json(SETTINGS);
+      }),
+    );
+    renderWithProviders(<AppRoutes />, { route: '/devices/1' });
+
+    expect(await screen.findByRole('heading', { name: 'Garage', level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Information' })).toBeInTheDocument();
+    // The page is complete; the admin sections are left out by the role check in the same render.
+    expect(screen.getByRole('link', { name: 'See its history' })).toBeInTheDocument();
+    for (const name of ['Stored on the device', 'Firmware', 'Access token'])
+      expect(screen.queryByRole('region', { name })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Restart' })).not.toBeInTheDocument();
+    expect(asked).toEqual([]);
+  });
+
+  it('jumps to the section a link names', async () => {
+    const scrolled = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function () {
+      scrolled.push(this.id);
+    };
+    server.use(
+      withSession(makeUser({ role: 'admin' })),
+      http.get('/api/devices/1', () => HttpResponse.json(makeDevice())),
+      http.get('/api/devices/1/settings', () => HttpResponse.json(SETTINGS)),
+    );
+    try {
+      renderWithProviders(<AppRoutes />, { route: '/devices/1#firmware' });
+
+      await waitFor(() => expect(scrolled).toContain('firmware'));
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
   });
 });
