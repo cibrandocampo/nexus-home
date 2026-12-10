@@ -16,6 +16,6 @@ jinja2~=3.1
 tzdata
 # Device client (the boards' /api/v1) and device tokens at rest (Fernet).
 httpx~=0.29.0
-cryptography~=50.0
+cryptography~=51.0
 # Firmware uploads (multipart forms).
 python-multipart~=0.0.34
