@@ -58,4 +58,45 @@ T017 ──► T018 ─┐                            ▼
 T019 ──────────┴─► T020 ──► T021 ──────────► T022
 ```
 
+## Series T023–T029 — Navigation and device pages (phase A)
+Plan: [docs/plans/navigation-and-push.md](../plans/navigation-and-push.md) · Branch: `feat/navigation-and-push-a`
+
+| ID | Title | Depends on | Status | QA |
+|----|-------|------------|--------|----|
+| T023 | Device refresh endpoint | — | Pending | — |
+| T024 | Firmware sync status and `GET /api/system/status` | — | Pending | — |
+| T025 | Routes, redirects and the new bottom bar | — | Pending | — |
+| T026 | One device page, dashboard card header and refresh buttons | T023, T025 | Pending | — |
+| T027 | Devices list for every user, catalogue under Devices | T023, T025, T026 | Pending | — |
+| T028 | Settings page: platform status and users | T024, T025 | Pending | — |
+| T029 | Phase A end-to-end tests and docs | T026, T027, T028 | Pending | — |
+
+```
+T023 ─────────┬─► T026 ──► T027 ─┐
+T025 ─┬───────┘                  ├─► T029
+      └─► T028 ──────────────────┘
+T024 ────► T028
+```
+
+## Series T030–T037 — State push and heartbeat (phase B)
+Plan: [docs/plans/navigation-and-push.md](../plans/navigation-and-push.md) · Branch: `feat/navigation-and-push-b`
+(from `main` after phase A is merged; the `fwupdate.cpp` `/fix` merged before T031)
+
+| ID | Title | Depends on | Status | QA |
+|----|-------|------------|--------|----|
+| T030 | Firmware: `hub_url` (GAR3), `/info.push`, `wifi.ssid`, `push` in `/state` | — | Pending | — |
+| T031 | Firmware: the push loop (2.1.0) | T030, fwupdate fix | Pending | — |
+| T032 | Simulator: the push contract | T030 | Pending | — |
+| T033 | Backend: one conditional write of a board's state | T023 | Pending | — |
+| T034 | Backend: instance id, push endpoint and the device wake event | T033, T032 | Pending | — |
+| T035 | Backend: heartbeat, `hub_url` provisioning, take-over, fixed stack addresses | T034, T032 | Pending | — |
+| T036 | Frontend: push status, take over and ticking values | T035 | Pending | — |
+| T037 | Phase B end-to-end, release 2.1.0 and bench checks | T031, T036 | Pending | — |
+
+```
+T030 ─┬─► T031 ──────────────────────────┐
+      └─► T032 ─┬─► T034 ─► T035 ─► T036 ─┴─► T037
+T033 ───────────┘
+```
+
 Status: `Pending` → `In progress` → `Completed`. QA: `—` → `Approved` / `Returned (B1…)`.

@@ -225,7 +225,9 @@ platform ──GET /api/v1/log────────────────�
   has been failing for a while: `push.fails` ≥ 5 consecutive failures (with the back-off, several
   minutes; one failed push on a weak link is not enough). Otherwise another live platform receives the
   pushes: it leaves it, marks the device "pushes elsewhere" (polled every 2 s) and the device page
-  offers admins "Take over" (`POST /api/devices/{id}/push/take-over`). The failing rule is also checked
+  offers admins "Take over" (`POST /api/devices/{id}/push/take-over`). A heartbeat of an "own" device
+  that finds a `rev` it did not receive by push also re-checks (the board may have been taken over by
+  another platform: it then becomes "elsewhere"). The failing rule is also checked
   on **every** read of a device marked "elsewhere", so when the other platform goes away for good (a dev
   stack that stopped) this one takes the board back within minutes instead of at its next restart. (`online`
   survives platform restarts, so "when it comes back online" would miss a changed `DEVICE_BASE_URL` and
