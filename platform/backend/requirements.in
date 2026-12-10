@@ -1,6 +1,6 @@
 # Runtime dependencies. requirements.txt is compiled from this file with hashes:
 # edit here, then run `make lock`.
-fastapi~=0.165.0
+fastapi~=0.165.2
 uvicorn[standard]~=0.55.0
 sqlalchemy[asyncio]~=2.1
 asyncpg~=0.32.0
