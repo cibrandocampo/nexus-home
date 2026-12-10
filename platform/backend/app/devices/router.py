@@ -13,6 +13,7 @@ from app.core.db import get_session
 from app.core.types import MAX_DB_INT, NO_NUL, IdPath
 from app.devices import commands, events, poller, scan, service
 from app.devices import settings as device_settings
+from app.devices.client import DeviceError
 from app.devices.schemas import (
     CommandIn,
     CommandOut,
@@ -143,6 +144,17 @@ async def send_command(
     ratelimit.COMMAND_USER.hit(str(user.id))
     params = body.model_dump(exclude_none=True) if body else {}
     return CommandOut(**await commands.send(db, device_pk, entity, command, params, user))
+
+
+@router.post("/{device_pk}/refresh")
+async def refresh_device(device_pk: IdPath, user: RequireUser, db: Db) -> DeviceOut:
+    """Read the board's state now, as a poll would, and answer the device. It reaches a board, so
+    it counts against the same limit as a command (only when it actually asks the board)."""
+    try:
+        await poller.refresh(device_pk, lambda: ratelimit.COMMAND_USER.hit(str(user.id)))
+    except DeviceError as exc:
+        raise commands.board_error(exc) from None
+    return DeviceOut.model_validate(await service.get_device(db, device_pk))
 
 
 @router.get("/{device_pk}/settings")

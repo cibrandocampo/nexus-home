@@ -63,7 +63,7 @@ Plan: [docs/plans/navigation-and-push.md](../plans/navigation-and-push.md) · Br
 
 | ID | Title | Depends on | Status | QA |
 |----|-------|------------|--------|----|
-| T023 | Device refresh endpoint | — | Pending | — |
+| T023 | Device refresh endpoint | — | Completed | Approved |
 | T024 | Firmware sync status and `GET /api/system/status` | — | Pending | — |
 | T025 | Routes, redirects and the new bottom bar | — | Pending | — |
 | T026 | One device page, dashboard card header and refresh buttons | T023, T025 | Pending | — |

@@ -68,7 +68,8 @@ def find_command(device: Device, entity: str, command: str) -> None:
     raise ENTITY_NOT_FOUND
 
 
-def _board_error(exc: DeviceError) -> AppError | type[AppError]:
+def board_error(exc: DeviceError) -> AppError | type[AppError]:
+    """The API error for a board's failure (commands and refreshes)."""
     if exc.status is None:
         return AppError(502, "device_unreachable", "The device did not answer")
     if exc.code == "unauthorized":
@@ -106,7 +107,7 @@ async def send(
     try:
         answer = await client_for(device).post(f"{entity}/{command}", params or None)
     except DeviceError as exc:
-        error = _board_error(exc)
+        error = board_error(exc)
         await _record(db, row, exc.code if exc.status else error.code, exc.status)
         log.info("Command %s/%s to device %s: %s", entity, command, device.device_id, error.code)
         raise error from None

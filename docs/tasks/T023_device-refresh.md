@@ -74,3 +74,61 @@ With the fake board (`tests/fakeboard.py`) and the patterns of `test_devices_com
 | `platform/backend/app/devices/router.py` | Modify (endpoint) |
 | `platform/backend/tests/test_devices_refresh.py` | Create |
 | `.claude/skills/platform-api/SKILL.md` | Modify |
+
+## Execution evidence
+**Date**: 2026-12-10
+**Files**:
+- `platform/backend/app/devices/poller.py` — `refresh(device_pk, before_read)` and `_read_now`: the poller's
+  own `_ask` / `_answered` (unchanged, not renamed) applied in a new session; a per-device in-flight
+  future shared by concurrent callers (re-checked after loading the device), shielded from a caller
+  that goes away; an online device read under `REFRESH_REUSE_S` (1 s) ago is returned without asking.
+- `platform/backend/app/devices/router.py` — `POST /api/devices/{device_pk}/refresh` (`RequireUser`),
+  `COMMAND_USER` hit only when a read starts, `DeviceError` mapped with the commands' envelope.
+- `platform/backend/app/devices/commands.py` — `_board_error` → `board_error` (shared with the refresh).
+- `platform/backend/tests/test_devices_refresh.py` — 20 tests.
+- `.claude/skills/platform-architecture/SKILL.md` — the refresh in the `devices/` row (the
+  platform-api skill has no endpoint list).
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | `make lint-backend coverage-backend`: 733 passed, 99 % (the 2 missed lines, `core/config.py` 121-122, are the same as before this task) | `docs/tasks/evidence/T023/backend.txt` | PASS |
+| 2 | Dev stack with `POLL_INTERVAL_S=60` (restored afterwards): refresh of `sim-garage-a` 200; after `/sim/offline` 20 s, refresh 502 `device_unreachable` in 3.0 s and the device still online | `docs/tasks/evidence/T023/dev-refresh.txt`, script `dod2.py` | PASS |
+
+### Decisions
+- The refresh does not go through the poller task (plan O4): the host lock already serialises it with
+  the poller (`test_a_refresh_never_overlaps_the_poller_on_the_board`: `max_in_flight == 1`).
+- A board that answers with another `device_id` after a restart (DHCP) is a 502 `device_error`, the same
+  mapping a command gets for a board error.
+
+## QA — APPROVED (round 1)
+
+**Date**: 2026-12-10
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | `make lint-backend` (ruff check + format check) | `docs/tasks/evidence/T023/qa/lint-backend.txt` | PASS |
+| 2 | Targeted: `test_devices_refresh.py` (20), `test_devices_poller.py` (unchanged in git), `test_devices_commands.py`: 86 passed | `docs/tasks/evidence/T023/qa/targeted.txt` | PASS |
+| 3 | Timing-sensitive refresh tests repeated 5 times: 20 passed each run | `docs/tasks/evidence/T023/qa/refresh-repeat.txt` | PASS |
+| 4 | `make coverage-backend`: 732 passed, 99 %; the only missed lines are `core/config.py` 121-122, which are not part of this task; `poller.py`, `router.py`, `commands.py` fully covered | `docs/tasks/evidence/T023/qa/coverage-backend.txt` | PASS |
+| 5 | Other platform suites: lint-frontend, lint-simulator, lint-e2e, test-frontend (243), test-simulator (116) | `docs/tasks/evidence/T023/qa/other-platform.txt` | PASS |
+| 6 | Firmware host tests (garage), as a regression check | `docs/tasks/evidence/T023/qa/firmware-test.txt` | PASS |
+| 7 | DoD 2 on the dev stack with `POLL_INTERVAL_S=60` (backend printenv = 60; `.env` restored afterwards and backend recreated): refresh of `sim-garage-a` 200 with the device; after `/sim/offline` 20 s, refresh 502 `device_unreachable` in 3.0 s; immediate GET says `online: true`, `last_seen_at` unchanged | `docs/tasks/evidence/T023/qa/dev-refresh.txt` | PASS |
+
+### Observations        (non-blocking)
+- Step 1 named the public wrapper `read_now(db, device)`. The implementation exposes
+  `refresh(device_pk, before_read)` plus a private `_read_now`. It meets the intent: `_ask`/`_answered`
+  are reused without being renamed, and the poller and its tests are unchanged. The signature differs
+  from the task text, and the execution evidence records why.
+- The task listed `.claude/skills/platform-api/SKILL.md` for the docs change, but that skill has no
+  endpoint list (checked). The endpoint is documented in `platform-architecture` instead, which is a
+  reasonable substitute.
+- If every caller of a refresh goes away (request cancelled) and the shielded read then fails, nobody
+  retrieves the future's exception, so asyncio logs "exception was never retrieved". This only adds a
+  log line; there is no functional effect.
+- The implementer's evidence reports 733 passed; QA counted 732, with no tracked test changed. The gap
+  is probably a test removed after their run. It does not affect the verdict.
+
+### After QA
+- QA's note 3 addressed: the shared read's done callback retrieves its exception (`_finished`), so a
+  failure no caller awaited any more is not logged as "never retrieved". Refresh and poller tests
+  re-run: 44 passed; lint clean.
