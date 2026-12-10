@@ -42,7 +42,7 @@ This commit must leave `make e2e` passing (memory rule: E2E on any UI change). U
 ## Evidence
 | # | Check | Command | File | PASS when |
 |---|-------|---------|------|-----------|
-| 1 | Lint, tests, build | `make lint-frontend test-frontend build-frontend` | `docs/tasks/evidence/T028/frontend.txt` | pass |
+| 1 | Lint, tests, build | `make lint-frontend test-frontend build-frontend lint-e2e e2e` | `docs/tasks/evidence/T028/frontend-e2e.txt` | pass |
 | 2 | Page per role | screenshots | `docs/tasks/evidence/T028/{user,admin}.png` | as DoD 2 |
 
 ## Files

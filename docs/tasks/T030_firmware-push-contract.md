@@ -15,7 +15,11 @@ and it does not bump `FW_VERSION` (the fix ships inside 2.1.0, T031). This serie
 Host tests: `test/run.sh` compiles only `garage.cpp`, `watchdog.cpp` and `settings.cpp` with
 `stubs/Arduino.h`; the JSON builders and the settings "changed" comparison live in `http.cpp`, which
 needs WiFiS3, `net::` and `display::`. Extract them into a host-compiled unit (`firmware/api.{h,cpp}`:
-`stateJson`, `infoJson`, `settingsDiff`) called by `http.cpp`, and add it to `run.sh`.
+`stateJson`, `infoJson`, `settingsDiff`) called by `http.cpp`, and add it to `run.sh`. The simulator's
+contract test (`platform/simulator/tests/test_contract.py`) reads `http.cpp` only and looks up
+`size_t stateJson(`, `void respondInfo()`, `size_t settingsJson(`, the entity ids and `respondError(`:
+point it at **both** `http.cpp` and `api.cpp` (search the concatenation; keep the function names it
+looks up, or update them to the moved ones) in this task, so the move itself keeps it working.
 
 Run T032 right after this task: until the simulator follows, the simulator's contract test is red (one
 commit, accepted).
@@ -62,9 +66,9 @@ status line. Do **not** bump `FW_VERSION` here (T031 releases 2.1.0).
 ## DoD
 1. `make test` in `devices/garage-iot-controller` passes (host tests).
 2. `make build` compiles for the board (flash and RAM usage printed; RAM stays below 75 %).
-3. `platform/` `make test-simulator` is expected to **fail** the contract test until T032 updates the
-   simulator: run it and record that the failure is only the new fields (this proves the contract test
-   sees them).
+3. `platform/` `make test-simulator`: the contract test still finds every function after the move, and
+   fails **only** on the new fields (`hub_url`, `push`, `wifi.ssid`) until T032 updates the simulator —
+   record the output (it proves the contract test sees them).
 
 ## Evidence
 | # | Check | Command | File | PASS when |
@@ -80,3 +84,4 @@ status line. Do **not** bump `FW_VERSION` here (T031 releases 2.1.0).
 | `devices/garage-iot-controller/firmware/api.{h,cpp}` | Create (extracted JSON builders and settings diff) |
 | `devices/garage-iot-controller/test/{garage_test.cpp,run.sh}` (and stubs if needed) | Modify |
 | `devices/garage-iot-controller/{README.md,NOTES.md}` | Modify |
+| `platform/simulator/tests/test_contract.py` | Modify (read `http.cpp` and `api.cpp`) |

@@ -29,10 +29,10 @@ or with their explicit OK.
 
 ## Step 3 — Bench board (`garage-33ad84`, must be plugged in; ask the user otherwise)
 The dev stack's committed `DEVICE_BASE_URL` (172.31.251.10, a Docker bridge address) is not reachable
-from a board on the LAN. For these checks, a **local, uncommitted** override (as T022 did): in
-`platform/.env` (or a `docker-compose.override.yml`) set the backend's `DEVICE_BASE_URL` to
-`http://<this computer's LAN IP>:18000` — the published backend port — and make sure the host firewall
-allows the LAN to that port. Undo it afterwards. With the dev stack so configured and the bench board
+from a board on the LAN. For these checks, a **local, uncommitted** change (as T022 did): in
+`platform/.env` set `DEV_DEVICE_BASE_URL=http://<this computer's LAN IP>:18000` (T035 made it a
+variable; the published backend port) and make sure the host firewall allows the LAN to that port.
+Undo it afterwards. With the dev stack so configured and the bench board
 added to it:
 1. update it to 2.1.0 from the platform's firmware page (an uploaded build) — settings kept;
 2. provisioned automatically, device page says Push, backend reads it every 60 s;
@@ -40,9 +40,10 @@ added to it:
 4. stop the backend 5 min: the board's web page stays responsive, `push.fails` grows, no watchdog reset;
    start it: within the back-off the board is back to `ok`;
 5. unplug the board's power: offline in ≤ 90 s;
-6. a second platform instance reachable from the LAN: a second dev stack started with another
-   project name and other published ports (`docker compose -p nexus-dev2` with a local override:
-   backend on host port 18001, its own database, `DEVICE_BASE_URL=http://<LAN IP>:18001`); register the
+6. a second platform instance reachable from the LAN: a second dev stack from a copy of `.env`
+   (`.env.dev2`) with its own `DEV_SUBNET` (`172.31.252.0/24`), `DEV_BACKEND_IP`, every `DEV_*_PORT`
+   (+1 each, backend 18001) and `DEV_DEVICE_BASE_URL=http://<LAN IP>:18001`, started with
+   `docker compose -p nexus-dev2 --env-file .env.dev2 -f dev/docker-compose.yml up -d`; register the
    board there: it sees `elsewhere` and polls every 2 s; "Take over" there moves it; the first platform,
    at its next heartbeat with a missed `rev` (toggle the light), sees `elsewhere`. Tear the second stack
    down (`down -v`) afterwards.

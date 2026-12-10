@@ -44,7 +44,7 @@ resets, background tab pauses); follow-up row per combination; take-over only fo
 | # | Check | Command | File | PASS when |
 |---|-------|---------|------|-----------|
 | 1 | Lint, tests, build | `make lint-frontend test-frontend build-frontend` | `docs/tasks/evidence/T036/frontend.txt` | pass |
-| 2 | Live counters on push | screen recording or two screenshots 5 s apart + backend log | `docs/tasks/evidence/T036/ticking.*` | countdown moved, no board read in between |
+| 2 | Live counters on push | two screenshots 5 s apart + the simulator `/sim/status` request counter | `docs/tasks/evidence/T036/ticking.*` | countdown moved, no board read in between |
 
 ## Files
 | File | Action |

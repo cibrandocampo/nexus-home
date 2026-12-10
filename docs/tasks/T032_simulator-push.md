@@ -23,12 +23,13 @@ An asyncio task per simulated board: on `rev` change or after a failed attempt's
 60 s — scaled by `SIM_SPEED` like the other timings), POST `{"device_id", "state"}` with the bearer token
 to `hub_url` (timeout 1 s), any 2xx = success; `fails` consecutive / reset / saturating; off without URL
 or token. Control endpoints for tests (in the existing `/sim/*` style): `/sim/push_pause` and
-`/sim/push_resume` (to simulate lost pushes), and the push counters in `/sim/status` (or the existing
-debug endpoint).
+`/sim/push_resume` (to simulate lost pushes); `/sim/status` gains `push: {sent, failed}` and
+`requests: {"/api/v1/state": n, "/api/v1/info": n, …}` (a per-path counter of the API requests it
+served), which T034–T036 use to prove how often the platform reads it.
 
 ## Step 3 — Tests
 Contract test green; push sent on a command, not on RSSI changes; back-off and retry with the current
-state; off conditions; 202 is success; pause/resume.
+state; off conditions; 202 is success; pause/resume; the request counters count each path.
 
 ## DoD
 1. From `platform/`: `make lint-simulator test-simulator` pass (coverage threshold).

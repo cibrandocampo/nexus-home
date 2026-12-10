@@ -70,8 +70,14 @@ capable. `DeviceOut` exposes `push_target`.
 `device_base_url_not_ipv4`).
 
 ## Step 6 — Fixed addresses
-- `platform/dev/docker-compose.yml`: a network `nexus-dev` with subnet `172.31.251.0/24`, the backend at a
-  fixed address (e.g. `172.31.251.10`), the simulators on it; `DEVICE_BASE_URL=http://172.31.251.10:8000`.
+- `platform/dev/docker-compose.yml`: a network with subnet `${DEV_SUBNET:-172.31.251.0/24}`, the backend
+  at `${DEV_BACKEND_IP:-172.31.251.10}`, the simulators on it;
+  `DEVICE_BASE_URL: ${DEV_DEVICE_BASE_URL:-http://172.31.251.10:8000}`. The published host ports become
+  variables with today's values as defaults (`${DEV_BACKEND_PORT:-18000}`, `${DEV_FRONTEND_PORT:-15173}`,
+  `${DEV_DB_PORT:-15432}`, `${DEV_MAILPIT_SMTP_PORT:-11025}`, `${DEV_MAILPIT_WEB_PORT:-18025}`), so a
+  second dev stack (T037) or a LAN-reachable `DEVICE_BASE_URL` (bench checks) is a `.env` change.
+  The service `environment:` overrides `env_file`, and `make dev-up` passes `-f` explicitly (no
+  override file is read): these variables are the way to change them. Document them in `.env.example`.
 - `platform/e2e/docker-compose.yml`: the app (`server`) gets a fixed address in `172.31.250.16–.127`
   (outside the scanned `172.31.250.0/28` and the `ip_range` `172.31.250.128/25`), e.g.
   `172.31.250.20`; `DEVICE_BASE_URL=http://172.31.250.20:8000`; `HEARTBEAT_S: "10"` (the lower bound:

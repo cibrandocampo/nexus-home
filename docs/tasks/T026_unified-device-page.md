@@ -70,7 +70,7 @@ This commit must leave `make e2e` passing (memory rule: E2E on any UI change). U
 ## Evidence
 | # | Check | Command | File | PASS when |
 |---|-------|---------|------|-----------|
-| 1 | Lint, tests, build | `make lint-frontend test-frontend build-frontend` | `docs/tasks/evidence/T026/frontend.txt` | pass |
+| 1 | Lint, tests, build | `make lint-frontend test-frontend build-frontend lint-e2e e2e` | `docs/tasks/evidence/T026/frontend-e2e.txt` | pass |
 | 2 | Old page gone | `git grep` of DoD 2 | `docs/tasks/evidence/T026/grep.txt` | empty |
 | 3 | Page per role | Playwright or browser screenshots, admin and user | `docs/tasks/evidence/T026/{admin,user}.png` | as DoD 3 |
 

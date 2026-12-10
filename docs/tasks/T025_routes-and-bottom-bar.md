@@ -82,7 +82,7 @@ This commit must leave `make e2e` passing (memory rule: E2E on any UI change). U
 ## Evidence
 | # | Check | Command | File | PASS when |
 |---|-------|---------|------|-----------|
-| 1 | Lint, tests, build | `make lint-frontend test-frontend build-frontend` | `docs/tasks/evidence/T025/frontend.txt` | pass |
+| 1 | Lint, tests, build | `make lint-frontend test-frontend build-frontend lint-e2e e2e` | `docs/tasks/evidence/T025/frontend-e2e.txt` | pass |
 | 2 | Tabs never move | probe at 390 px | `docs/tasks/evidence/T025/probe.txt` | no link box changes |
 | 3 | Redirects | probe / browser | `docs/tasks/evidence/T025/redirects.txt` | each lands on the new URL |
 
