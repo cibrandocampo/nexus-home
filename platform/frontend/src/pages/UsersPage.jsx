@@ -20,8 +20,8 @@ import { Ellipsis, KeyRound, ListFilter, Pencil, Plus, Search, Trash2 } from 'lu
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { useAuth } from '../../auth/useAuth';
-import { DeleteDialog, ErrorAlert, SetPasswordDialog, UserFormDialog } from './UserDialogs';
+import { useAuth } from '../auth/useAuth';
+import { DeleteDialog, ErrorAlert, SetPasswordDialog, UserFormDialog } from './admin/UserDialogs';
 import {
   PAGE_SIZE,
   useCreateUser,
@@ -29,7 +29,7 @@ import {
   useSetPassword,
   useUpdateUser,
   useUsers,
-} from './usersApi';
+} from './admin/usersApi';
 import classes from './UsersPage.module.css';
 
 const fullName = (user) => [user.first_name, user.last_name].filter(Boolean).join(' ');

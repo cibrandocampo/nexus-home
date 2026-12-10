@@ -5,7 +5,7 @@ import { ADMIN, loginAsAdmin, logout } from './helpers';
 test('an anonymous visitor is sent to the login page and back after signing in', async ({
   page,
 }) => {
-  await page.goto('/admin/users');
+  await page.goto('/settings/users');
 
   await expect(page).toHaveURL(/\/login$/);
   await page.getByLabel('Email').fill(ADMIN.email);
@@ -13,7 +13,7 @@ test('an anonymous visitor is sent to the login page and back after signing in',
   await page.getByRole('textbox', { name: 'Password', exact: true }).fill(ADMIN.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
 
-  await expect(page).toHaveURL(/\/admin\/users$/);
+  await expect(page).toHaveURL(/\/settings\/users$/);
   await expect(page.getByRole('heading', { name: 'Users' })).toBeVisible();
 });
 
@@ -22,7 +22,7 @@ test('the session survives a reload (refresh cookie)', async ({ page }) => {
 
   await page.reload();
 
-  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
 });
 
 test('after logging out, protected pages ask to sign in again', async ({ page }) => {

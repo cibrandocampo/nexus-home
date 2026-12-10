@@ -3,9 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
 
-import { AppRoutes } from '../../App';
-import { renderWithProviders } from '../../test/render';
-import { apiError, makeUser, server, withSession } from '../../test/server';
+import { AppRoutes } from '../App';
+import { renderWithProviders } from '../test/render';
+import { apiError, makeUser, server, withSession } from '../test/server';
 
 const ADMIN = makeUser({
   id: 1,
@@ -35,7 +35,7 @@ function listing(items = [ADMIN, PENDING, USER, OFF], total = items.length) {
 
 async function renderPage(...handlers) {
   server.use(withSession(ADMIN), ...handlers);
-  const view = renderWithProviders(<AppRoutes />, { route: '/admin/users' });
+  const view = renderWithProviders(<AppRoutes />, { route: '/settings/users' });
   await screen.findByRole('heading', { name: 'Users' });
   return view;
 }
@@ -51,7 +51,7 @@ async function rowAction(email, item) {
 describe('UsersPage', () => {
   it('is not found for a user who is not an administrator', async () => {
     server.use(withSession(USER));
-    renderWithProviders(<AppRoutes />, { route: '/admin/users' });
+    renderWithProviders(<AppRoutes />, { route: '/settings/users' });
 
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
   });

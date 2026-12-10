@@ -3,10 +3,10 @@
     "name": "nexusHome"
   },
   "nav": {
-    "home": "Home",
+    "overview": "Overview",
     "label": "Main",
     "profile": "Profile",
-    "users": "Users",
+    "settings": "Settings",
     "history": "History",
     "devices": "Devices"
   },
@@ -17,9 +17,12 @@
     "auto": "System"
   },
   "home": {
-    "title": "Home",
+    "title": "Overview",
     "empty": "No devices yet.",
     "addDevice": "Add a device"
+  },
+  "settings": {
+    "title": "Settings"
   },
   "notFound": {
     "title": "Page not found",

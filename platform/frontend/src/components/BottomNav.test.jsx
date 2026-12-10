@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -7,21 +7,72 @@ import { renderWithProviders } from '../test/render';
 import { makeUser, server, withSession } from '../test/server';
 
 const nav = () => screen.findByRole('navigation', { name: 'Main' });
+const TABS = ['Overview', 'Devices', 'History', 'Profile', 'Settings'];
 
 describe('BottomNav', () => {
-  it('shows Home and Profile to a user, with Home current', async () => {
+  it.each(['user', 'admin'])(
+    'shows the five tabs in order to a %s, Overview current',
+    async (role) => {
+      server.use(withSession(makeUser({ role })));
+      renderWithProviders(<AppRoutes />);
+
+      const links = within(await nav()).getAllByRole('link');
+      expect(links.map((link) => link.textContent)).toEqual(TABS);
+      expect(links.map((link) => link.getAttribute('href'))).toEqual([
+        '/',
+        '/devices',
+        '/history',
+        '/profile',
+        '/settings',
+      ]);
+      expect(links[0]).toHaveAttribute('aria-current', 'page');
+      expect(links.slice(1).every((link) => !link.hasAttribute('aria-current'))).toBe(true);
+    },
+  );
+
+  it.each([
+    ['/devices', 'Devices', 1],
+    ['/devices/5', 'Devices', 1],
+    ['/devices/5/settings', 'Devices', 1],
+    ['/devices/firmware', 'Devices', 1],
+    ['/devices/5/history', 'History', 2],
+    ['/history', 'History', 2],
+    ['/profile', 'Profile', 3],
+    ['/settings', 'Settings', 4],
+    ['/settings/users', 'Settings', 4],
+  ])('marks the tab of %s and moves the tile under it', async (route, tab, index) => {
+    server.use(withSession(makeUser({ role: 'admin' })));
+    renderWithProviders(<AppRoutes />, { route });
+
+    const bar = await nav();
+    expect(within(bar).getByRole('link', { name: tab })).toHaveAttribute('aria-current', 'page');
+    expect(within(bar).getAllByRole('link', { current: 'page' })).toHaveLength(1);
+    const tile = bar.querySelector('[data-nav-indicator]');
+    expect(tile.style.getPropertyValue('--tab')).toBe(String(index));
+    expect(tile).not.toHaveAttribute('data-hidden');
+  });
+
+  it('hides the tile on a page no tab owns', async () => {
+    server.use(withSession());
+    renderWithProviders(<AppRoutes />, { route: '/nowhere' });
+
+    const bar = await nav();
+    expect(within(bar).queryAllByRole('link', { current: 'page' })).toHaveLength(0);
+    expect(bar.querySelector('[data-nav-indicator]')).toHaveAttribute('data-hidden');
+  });
+
+  it('keeps every label rendered, and a heavier icon on the current tab', async () => {
     server.use(withSession());
     renderWithProviders(<AppRoutes />);
 
-    await nav();
-    const home = screen.getByRole('link', { name: 'Home' });
-    expect(home).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('link', { name: 'Profile' })).not.toHaveAttribute('aria-current');
-    expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument();
+    const links = within(await nav()).getAllByRole('link');
+    for (const link of links) expect(within(link).getByText(link.textContent)).toBeVisible();
+    expect(links[0].querySelector('svg')).toHaveAttribute('stroke-width', '2.5');
+    expect(links[1].querySelector('svg')).toHaveAttribute('stroke-width', '2');
   });
 
-  it('adds Users for an administrator and marks the current tab after navigating', async () => {
-    server.use(withSession(makeUser({ role: 'admin' })));
+  it('moves the current tab after navigating', async () => {
+    server.use(withSession());
     const { router } = renderWithProviders(<AppRoutes />);
 
     await nav();
@@ -31,7 +82,9 @@ describe('BottomNav', () => {
     await waitFor(() =>
       expect(screen.getByRole('link', { name: 'Profile' })).toHaveAttribute('aria-current', 'page'),
     );
-    expect(screen.getByRole('link', { name: 'Users' })).toBeInTheDocument();
+    expect(document.querySelector('[data-nav-indicator]').style.getPropertyValue('--tab')).toBe(
+      '3',
+    );
   });
 
   it('is not shown to an account waiting for access (one tab is not navigation)', async () => {
@@ -83,50 +136,14 @@ describe('BottomNav', () => {
     server.use(withSession());
     renderWithProviders(<AppRoutes />);
 
-    const content = (await screen.findByRole('heading', { name: 'Home' })).closest('main > *');
+    const content = (await screen.findByRole('heading', { name: 'Overview' })).closest('main > *');
     expect(content.className).toMatch(/content/);
     expect(content.style.paddingBottom).toBe('');
     expect(content.style.paddingBlock).toBe('');
   });
 
-  it('slides the pill to the new tab', async () => {
-    const animate = vi.spyOn(Element.prototype, 'animate');
-    server.use(withSession());
-    renderWithProviders(<AppRoutes />);
-    const list = (await nav()).querySelector('ul');
-
-    await userEvent.click(screen.getByRole('link', { name: 'Profile' }));
-
-    await waitFor(() => expect(animate).toHaveBeenCalledTimes(1));
-    expect(animate.mock.contexts[0]).toBe(list);
-    expect(animate.mock.calls[0][1]).toMatchObject({ duration: 200, pseudoElement: '::before' });
-    animate.mockRestore();
-  });
-
-  it('does not slide the pill when reduced motion is preferred', async () => {
-    const animate = vi.spyOn(Element.prototype, 'animate');
-    const matchMedia = vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
-      matches: query.includes('reduce'),
-      media: query,
-      addEventListener() {},
-      removeEventListener() {},
-      addListener() {},
-      removeListener() {},
-    }));
-    server.use(withSession());
-    const { router } = renderWithProviders(<AppRoutes />);
-    await nav();
-
-    await userEvent.click(screen.getByRole('link', { name: 'Profile' }));
-
-    await waitFor(() => expect(router.location.pathname).toBe('/profile'));
-    expect(animate).not.toHaveBeenCalled();
-    animate.mockRestore();
-    matchMedia.mockRestore();
-  });
-
   // Re-applying the saved colour scheme on every render made Mantine switch every CSS transition
-  // off for a moment on each navigation, which cut the pill and label animations.
+  // off for a moment on each navigation, which cut the tile animation.
   it('keeps CSS transitions on while navigating', async () => {
     const appendChild = vi.spyOn(document.head, 'appendChild');
     server.use(withSession());

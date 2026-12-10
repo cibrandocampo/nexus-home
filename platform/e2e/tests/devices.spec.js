@@ -22,7 +22,7 @@ test.describe.configure({ mode: 'serial' });
 
 async function loginAsUser(page) {
   await loginWithPassword(page, USER.email, USER.password);
-  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
 }
 
 // A simulator test hook (not on real boards): button presses, going offline…
@@ -170,7 +170,7 @@ test('an administrator changes the light time and the token; the board keeps wor
   page,
 }) => {
   await loginAsAdmin(page);
-  await page.goto('/admin/devices');
+  await page.goto('/devices');
   await page.getByRole('link', { name: 'E2E Garage' }).click();
   await expect(page.getByRole('heading', { name: 'Settings of E2E Garage' })).toBeVisible();
 
@@ -199,15 +199,20 @@ test('an administrator changes the light time and the token; the board keeps wor
 
 test('only administrators reach the device administration', async ({ page, browser }) => {
   await loginAsUser(page);
-  await page.goto('/admin/devices');
+  // A user sees the devices, not their administration.
+  await page.getByRole('link', { name: 'Devices', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Devices', level: 1 })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add by address' })).toHaveCount(0);
+  await page.goto('/devices/firmware');
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Devices' })).toHaveCount(0);
+  await page.goto('/admin/devices/1');
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
 
   // An account without a role waits, also at the device pages.
   const visitor = await browser.newContext();
   const visitorPage = await visitor.newPage();
   await signUp(visitorPage, uniqueEmail('devices-none'));
-  await visitorPage.goto('/admin/devices');
+  await visitorPage.goto('/devices');
   await expect(visitorPage.getByRole('heading', { name: 'Waiting for access' })).toBeVisible();
   await visitorPage.goto('/');
   await expect(visitorPage.getByRole('heading', { name: 'Waiting for access' })).toBeVisible();
@@ -233,7 +238,7 @@ async function upload(page, version) {
 
 test('an administrator uploads a build and installs it on a board', async ({ page }) => {
   await loginAsAdmin(page);
-  await page.goto('/admin/devices');
+  await page.goto('/devices');
   await page.getByRole('link', { name: 'Firmware catalogue' }).click();
   await expect(page.getByRole('heading', { name: 'Firmware', level: 1 })).toBeVisible();
   await upload(page, '2.9.0-e2e');
@@ -241,7 +246,7 @@ test('an administrator uploads a build and installs it on a board', async ({ pag
   const files = page.getByRole('region', { name: 'Garage controller' });
   await expect(files.getByText('2.9.0-e2e', { exact: true })).toBeVisible();
 
-  await page.goto('/admin/devices');
+  await page.goto('/devices');
   await page.getByRole('table').getByRole('link', { name: 'E2E Garage' }).click();
   const firmware = page.getByRole('region', { name: 'Firmware' });
   await expect(firmware.getByText('Installed: 2.0.6')).toBeVisible();
@@ -268,7 +273,7 @@ test('an administrator uploads a build and installs it on a board', async ({ pag
 
   // A second install while one runs is refused by the server too.
   const { access_token: token } = await (await page.request.post('/api/auth/refresh')).json();
-  const id = page.url().split('/').pop();
+  const id = new URL(page.url()).pathname.split('/')[2]; // /devices/<id>/settings
   const second = await page.request.post(`/api/devices/${id}/firmware`, {
     headers: { Authorization: `Bearer ${token}` },
     data: { version: '2.9.0-e2e' },

@@ -25,8 +25,8 @@ test('once an administrator grants access, the user reaches the home page', asyn
   await admin.close();
 
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute(
+  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Overview', exact: true })).toHaveAttribute(
     'aria-current',
     'page',
   );

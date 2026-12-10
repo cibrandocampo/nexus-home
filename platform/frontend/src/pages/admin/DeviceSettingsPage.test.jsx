@@ -30,7 +30,7 @@ function setup({ settings = () => HttpResponse.json(SETTINGS), device = makeDevi
       return HttpResponse.json({ ...SETTINGS, ...body });
     }),
   );
-  const { queryClient } = renderWithProviders(<AppRoutes />, { route: '/admin/devices/1' });
+  const { queryClient } = renderWithProviders(<AppRoutes />, { route: '/devices/1/settings' });
   cache = queryClient.getMutationCache();
   return sent;
 }
@@ -57,7 +57,7 @@ describe('device settings page', () => {
     expect(screen.getByText('6 of 32 bytes (accents count twice)')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to devices' })).toHaveAttribute(
       'href',
-      '/admin/devices',
+      '/devices',
     );
     expect(screen.getByRole('link', { name: 'Open the device page' })).toHaveAttribute(
       'href',
@@ -159,7 +159,7 @@ describe('device settings page', () => {
       http.get('/api/devices/9', () => apiError(404, 'device_not_found')),
       http.get('/api/devices/9/settings', () => apiError(404, 'device_not_found')),
     );
-    renderWithProviders(<AppRoutes />, { route: '/admin/devices/9' });
+    renderWithProviders(<AppRoutes />, { route: '/devices/9/settings' });
 
     expect(await screen.findByRole('heading', { name: 'Device not found' })).toBeInTheDocument();
     expect(screen.queryByText('The device no longer exists.')).not.toBeInTheDocument();
@@ -291,7 +291,7 @@ describe('device settings page', () => {
 describe('device settings page access', () => {
   it('is for administrators only', async () => {
     server.use(withSession(makeUser({ role: 'user' })));
-    renderWithProviders(<AppRoutes />, { route: '/admin/devices/1' });
+    renderWithProviders(<AppRoutes />, { route: '/devices/1/settings' });
 
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
   });

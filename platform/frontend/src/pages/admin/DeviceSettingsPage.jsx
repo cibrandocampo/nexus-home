@@ -369,7 +369,7 @@ export function DeviceSettingsPage() {
     return (
       <Stack>
         <Title order={1}>{t('device.notFound')}</Title>
-        <Anchor component={Link} to="/admin/devices">
+        <Anchor component={Link} to="/devices">
           {t('adminDevices.back')}
         </Anchor>
       </Stack>
@@ -381,7 +381,7 @@ export function DeviceSettingsPage() {
     <Stack>
       <Title order={1}>{t('adminDevices.settingsTitle', { name: device.data.name })}</Title>
       <Group gap="md">
-        <Anchor component={Link} to="/admin/devices">
+        <Anchor component={Link} to="/devices">
           {t('adminDevices.back')}
         </Anchor>
         <Anchor component={Link} to={`/devices/${id}`}>

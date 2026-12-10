@@ -17,7 +17,7 @@ Prettier. Plain JavaScript (JSX), named exports, one component per file.
 
 See the platform-architecture skill for the folders. Rules:
 
-- A route = a page in `pages/` (`pages/admin/` for admin pages), registered in `App.jsx` behind the
+- A route = a page in `pages/` (helpers only admins use stay in `pages/admin/`), registered in `App.jsx` behind the
   right guard: `AnonymousOnly` (login), `RequireSession` (any signed-in account), `RequireRole min="user"`
   or `"admin"`. Pages most users never open are `lazy()` (they get their own chunk).
 - Shared UI goes to `components/` only when a second page uses it. Page-specific helpers stay next to
@@ -137,13 +137,15 @@ Minimal and professional, from nudge's palette; made with the `frontend-design` 
 - Icons: `lucide-react` only (same set as nudge); decorative icons get `aria-hidden`, icon-only controls an
   `aria-label`.
 - `BottomNav` is the app's only navigation: fixed to the bottom on every screen size, `--nav-h` (64 px) plus
-  `env(safe-area-inset-bottom)`. The current tab is a slate pill with icon and label; the others show the icon
-  only, with the label kept in the DOM as the accessible name. The pill is one element (`ul::before`, anchored
-  to the current tab with CSS anchor positioning); on a tab change `useSlidingPill` slides it from the old tab
-  to the new one in 200 ms, in step with the labels folding and unfolding (without anchor support the current
-  tab paints its own pill and nothing slides). Tabs are declared in `TABS` with the minimum
-  role (`none`/`user`/`admin`); the bar is not rendered with fewer than two tabs or while the on-screen
-  keyboard is open (`useKeyboardOpen`, ignoring pinch zoom).
+  `env(safe-area-inset-bottom)`. Tabs in `TABS` (order: Overview, Devices, History, Profile, Settings), each
+  with the routes that keep it current (`match`, `except`) and a minimum role (`none`/`user`/`admin`). Every
+  tab is an equal slot (`flex: 1 1 0`) with its icon above its label, both always shown (the label ends in
+  an ellipsis rather than widening its slot): nothing in the bar changes size or position between states
+  (nudge's bar, T151). One tile (`[data-nav-indicator]`) sits under the current tab and slides with
+  `transform: translateX(calc(var(--tab) * 100%))` (240 ms, only under `prefers-reduced-motion:
+  no-preference`); it is hidden on a page no tab owns. The current tab: `aria-current="page"`, the
+  on-filled colour and a 2.5 icon stroke; in forced colours, an outline. The bar is not rendered with fewer
+  than two tabs or while the on-screen keyboard is open (`useKeyboardOpen`, ignoring pinch zoom).
 - Space under the bar: the shell's content reserves `--nav-h` + safe area + 2 rem at the bottom, and
   `:root:has([data-bottom-nav])` sets `scroll-padding-bottom` so focused fields are never hidden under it.
   Do not override the content's bottom padding (`py` on the container would).

@@ -21,9 +21,10 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
-import { DeviceErrorAlert } from '../../devices/DeviceErrorAlert';
-import { useDevices } from '../../devices/devicesApi';
-import { useAddDevice, useRemoveDevice, useScan, useScanRanges } from './devicesAdminApi';
+import { useAuth } from '../auth/useAuth';
+import { DeviceErrorAlert } from '../devices/DeviceErrorAlert';
+import { useDevices } from '../devices/devicesApi';
+import { useAddDevice, useRemoveDevice, useScan, useScanRanges } from './admin/devicesAdminApi';
 import classes from './DevicesPage.module.css';
 
 // Add a board: by address, or from a scan result (address given). The token is optional: a board
@@ -133,7 +134,7 @@ function RemoveDialog({ device, onClose }) {
   );
 }
 
-function Registered({ onRemove }) {
+function Registered({ admin, onRemove }) {
   const { t } = useTranslation();
   const { data } = useDevices();
   if (!data) return null;
@@ -144,16 +145,22 @@ function Registered({ onRemove }) {
         <Table.Tr>
           <Table.Th>{t('adminDevices.device')}</Table.Th>
           <Table.Th>{t('adminDevices.status')}</Table.Th>
-          <Table.Th className={classes.actions}>
-            <VisuallyHidden>{t('adminDevices.actions')}</VisuallyHidden>
-          </Table.Th>
+          {admin && (
+            <Table.Th className={classes.actions}>
+              <VisuallyHidden>{t('adminDevices.actions')}</VisuallyHidden>
+            </Table.Th>
+          )}
         </Table.Tr>
       </Table.Thead>
       <Table.Tbody>
         {data.items.map((device) => (
           <Table.Tr key={device.id}>
             <Table.Td>
-              <Anchor component={Link} to={`/admin/devices/${device.id}`} fw={600}>
+              <Anchor
+                component={Link}
+                to={admin ? `/devices/${device.id}/settings` : `/devices/${device.id}`}
+                fw={600}
+              >
                 {device.name}
               </Anchor>
               <Text size="sm" c="dimmed">
@@ -169,36 +176,38 @@ function Registered({ onRemove }) {
                 {t(device.online ? 'devices.online' : 'devices.offline')}
               </Badge>
             </Table.Td>
-            <Table.Td className={classes.actions}>
-              <Menu position="bottom-end">
-                <Menu.Target>
-                  <ActionIcon
-                    variant="subtle"
-                    color="gray"
-                    aria-label={t('adminDevices.actionsFor', { name: device.name })}
-                  >
-                    <Ellipsis size={18} aria-hidden />
-                  </ActionIcon>
-                </Menu.Target>
-                <Menu.Dropdown>
-                  <Menu.Item
-                    component={Link}
-                    to={`/admin/devices/${device.id}`}
-                    leftSection={<Settings size={16} aria-hidden />}
-                  >
-                    {t('adminDevices.settings')}
-                  </Menu.Item>
-                  <Menu.Divider />
-                  <Menu.Item
-                    color="red"
-                    leftSection={<Trash2 size={16} aria-hidden />}
-                    onClick={() => onRemove(device)}
-                  >
-                    {t('adminDevices.remove.action')}
-                  </Menu.Item>
-                </Menu.Dropdown>
-              </Menu>
-            </Table.Td>
+            {admin && (
+              <Table.Td className={classes.actions}>
+                <Menu position="bottom-end">
+                  <Menu.Target>
+                    <ActionIcon
+                      variant="subtle"
+                      color="gray"
+                      aria-label={t('adminDevices.actionsFor', { name: device.name })}
+                    >
+                      <Ellipsis size={18} aria-hidden />
+                    </ActionIcon>
+                  </Menu.Target>
+                  <Menu.Dropdown>
+                    <Menu.Item
+                      component={Link}
+                      to={`/devices/${device.id}/settings`}
+                      leftSection={<Settings size={16} aria-hidden />}
+                    >
+                      {t('adminDevices.settings')}
+                    </Menu.Item>
+                    <Menu.Divider />
+                    <Menu.Item
+                      color="red"
+                      leftSection={<Trash2 size={16} aria-hidden />}
+                      onClick={() => onRemove(device)}
+                    >
+                      {t('adminDevices.remove.action')}
+                    </Menu.Item>
+                  </Menu.Dropdown>
+                </Menu>
+              </Table.Td>
+            )}
           </Table.Tr>
         ))}
       </Table.Tbody>
@@ -304,24 +313,29 @@ export function DevicesPage() {
   const [adding, setAdding] = useState(null); // null: closed; '': by address; else a scanned host
   const [removing, setRemoving] = useState(null);
   const [added, setAdded] = useState([]); // scanned hosts added since: no longer offered
+  const admin = useAuth().user.role === 'admin';
 
   return (
     <Stack>
       <Group justify="space-between" wrap="wrap">
         <Title order={1}>{t('adminDevices.title')}</Title>
-        <Button
-          variant="default"
-          leftSection={<Plus size={16} aria-hidden />}
-          onClick={() => setAdding('')}
-        >
-          {t('adminDevices.add.byAddress')}
-        </Button>
+        {admin && (
+          <Button
+            variant="default"
+            leftSection={<Plus size={16} aria-hidden />}
+            onClick={() => setAdding('')}
+          >
+            {t('adminDevices.add.byAddress')}
+          </Button>
+        )}
       </Group>
-      <Anchor component={Link} to="/admin/firmware">
-        {t('firmware.catalogueLink')}
-      </Anchor>
-      <Registered onRemove={setRemoving} />
-      <Scan onAdd={setAdding} added={added} />
+      {admin && (
+        <Anchor component={Link} to="/devices/firmware">
+          {t('firmware.catalogueLink')}
+        </Anchor>
+      )}
+      <Registered admin={admin} onRemove={setRemoving} />
+      {admin && <Scan onAdd={setAdding} added={added} />}
       {adding !== null && (
         <AddDialog
           host={adding || null}

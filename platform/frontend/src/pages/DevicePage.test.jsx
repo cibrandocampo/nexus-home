@@ -147,7 +147,7 @@ describe('device page', () => {
     expect(screen.getByRole('link', { name: 'Go to the home page' })).toHaveAttribute('href', '/');
   });
 
-  it('is reached from the dashboard and keeps the home tab current', async () => {
+  it('is reached from the dashboard and keeps the devices tab current', async () => {
     server.use(
       withSession(),
       http.get('/api/devices', () => HttpResponse.json(page([makeDevice()]))),
@@ -157,7 +157,7 @@ describe('device page', () => {
 
     await userEvent.click(await screen.findByRole('link', { name: 'Garage' }));
     expect(await screen.findByRole('heading', { name: 'Garage', level: 1 })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Devices' })).toHaveAttribute('aria-current', 'page');
   });
 });
 

@@ -40,7 +40,7 @@ export function DeviceCard({ device }) {
         {admin && firmware.data?.update_available && (
           <Anchor
             component={Link}
-            to={`/admin/devices/${device.id}`}
+            to={`/devices/${device.id}/settings`}
             size="sm"
             aria-label={t('firmware.availableFor', {
               name: device.name,

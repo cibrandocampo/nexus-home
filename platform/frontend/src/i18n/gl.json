@@ -3,10 +3,10 @@
     "name": "nexusHome"
   },
   "nav": {
-    "home": "Inicio",
+    "overview": "Resumo",
     "label": "Principal",
     "profile": "Perfil",
-    "users": "Usuarios",
+    "settings": "Axustes",
     "history": "Historial",
     "devices": "Dispositivos"
   },
@@ -17,9 +17,12 @@
     "auto": "Sistema"
   },
   "home": {
-    "title": "Inicio",
+    "title": "Resumo",
     "empty": "Aínda non hai dispositivos.",
     "addDevice": "Engadir un dispositivo"
+  },
+  "settings": {
+    "title": "Axustes"
   },
   "notFound": {
     "title": "Páxina non atopada",

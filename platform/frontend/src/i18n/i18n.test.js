@@ -24,14 +24,14 @@ describe('i18n', () => {
     await i18n.changeLanguage('es-ES');
 
     expect(i18n.resolvedLanguage).toBe('es');
-    expect(i18n.t('nav.home')).toBe('Inicio');
+    expect(i18n.t('nav.overview')).toBe('Resumen');
   });
 
   it('falls back to English for unsupported languages', async () => {
     await i18n.changeLanguage('fr');
 
     expect(i18n.resolvedLanguage).toBe('en');
-    expect(i18n.t('nav.home')).toBe('Home');
+    expect(i18n.t('nav.overview')).toBe('Overview');
   });
 
   it('keeps the html lang attribute in step', async () => {

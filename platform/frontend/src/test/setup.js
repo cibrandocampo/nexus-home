@@ -37,7 +37,7 @@ beforeAll(async () => {
   server.listen({ onUnhandledRequest: 'error' });
   // Lazy pages (App.jsx): import them once up front so a test's first render does not wait for the
   // module to be transformed.
-  await Promise.all([import('../pages/ProfilePage'), import('../pages/admin/UsersPage')]);
+  await Promise.all([import('../pages/ProfilePage'), import('../pages/UsersPage')]);
 });
 afterEach(async () => {
   cleanup();

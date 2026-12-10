@@ -25,7 +25,7 @@ describe('dashboard', () => {
     );
     renderWithProviders(<AppRoutes />);
 
-    expect(await screen.findByRole('heading', { name: 'Home', level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Overview', level: 1 })).toBeInTheDocument();
     const garage = await card();
     expect(garage.getAllByRole('status').map((s) => s.textContent)).toEqual([
       'Closed',
@@ -157,7 +157,7 @@ describe('dashboard', () => {
     renderWithProviders(<AppRoutes />);
     expect(await screen.findByRole('link', { name: 'Add a device' })).toHaveAttribute(
       'href',
-      '/admin/devices',
+      '/devices',
     );
   });
 
@@ -251,7 +251,7 @@ describe('dashboard firmware notice', () => {
     ).findByRole('link', {
       name: 'Garage: update available (2.0.7). Open its settings.',
     });
-    expect(link).toHaveAttribute('href', '/admin/devices/1');
+    expect(link).toHaveAttribute('href', '/devices/1/settings');
     expect(link).toHaveTextContent('Update available: 2.0.7');
   });
 

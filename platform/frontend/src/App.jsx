@@ -1,5 +1,5 @@
 import { lazy } from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router';
+import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router';
 
 import { AuthProvider } from './auth/AuthContext';
 import { AnonymousOnly, RequireRole, RequireSession } from './auth/routes';
@@ -16,7 +16,7 @@ const ProfilePage = lazy(() =>
   import('./pages/ProfilePage').then((module) => ({ default: module.ProfilePage })),
 );
 const UsersPage = lazy(() =>
-  import('./pages/admin/UsersPage').then((module) => ({ default: module.UsersPage })),
+  import('./pages/UsersPage').then((module) => ({ default: module.UsersPage })),
 );
 const DevicePage = lazy(() =>
   import('./pages/DevicePage').then((module) => ({ default: module.DevicePage })),
@@ -25,16 +25,25 @@ const HistoryPage = lazy(() =>
   import('./pages/HistoryPage').then((module) => ({ default: module.HistoryPage })),
 );
 const DevicesPage = lazy(() =>
-  import('./pages/admin/DevicesPage').then((module) => ({ default: module.DevicesPage })),
+  import('./pages/DevicesPage').then((module) => ({ default: module.DevicesPage })),
 );
 const FirmwarePage = lazy(() =>
-  import('./pages/admin/FirmwarePage').then((module) => ({ default: module.FirmwarePage })),
+  import('./pages/FirmwarePage').then((module) => ({ default: module.FirmwarePage })),
 );
 const DeviceSettingsPage = lazy(() =>
   import('./pages/admin/DeviceSettingsPage').then((module) => ({
     default: module.DeviceSettingsPage,
   })),
 );
+const SettingsPage = lazy(() =>
+  import('./pages/SettingsPage').then((module) => ({ default: module.SettingsPage })),
+);
+
+// Old admin URL of a device (bookmarks, emails): the device's settings now live under /devices.
+function ToDeviceSettings() {
+  const { id } = useParams();
+  return <Navigate to={`/devices/${id}/settings`} replace />;
+}
 
 export function AppRoutes() {
   return (
@@ -48,17 +57,22 @@ export function AppRoutes() {
           <Route element={<AppLayout />}>
             <Route path="/waiting" element={<WaitingPage />} />
             <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/admin/users" element={<Navigate to="/settings/users" replace />} />
+            <Route path="/admin/devices" element={<Navigate to="/devices" replace />} />
+            <Route path="/admin/devices/:id" element={<ToDeviceSettings />} />
+            <Route path="/admin/firmware" element={<Navigate to="/devices/firmware" replace />} />
             <Route element={<RequireRole min="admin" />}>
-              <Route path="/admin/users" element={<UsersPage />} />
-              <Route path="/admin/devices" element={<DevicesPage />} />
-              <Route path="/admin/devices/:id" element={<DeviceSettingsPage />} />
-              <Route path="/admin/firmware" element={<FirmwarePage />} />
+              <Route path="/settings/users" element={<UsersPage />} />
+              <Route path="/devices/:id/settings" element={<DeviceSettingsPage />} />
+              <Route path="/devices/firmware" element={<FirmwarePage />} />
             </Route>
             <Route element={<RequireRole min="user" />}>
               <Route index element={<HomePage />} />
+              <Route path="/devices" element={<DevicesPage />} />
               <Route path="/devices/:id" element={<DevicePage />} />
               <Route path="/devices/:id/history" element={<HistoryPage />} />
               <Route path="/history" element={<HistoryPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
               <Route path="*" element={<NotFoundPage />} />
             </Route>
           </Route>

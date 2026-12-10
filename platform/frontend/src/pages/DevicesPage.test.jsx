@@ -3,10 +3,10 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
 
-import { AppRoutes } from '../../App';
-import { makeDevice, page } from '../../test/devices';
-import { renderWithProviders } from '../../test/render';
-import { apiError, makeUser, server, withSession } from '../../test/server';
+import { AppRoutes } from '../App';
+import { makeDevice, page } from '../test/devices';
+import { renderWithProviders } from '../test/render';
+import { apiError, makeUser, server, withSession } from '../test/server';
 
 const admin = makeUser({ role: 'admin' });
 
@@ -41,7 +41,7 @@ function setup({ devices = [makeDevice()], scan, onScan, onAdd } = {}) {
       });
     }),
   );
-  return renderWithProviders(<AppRoutes />, { route: '/admin/devices' });
+  return renderWithProviders(<AppRoutes />, { route: '/devices' });
 }
 
 function field(label) {
@@ -49,12 +49,19 @@ function field(label) {
 }
 
 describe('devices admin page', () => {
-  it('is for administrators only', async () => {
-    server.use(withSession(makeUser({ role: 'user' })));
-    renderWithProviders(<AppRoutes />, { route: '/admin/devices' });
+  it('lists the devices to a user, without the administration', async () => {
+    server.use(
+      withSession(makeUser({ role: 'user' })),
+      http.get('/api/devices', () => HttpResponse.json(page([makeDevice()]))),
+    );
+    renderWithProviders(<AppRoutes />, { route: '/devices' });
 
-    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Devices' })).not.toBeInTheDocument();
+    const name = await screen.findByRole('link', { name: 'Garage' });
+    expect(name).toHaveAttribute('href', '/devices/1');
+    expect(screen.queryByRole('button', { name: /actions for/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add by address' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /catalogue/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /scan/i })).not.toBeInTheDocument();
   });
 
   it('lists the devices with where they are and whether they answer', async () => {
@@ -68,7 +75,7 @@ describe('devices admin page', () => {
     ]);
     expect(within(rows[0]).getByRole('link', { name: 'Garage' })).toHaveAttribute(
       'href',
-      '/admin/devices/1',
+      '/devices/1/settings',
     );
     expect(screen.getByRole('link', { name: 'Devices' })).toHaveAttribute('aria-current', 'page');
   });
@@ -261,7 +268,7 @@ describe('devices admin page, more', () => {
         return HttpResponse.json({ items: [], scanned: 510, duration_s: 13 });
       }),
     );
-    renderWithProviders(<AppRoutes />, { route: '/admin/devices' });
+    renderWithProviders(<AppRoutes />, { route: '/devices' });
 
     const button = await screen.findByRole('button', { name: 'Scan the network' });
     await userEvent.click(button);

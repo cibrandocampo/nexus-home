@@ -20,7 +20,7 @@ export function HomePage() {
         <Stack gap="xs">
           <Text>{t('home.empty')}</Text>
           {user.role === 'admin' && (
-            <Anchor component={Link} to="/admin/devices">
+            <Anchor component={Link} to="/devices">
               {t('home.addDevice')}
             </Anchor>
           )}

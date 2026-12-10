@@ -56,7 +56,7 @@ function InstallDialog({ device, firmware, onClose, onInstalled }) {
         {catalogue.data && files.length === 0 && (
           <Text>
             {t('firmware.noFiles')}{' '}
-            <Anchor component={Link} to="/admin/firmware">
+            <Anchor component={Link} to="/devices/firmware">
               {t('firmware.catalogueLink')}
             </Anchor>
           </Text>

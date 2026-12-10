@@ -60,7 +60,7 @@ function setup({ answers = [AVAILABLE], device = makeDevice(), install } = {}) {
       return install ? install() : HttpResponse.json(UPDATE, { status: 202 });
     }),
   );
-  renderWithProviders(<AppRoutes />, { route: '/admin/devices/1' });
+  renderWithProviders(<AppRoutes />, { route: '/devices/1/settings' });
   return sent;
 }
 
@@ -222,7 +222,7 @@ describe('firmware section of the device settings', () => {
     expect(await within(dialog).findByText(/No firmware for this device yet/)).toBeInTheDocument();
     expect(within(dialog).getByRole('link', { name: 'Firmware catalogue' })).toHaveAttribute(
       'href',
-      '/admin/firmware',
+      '/devices/firmware',
     );
     expect(within(dialog).getByRole('button', { name: 'Install' })).toBeDisabled();
   });
