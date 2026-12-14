@@ -1,6 +1,6 @@
 # Runtime dependencies. requirements.txt is compiled from this file with hashes:
 # edit here, then run `make lock`.
-fastapi~=0.165.0
+fastapi~=0.165.2
 uvicorn[standard]~=0.55.0
 sqlalchemy[asyncio]~=2.1
 asyncpg~=0.32.0
@@ -8,7 +8,7 @@ alembic~=1.20
 pydantic-settings~=2.16
 email-validator~=2.4
 pyjwt~=2.15
-bcrypt~=5.0
+bcrypt~=5.1
 aiosmtplib~=5.1
 jinja2~=3.1
 # The full IANA database, legacy names included: browsers still report some zones by their old
@@ -16,6 +16,6 @@ jinja2~=3.1
 tzdata
 # Device client (the boards' /api/v1) and device tokens at rest (Fernet).
 httpx~=0.29.0
-cryptography~=50.0
+cryptography~=51.0
 # Firmware uploads (multipart forms).
 python-multipart~=0.0.34
