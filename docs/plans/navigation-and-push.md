@@ -290,6 +290,10 @@ The browser keeps reading the platform as today (that is browser ↔ platform tr
 
 **Phase A — Navigation and pages** (`feat/navigation-and-push-a`)
 
+> **Implemented** (2026-12-14, T023–T029). Deviations: the devices list keeps a table on wide screens and
+> moves firmware, IP and signal under the name on narrow ones; Settings shows a failed status read on the
+> page (no repeated toast); `SignalValue` and the time helpers (`formatAgo`) are shared under `devices/`.
+
 1. Backend: refresh endpoint (shared read/apply under the host lock, in-flight future, rate limit);
    firmware sync status stored; `/system/status`.
 2. Frontend: routes, redirects and the new bottom bar (order, labels, slots, tile).
