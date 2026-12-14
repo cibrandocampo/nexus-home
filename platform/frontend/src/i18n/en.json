@@ -22,7 +22,39 @@
     "addDevice": "Add a device"
   },
   "settings": {
-    "title": "Settings"
+    "title": "Settings",
+    "status": "Platform status",
+    "services": "Services",
+    "fields": {
+      "version": "Version",
+      "started": "Running since",
+      "devices": "Devices",
+      "tracking": "Tracking",
+      "lastCheck": "Last firmware check",
+      "checkResult": "Result",
+      "email": "Email",
+      "scanRanges": "Scanned networks",
+      "deviceBaseUrl": "Firmware download address"
+    },
+    "latest": "Latest release, {{type}}",
+    "noRelease": "None yet",
+    "devicesOnline": "{{online}} of {{total}} online",
+    "polling": "Asks each device every {{seconds}} s",
+    "check": {
+      "never": "Never checked",
+      "ok": "OK",
+      "github_unreachable": "GitHub could not be reached",
+      "sync_failed": "The catalogue could not be updated",
+      "error": "Error"
+    },
+    "email": {
+      "yes": "Configured",
+      "no": "Not configured"
+    },
+    "scanRangesNone": "None",
+    "deviceBaseUrlNone": "Not set — firmware updates unavailable",
+    "usersText": "Who can sign in, and what each account may do.",
+    "manageUsers": "Manage users"
   },
   "notFound": {
     "title": "Page not found",
@@ -221,7 +253,8 @@
       "validation_error": "Check the fields and try again.",
       "forbidden": "You no longer have permission for this.",
       "generic": "Something went wrong. Please try again."
-    }
+    },
+    "backToSettings": "Back to settings"
   },
   "devices": {
     "online": "Online",

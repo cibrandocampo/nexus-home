@@ -1,5 +1,6 @@
 import {
   ActionIcon,
+  Anchor,
   Badge,
   Button,
   Group,
@@ -19,6 +20,7 @@ import { notifications } from '@mantine/notifications';
 import { Ellipsis, KeyRound, ListFilter, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 
 import { useAuth } from '../auth/useAuth';
 import { DeleteDialog, ErrorAlert, SetPasswordDialog, UserFormDialog } from './admin/UserDialogs';
@@ -135,6 +137,9 @@ export function UsersPage() {
           {t('users.create.open')}
         </Button>
       </Group>
+      <Anchor component={Link} to="/settings">
+        {t('users.backToSettings')}
+      </Anchor>
 
       <Group gap="xs" wrap="nowrap">
         <TextInput

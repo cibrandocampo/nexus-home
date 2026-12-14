@@ -57,3 +57,16 @@ test('the last administrator cannot stop being one', async ({ page }) => {
     'At least one active administrator must remain.',
   );
 });
+
+test('an administrator reaches the users from the platform settings', async ({ page }) => {
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
+  const status = page.getByRole('region', { name: 'Platform status' });
+  await expect(status.getByText(/^\d+ of \d+ online$/)).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Services' })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Manage users' }).click();
+  await expect(page.getByRole('heading', { name: 'Users', level: 1 })).toBeVisible();
+  await page.getByRole('link', { name: 'Back to settings' }).click();
+  await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
+});

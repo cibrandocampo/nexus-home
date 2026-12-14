@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatDateTime, formatSeconds, signalQuality, valueAt } from './format';
+import { formatAgo, formatDateTime, formatSeconds, signalQuality, valueAt } from './format';
 
 describe('device formats', () => {
   it('reads an entity value by its state path', () => {
@@ -45,5 +45,25 @@ describe('signalQuality', () => {
     [-100, 'poor', 1],
   ])('%i dBm is %s (%i bars)', (rssi, word, bars) => {
     expect(signalQuality(rssi)).toEqual({ word, bars });
+  });
+});
+
+describe('formatAgo', () => {
+  const now = Date.parse('2026-12-14T12:00:00Z');
+
+  it('says how long ago, in the largest unit', () => {
+    expect(formatAgo('2026-12-14T12:00:00Z', 'en', now)).toBe('now');
+    expect(formatAgo('2026-12-14T11:59:30Z', 'en', now)).toBe('30 seconds ago');
+    expect(formatAgo('2026-12-14T11:55:00Z', 'en', now)).toBe('5 minutes ago');
+    expect(formatAgo('2026-12-14T09:10:00Z', 'en', now)).toBe('2 hours ago');
+    expect(formatAgo('2026-12-13T12:00:00Z', 'en', now)).toBe('yesterday');
+    expect(formatAgo('2026-10-01T12:00:00Z', 'en', now)).toBe('2 months ago');
+    expect(formatAgo('2024-12-01T12:00:00Z', 'en', now)).toBe('2 years ago');
+  });
+
+  it("speaks the reader's language, and treats a clock ahead of ours as now", () => {
+    expect(formatAgo('2026-12-14T10:00:00Z', 'es', now)).toBe('hace 2 horas');
+    expect(formatAgo('2026-12-14T10:00:00Z', 'gl', now)).toBe('hai 2 horas');
+    expect(formatAgo('2026-12-14T12:00:05Z', 'en', now)).toBe('now');
   });
 });

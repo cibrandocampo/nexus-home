@@ -22,7 +22,39 @@
     "addDevice": "Engadir un dispositivo"
   },
   "settings": {
-    "title": "Axustes"
+    "title": "Axustes",
+    "status": "Estado da plataforma",
+    "services": "Servizos",
+    "fields": {
+      "version": "Versión",
+      "started": "En marcha dende",
+      "devices": "Dispositivos",
+      "tracking": "Seguimento",
+      "lastCheck": "Última comprobación de firmware",
+      "checkResult": "Resultado",
+      "email": "Correo",
+      "scanRanges": "Redes que se buscan",
+      "deviceBaseUrl": "Enderezo de descarga do firmware"
+    },
+    "latest": "Última versión, {{type}}",
+    "noRelease": "Ningunha aínda",
+    "devicesOnline": "{{online}} de {{total}} en liña",
+    "polling": "Consulta cada dispositivo cada {{seconds}} s",
+    "check": {
+      "never": "Nunca comprobado",
+      "ok": "Correcto",
+      "github_unreachable": "Non se puido contactar con GitHub",
+      "sync_failed": "Non se puido actualizar o catálogo",
+      "error": "Erro"
+    },
+    "email": {
+      "yes": "Configurado",
+      "no": "Sen configurar"
+    },
+    "scanRangesNone": "Ningunha",
+    "deviceBaseUrlNone": "Sen configurar — non se pode actualizar o firmware",
+    "usersText": "Quen pode entrar e que pode facer cada conta.",
+    "manageUsers": "Xestionar usuarios"
   },
   "notFound": {
     "title": "Páxina non atopada",
@@ -221,7 +253,8 @@
       "validation_error": "Revisa os campos e téntao de novo.",
       "forbidden": "Xa non tes permiso para isto.",
       "generic": "Algo fallou. Téntao de novo."
-    }
+    },
+    "backToSettings": "Volver a axustes"
   },
   "devices": {
     "online": "En liña",
