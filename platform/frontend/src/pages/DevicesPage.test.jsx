@@ -44,40 +44,122 @@ function setup({ devices = [makeDevice()], scan, onScan, onAdd } = {}) {
   return renderWithProviders(<AppRoutes />, { route: '/devices' });
 }
 
-function field(label) {
-  return screen.getAllByLabelText(label).find((element) => element.tagName === 'INPUT');
-}
-
-describe('devices admin page', () => {
+describe('devices page', () => {
   it('lists the devices to a user, without the administration', async () => {
+    const adminRequests = [];
     server.use(
       withSession(makeUser({ role: 'user' })),
       http.get('/api/devices', () => HttpResponse.json(page([makeDevice()]))),
+      http.get('/api/devices/scan-ranges', ({ request }) => {
+        adminRequests.push(request.url);
+        return HttpResponse.json({ ranges: [] });
+      }),
     );
     renderWithProviders(<AppRoutes />, { route: '/devices' });
 
     const name = await screen.findByRole('link', { name: 'Garage' });
     expect(name).toHaveAttribute('href', '/devices/1');
+    expect(screen.getByRole('button', { name: 'Refresh all' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /actions for/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add by address' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /catalogue/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /scan/i })).not.toBeInTheDocument();
+    expect(adminRequests).toEqual([]);
   });
 
-  it('lists the devices with where they are and whether they answer', async () => {
-    setup({ devices: [makeDevice(), makeDevice({ id: 2, name: 'Shed', online: false })] });
+  it('tells a user there are no devices, without offering to add any', async () => {
+    server.use(
+      withSession(makeUser({ role: 'user' })),
+      http.get('/api/devices', () => HttpResponse.json(page([]))),
+    );
+    renderWithProviders(<AppRoutes />, { route: '/devices' });
+
+    expect(await screen.findByText('No devices yet.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Refresh all' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add by address' })).not.toBeInTheDocument();
+  });
+
+  it('lists the devices by name, with status, firmware, address and signal', async () => {
+    setup({
+      devices: [
+        makeDevice({
+          id: 3,
+          name: 'shed',
+          host: 'shed.lan',
+          state: { wifi: { ip: '10.1.3.120', rssi: -85 } },
+        }),
+        makeDevice({
+          id: 2,
+          name: 'Bench',
+          online: false,
+          last_seen_at: null,
+          sw_version: '2.0.5',
+        }),
+        // Before the board reports its IP and signal, the registered address stands in.
+        makeDevice({ host: 'garage.lan', state: { wifi: {} } }),
+      ],
+    });
 
     const table = await screen.findByRole('table');
-    const rows = within(table).getAllByRole('row').slice(1);
-    expect(rows.map((row) => row.textContent)).toEqual([
-      'Garagegarage-3562d4 at 10.1.3.103, firmware 2.0.6Online',
-      'Shedgarage-3562d4 at 10.1.3.103, firmware 2.0.6Offline',
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((cell) => cell.textContent),
+    ).toEqual(['Device', 'Status', 'Firmware', 'IP address', 'WiFi signal', 'Actions']);
+    const rows = within(table)
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) =>
+        within(row)
+          .getAllByRole('cell')
+          .slice(1, 5)
+          .map((cell) => cell.textContent),
+      );
+    expect(rows).toEqual([
+      ['Offline', '2.0.5', '10.1.3.103', 'Good'],
+      ['Online', '2.0.6', 'garage.lan', ''],
+      ['Online', '2.0.6', '10.1.3.120', 'Poor'],
     ]);
-    expect(within(rows[0]).getByRole('link', { name: 'Garage' })).toHaveAttribute(
-      'href',
-      '/devices/1',
+    const links = within(table).getAllByRole('link');
+    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['Bench', '/devices/2'],
+      ['Garage', '/devices/1'],
+      ['shed', '/devices/3'],
+    ]);
+    // Narrow screens read the same facts under the name.
+    expect(within(table).getAllByRole('row')[3].querySelector('td')).toHaveTextContent(
+      'shed2.0.6 · 10.1.3.120 · Poor',
     );
     expect(screen.getByRole('link', { name: 'Devices' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('gives the admin the catalogue and only Remove in a row menu', async () => {
+    setup();
+
+    expect(await screen.findByRole('link', { name: /catalogue/i })).toHaveAttribute(
+      'href',
+      '/devices/firmware',
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Actions for Garage' }));
+    const items = await screen.findAllByRole('menuitem');
+    expect(items.map((item) => item.textContent)).toEqual(['Remove']);
+  });
+
+  it('refreshes every device from the list', async () => {
+    const asked = [];
+    setup({ devices: [makeDevice(), makeDevice({ id: 2, name: 'Shed' })] });
+    server.use(
+      http.post('/api/devices/:id/refresh', ({ params }) => {
+        asked.push(params.id);
+        return HttpResponse.json(makeDevice({ id: Number(params.id), name: `Fresh ${params.id}` }));
+      }),
+    );
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Refresh all' }));
+
+    expect(await screen.findByText('Devices updated.')).toBeInTheDocument();
+    expect(asked.sort()).toEqual(['1', '2']);
+    expect(await screen.findByRole('link', { name: 'Fresh 1' })).toBeInTheDocument();
   });
 
   it('says how to start when there are no devices', async () => {
@@ -230,34 +312,9 @@ describe('devices admin page', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
-
-  it('opens a device settings, on its page, from its menu', async () => {
-    setup();
-    server.use(
-      http.get('/api/devices/1', () => HttpResponse.json(makeDevice())),
-      http.get('/api/devices/1/settings', () =>
-        HttpResponse.json({
-          name: 'Garage',
-          open_s: 20,
-          close_s: 40,
-          light_s: 120,
-          night_level: 700,
-          display: true,
-        }),
-      ),
-    );
-
-    await userEvent.click(await screen.findByRole('button', { name: 'Actions for Garage' }));
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'Settings' }));
-
-    expect(
-      await screen.findByRole('heading', { name: 'Stored on the device' }),
-    ).toBeInTheDocument();
-    await waitFor(() => expect(field('Name')).toHaveValue('Garage'));
-  });
 });
 
-describe('devices admin page, more', () => {
+describe('devices page, more', () => {
   it('shows the scan running until it ends', async () => {
     let finish;
     const answered = new Promise((resolve) => (finish = resolve));

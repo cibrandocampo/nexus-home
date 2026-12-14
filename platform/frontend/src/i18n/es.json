@@ -431,11 +431,11 @@
   "adminDevices": {
     "title": "Dispositivos",
     "none": "Todavía no hay dispositivos. Busca en la red aquí abajo o añade uno por su dirección.",
+    "noneUser": "Todavía no hay dispositivos.",
     "device": "Dispositivo",
     "status": "Estado",
     "actions": "Acciones",
     "actionsFor": "Acciones de {{name}}",
-    "settings": "Ajustes",
     "where": "{{id}} en {{host}}, firmware {{version}}",
     "added": "{{name}} añadido.",
     "removed": "{{name}} quitado.",

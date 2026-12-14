@@ -431,11 +431,11 @@
   "adminDevices": {
     "title": "Devices",
     "none": "No devices yet. Scan the network below, or add one by its address.",
+    "noneUser": "No devices yet.",
     "device": "Device",
     "status": "Status",
     "actions": "Actions",
     "actionsFor": "Actions for {{name}}",
-    "settings": "Settings",
     "where": "{{id}} at {{host}}, firmware {{version}}",
     "added": "{{name}} added.",
     "removed": "{{name}} removed.",

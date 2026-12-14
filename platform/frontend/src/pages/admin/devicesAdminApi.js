@@ -2,8 +2,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api } from '../../api/client';
 
-export function useScanRanges() {
+// Admin only: pass `enabled: isAdmin`.
+export function useScanRanges(options = {}) {
   return useQuery({
+    ...options,
     queryKey: ['devices', 'scan-ranges'],
     queryFn: () => api('/devices/scan-ranges'),
   });

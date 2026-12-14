@@ -16,7 +16,7 @@ import {
   VisuallyHidden,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { Ellipsis, Plus, Radar, Settings, Trash2 } from 'lucide-react';
+import { Ellipsis, Plus, Radar, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -24,6 +24,9 @@ import { Link } from 'react-router';
 import { useAuth } from '../auth/useAuth';
 import { DeviceErrorAlert } from '../devices/DeviceErrorAlert';
 import { useDevices } from '../devices/devicesApi';
+import { OnlineStatus } from '../devices/OnlineStatus';
+import { RefreshAllButton } from '../devices/RefreshAllButton';
+import { SignalValue } from '../devices/SignalValue';
 import { useAddDevice, useRemoveDevice, useScan, useScanRanges } from './admin/devicesAdminApi';
 import classes from './DevicesPage.module.css';
 
@@ -134,17 +137,28 @@ function RemoveDialog({ device, onClose }) {
   );
 }
 
-function Registered({ admin, onRemove }) {
-  const { t } = useTranslation();
-  const { data } = useDevices();
-  if (!data) return null;
-  if (data.items.length === 0) return <Text>{t('adminDevices.none')}</Text>;
+// "Garage" before "garage 2" before "Shed", in the reader's language.
+function byName(locale) {
+  const collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
+  return (a, b) => collator.compare(a.name, b.name);
+}
+
+// One row per device. Wide screens get a column per fact; narrow ones show them under the name.
+// The name's link covers the whole row (CSS), so the row opens the device page.
+function Registered({ devices, admin, onRemove }) {
+  const { t, i18n } = useTranslation();
+  if (devices.length === 0)
+    return <Text>{t(admin ? 'adminDevices.none' : 'adminDevices.noneUser')}</Text>;
+  const rows = [...devices].sort(byName(i18n.language));
   return (
     <Table verticalSpacing="sm" className={classes.table}>
       <Table.Thead>
         <Table.Tr>
           <Table.Th>{t('adminDevices.device')}</Table.Th>
           <Table.Th>{t('adminDevices.status')}</Table.Th>
+          <Table.Th visibleFrom="sm">{t('device.fields.firmware')}</Table.Th>
+          <Table.Th visibleFrom="sm">{t('device.fields.ip')}</Table.Th>
+          <Table.Th visibleFrom="sm">{t('device.fields.signal')}</Table.Th>
           {admin && (
             <Table.Th className={classes.actions}>
               <VisuallyHidden>{t('adminDevices.actions')}</VisuallyHidden>
@@ -153,59 +167,68 @@ function Registered({ admin, onRemove }) {
         </Table.Tr>
       </Table.Thead>
       <Table.Tbody>
-        {data.items.map((device) => (
-          <Table.Tr key={device.id}>
-            <Table.Td>
-              <Anchor component={Link} to={`/devices/${device.id}`} fw={600}>
-                {device.name}
-              </Anchor>
-              <Text size="sm" c="dimmed">
-                {t('adminDevices.where', {
-                  id: device.device_id,
-                  host: device.host,
-                  version: device.sw_version,
-                })}
-              </Text>
-            </Table.Td>
-            <Table.Td>
-              <Badge color={device.online ? 'teal' : 'gray'} variant="light">
-                {t(device.online ? 'devices.online' : 'devices.offline')}
-              </Badge>
-            </Table.Td>
-            {admin && (
-              <Table.Td className={classes.actions}>
-                <Menu position="bottom-end">
-                  <Menu.Target>
-                    <ActionIcon
-                      variant="subtle"
-                      color="gray"
-                      aria-label={t('adminDevices.actionsFor', { name: device.name })}
-                    >
-                      <Ellipsis size={18} aria-hidden />
-                    </ActionIcon>
-                  </Menu.Target>
-                  <Menu.Dropdown>
-                    <Menu.Item
-                      component={Link}
-                      to={`/devices/${device.id}#settings`}
-                      leftSection={<Settings size={16} aria-hidden />}
-                    >
-                      {t('adminDevices.settings')}
-                    </Menu.Item>
-                    <Menu.Divider />
-                    <Menu.Item
-                      color="red"
-                      leftSection={<Trash2 size={16} aria-hidden />}
-                      onClick={() => onRemove(device)}
-                    >
-                      {t('adminDevices.remove.action')}
-                    </Menu.Item>
-                  </Menu.Dropdown>
-                </Menu>
+        {rows.map((device) => {
+          const ip = device.state?.wifi?.ip ?? device.host;
+          const rssi = device.state?.wifi?.rssi;
+          const signal = typeof rssi === 'number';
+          return (
+            <Table.Tr key={device.id} className={classes.row}>
+              <Table.Td>
+                <Anchor
+                  component={Link}
+                  to={`/devices/${device.id}`}
+                  fw={600}
+                  className={classes.link}
+                >
+                  {device.name}
+                </Anchor>
+                <Text size="sm" c="dimmed" hiddenFrom="sm">
+                  {[device.sw_version, ip].filter(Boolean).join(' · ')}
+                  {signal && (
+                    <>
+                      {' '}
+                      <span className={classes.nowrap}>
+                        · <SignalValue rssi={rssi} brief />
+                      </span>
+                    </>
+                  )}
+                </Text>
               </Table.Td>
-            )}
-          </Table.Tr>
-        ))}
+              <Table.Td>
+                <OnlineStatus device={device} />
+              </Table.Td>
+              <Table.Td visibleFrom="sm">{device.sw_version}</Table.Td>
+              <Table.Td visibleFrom="sm" className={classes.ip}>
+                {ip}
+              </Table.Td>
+              <Table.Td visibleFrom="sm">{signal && <SignalValue rssi={rssi} brief />}</Table.Td>
+              {admin && (
+                <Table.Td className={classes.actions}>
+                  <Menu position="bottom-end">
+                    <Menu.Target>
+                      <ActionIcon
+                        variant="subtle"
+                        color="gray"
+                        aria-label={t('adminDevices.actionsFor', { name: device.name })}
+                      >
+                        <Ellipsis size={18} aria-hidden />
+                      </ActionIcon>
+                    </Menu.Target>
+                    <Menu.Dropdown>
+                      <Menu.Item
+                        color="red"
+                        leftSection={<Trash2 size={16} aria-hidden />}
+                        onClick={() => onRemove(device)}
+                      >
+                        {t('adminDevices.remove.action')}
+                      </Menu.Item>
+                    </Menu.Dropdown>
+                  </Menu>
+                </Table.Td>
+              )}
+            </Table.Tr>
+          );
+        })}
       </Table.Tbody>
     </Table>
   );
@@ -213,7 +236,8 @@ function Registered({ admin, onRemove }) {
 
 function Scan({ onAdd, added }) {
   const { t } = useTranslation();
-  const defaults = useScanRanges();
+  // Only admins render the scan; `enabled` keeps the admin-only request explicit all the same.
+  const defaults = useScanRanges({ enabled: useAuth().user.role === 'admin' });
   const scan = useScan();
   // The configured ranges until the admin types (null: untouched).
   const [typed, setTyped] = useState(null);
@@ -310,27 +334,32 @@ export function DevicesPage() {
   const [removing, setRemoving] = useState(null);
   const [added, setAdded] = useState([]); // scanned hosts added since: no longer offered
   const admin = useAuth().user.role === 'admin';
+  const { data } = useDevices();
+  const devices = data?.items ?? [];
 
   return (
     <Stack>
       <Group justify="space-between" wrap="wrap">
         <Title order={1}>{t('adminDevices.title')}</Title>
-        {admin && (
-          <Button
-            variant="default"
-            leftSection={<Plus size={16} aria-hidden />}
-            onClick={() => setAdding('')}
-          >
-            {t('adminDevices.add.byAddress')}
-          </Button>
-        )}
+        <Group gap="sm">
+          {devices.length > 0 && <RefreshAllButton devices={devices} />}
+          {admin && (
+            <Button
+              variant="default"
+              leftSection={<Plus size={16} aria-hidden />}
+              onClick={() => setAdding('')}
+            >
+              {t('adminDevices.add.byAddress')}
+            </Button>
+          )}
+        </Group>
       </Group>
       {admin && (
         <Anchor component={Link} to="/devices/firmware">
           {t('firmware.catalogueLink')}
         </Anchor>
       )}
-      <Registered admin={admin} onRemove={setRemoving} />
+      {data && <Registered devices={devices} admin={admin} onRemove={setRemoving} />}
       {admin && <Scan onAdd={setAdding} added={added} />}
       {adding !== null && (
         <AddDialog

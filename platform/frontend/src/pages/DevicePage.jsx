@@ -1,5 +1,5 @@
 import { Anchor, Button, Group, Loader, SimpleGrid, Stack, Title } from '@mantine/core';
-import { Moon, RefreshCw, Signal, SignalHigh, SignalLow, SignalMedium, Sun } from 'lucide-react';
+import { Moon, RefreshCw, Sun } from 'lucide-react';
 import { lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
@@ -7,10 +7,11 @@ import { Link, useParams } from 'react-router';
 import { useAuth } from '../auth/useAuth';
 import { useDevice, useRefresh } from '../devices/devicesApi';
 import { DoorControl } from '../devices/DoorControl';
-import { formatDateTime, formatSeconds, signalQuality, valueAt } from '../devices/format';
+import { formatDateTime, formatSeconds, valueAt } from '../devices/format';
 import { LightControl } from '../devices/LightControl';
 import { OnlineStatus } from '../devices/OnlineStatus';
 import { Section } from '../devices/Section';
+import { SignalValue } from '../devices/SignalValue';
 import { useDeviceFirmware } from '../firmware/firmwareApi';
 import { UpdateBadge } from '../firmware/UpdateBadge';
 import classes from './DevicePage.module.css';
@@ -19,8 +20,6 @@ import classes from './DevicePage.module.css';
 const DeviceAdmin = lazy(() =>
   import('./admin/DeviceAdmin').then((module) => ({ default: module.DeviceAdmin })),
 );
-
-const BARS = { 1: SignalLow, 2: SignalMedium, 3: SignalHigh, 4: Signal };
 
 // A binary sensor or a sensor, in words.
 function reading(t, entity, value) {
@@ -58,20 +57,6 @@ function Sensors({ device }) {
         ))}
       </dl>
     </Section>
-  );
-}
-
-function SignalValue({ rssi }) {
-  const { t } = useTranslation();
-  const { word, bars } = signalQuality(rssi);
-  const Icon = BARS[bars];
-  return (
-    <>
-      <span className={classes.icon}>
-        <Icon aria-hidden size={16} />
-      </span>
-      {t('device.signal.value', { quality: t(`device.signal.${word}`), rssi })}
-    </>
   );
 }
 

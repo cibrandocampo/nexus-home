@@ -204,11 +204,27 @@ test('only administrators reach the device administration', async ({ page, brows
   await page.getByRole('link', { name: 'Devices', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Devices', level: 1 })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add by address' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Refresh all' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Actions for/ })).toHaveCount(0);
+  // Each row: name, status, firmware, IP and signal; the whole row opens the device.
+  const row = page.getByRole('row', { name: /E2E Garage/ });
+  await expect(row.getByRole('cell').nth(1)).toHaveText('Online');
+  await expect(row.getByRole('cell').nth(2)).toHaveText(/^\d+\.\d+\.\d+/);
+  await expect(row.getByRole('cell').nth(3)).toHaveText(/^\d+\.\d+\.\d+\.\d+$/);
+  await expect(row.getByRole('cell').nth(4)).toHaveText(/^(Excellent|Good|Weak|Poor)$/);
   await page.goto('/devices/firmware');
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
   // A user opens a device: its information, none of its administration.
   await page.goto('/devices');
-  await page.getByRole('table').getByRole('link').first().click();
+  // A click on the status cell: the name's link covers the row and takes it (Playwright's own
+  // check would refuse, seeing the link on top; the mouse lands where a person would click).
+  const status = await page
+    .getByRole('row', { name: /E2E Garage/ })
+    .getByRole('cell')
+    .nth(1)
+    .boundingBox();
+  await page.mouse.click(status.x + status.width / 2, status.y + status.height / 2);
+  await expect(page.getByRole('heading', { name: 'E2E Garage', level: 1 })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Information' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Refresh' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Stored on the device' })).toHaveCount(0);
