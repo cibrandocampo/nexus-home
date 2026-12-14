@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { useAuth } from '../auth/useAuth';
+import { DeviceErrorAlert } from '../devices/DeviceErrorAlert';
 import { formatAgo, formatDateTime } from '../devices/format';
 import { Section } from '../devices/Section';
 import { useSystemStatus } from '../system/systemApi';
@@ -105,7 +106,7 @@ function UsersEntry() {
 export function SettingsPage() {
   const { t } = useTranslation();
   const admin = useAuth().user.role === 'admin';
-  const { data } = useSystemStatus();
+  const { data, error } = useSystemStatus();
 
   return (
     <Stack gap="lg">
@@ -115,6 +116,8 @@ export function SettingsPage() {
           <Status status={data} />
           {data.admin && <Services admin={data.admin} />}
         </>
+      ) : error ? (
+        <DeviceErrorAlert error={error} />
       ) : (
         <Loader aria-label={t('common.loading')} />
       )}

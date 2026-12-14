@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppRoutes } from '../App';
 import { renderWithProviders } from '../test/render';
-import { makeUser, server, systemStatus, withSession } from '../test/server';
+import { apiError, makeUser, server, systemStatus, withSession } from '../test/server';
 
 const ADMIN = {
   email_configured: true,
@@ -159,6 +159,25 @@ describe('settings page', () => {
       await screen.findByRole('region', { name: 'Estado de la plataforma' }),
     ).toBeInTheDocument();
     expect(rows('Estado de la plataforma')).toContainEqual(['Dispositivos', '2 de 2 en línea']);
+  });
+
+  it('says on the page when the status cannot be read, without a toast or more requests', async () => {
+    let asked = 0;
+    server.use(
+      withSession(makeUser()),
+      http.get('/api/system/status', () => {
+        asked += 1;
+        return apiError(500, 'internal_error');
+      }),
+    );
+    renderWithProviders(<AppRoutes />, { route: '/settings' });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Unexpected error. Please try again.',
+    );
+    expect(screen.queryByLabelText('Loading')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(asked).toBe(1);
   });
 
   it('keeps accounts without a role out', async () => {

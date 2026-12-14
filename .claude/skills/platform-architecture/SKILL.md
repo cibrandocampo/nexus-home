@@ -50,7 +50,10 @@ when a real need appears, and ask first.
 | `App.jsx` | routes and their guards (`AnonymousOnly`, `RequireSession`, `RequireRole`); lazy pages |
 | `api/` | `client.js` (fetch wrapper, token, refresh), `queryClient.js` (TanStack Query, error toasts) |
 | `auth/` | `AuthContext` (session state and actions), `useAuth`, route guards |
-| `pages/` | one component per route (`admin/` for admin pages), with their tests |
+| `pages/` | one component per route (`admin/` for the parts only admins use), with their tests |
+| `devices/` | device UI shared by pages (card, controls, status, signal), `devicesApi.js`, `historyApi.js`, formats |
+| `firmware/` | `firmwareApi.js`, update badge, version and result helpers |
+| `system/` | `systemApi.js` (`GET /system/status`, the Settings page) |
 | `components/` | shell (`AppLayout`, `AuthLayout`, `BottomNav`), menus, brand |
 | `i18n/` | `en.json`, `es.json`, `gl.json` (same keys), detection |
 | `theme.js`, `styles/base.css` | Mantine theme and the few global rules (see platform-frontend) |

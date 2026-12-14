@@ -51,3 +51,62 @@ T025–T028 already kept them green; check nothing stale is left (DoD 3).
 |------|--------|
 | `platform/e2e/tests/navigation.spec.js` | Create |
 | `platform/README.md`, `.claude/skills/platform-frontend/SKILL.md`, `README.md` | Modify |
+
+## Execution evidence
+**Date**: 2026-12-14
+**Files**:
+- `platform/e2e/tests/navigation.spec.js` — new: the bottom bar at 390 × 844 (each tab's x and width
+  identical, ± 0.5 px, right after each click and once the tile's animation has finished; the tile ends
+  under the clicked tab), tab order for the admin and for a `user` made through the admin API, the old
+  `/admin/users` and `/admin/devices/<id>` redirects, a user opening "E2E Garage" from its card header
+  (information with the signal row, no admin section) and "Refresh" (`POST …/refresh` answered 200, the
+  answered IP shown), the admin's sections, and `/settings` per role.
+- `platform/e2e/tests/{admin,devices}.spec.js` — the settings checks T028 added there moved into
+  `navigation.spec.js` (one place).
+- `platform/frontend/src/{system/systemApi.js,pages/SettingsPage.jsx,pages/SettingsPage.test.jsx}` — from
+  T028's QA: a failed status read shows an alert on the page instead of a toast every 30 s (the query
+  handles its errors and stops asking until the next visit); tested.
+- `platform/README.md` — the five tabs and who sees what, the devices list and device page, refresh,
+  Settings, the old addresses.
+- `README.md` — "What the platform does today": refresh, the list and pages for every user, Settings.
+- `.claude/skills/platform-frontend/SKILL.md` — routes table, why equal slots, the E2E guard.
+- `.claude/skills/platform-architecture/SKILL.md` — `devices/`, `firmware/` and `system/` in the
+  frontend layout (from T028's QA).
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | `make lint-e2e e2e` | `evidence/T029/e2e.txt`: 28 passed | PASS |
+| 2 | `make qa` | `evidence/T029/qa.txt`: exit 0 | PASS |
+| 3 | No stale admin URLs | `evidence/T029/grep.txt` | PASS |
+
+### Decisions
+- DoD 3's plain `git grep "/admin/"` also matches the `./admin/...` module imports (the `pages/admin/`
+  folder holds parts only admins use). The check filters on a quote before `/admin/`, and is run with
+  `--untracked` so the new spec counts; both outputs are on file. What remains: the four redirect routes,
+  their `App.test.jsx` cases and `navigation.spec.js`.
+- The "end of the transition" is the moment the tile has no running animation (polled), not a fixed wait.
+
+## QA — APPROVED (round 1)
+
+**Date**: 2026-12-14
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | All linters (backend, frontend, simulator, `lint-e2e`) | `docs/tasks/evidence/T029/qa/lint.txt` | PASS |
+| 2 | Targeted tests (`SettingsPage.test.jsx`, `App.test.jsx`: 26 passed) | `docs/tasks/evidence/T029/qa/targeted.txt` | PASS |
+| 3 | `make qa`: backend 747 passed (99 %), frontend 291 passed (`SettingsPage.jsx` and `systemApi.js` at 100 %), simulator 116 passed; exit 0 | `docs/tasks/evidence/T029/qa/qa.txt` | PASS |
+| 4 | `make e2e`: 28 passed, including the 5 in `navigation.spec.js`; exit 0 | `docs/tasks/evidence/T029/qa/e2e.txt` | PASS |
+| 5 | Firmware host tests (garage): all passed | `docs/tasks/evidence/T029/qa/firmware-host-tests.txt` | PASS |
+| 6 | DoD 3: `/admin/` matches only the four redirects, `App.test.jsx`, `navigation.spec.js` and `./admin/` module imports (not URLs) | `docs/tasks/evidence/T029/qa/grep.txt` | PASS |
+| 7 | Docs: platform README, root README, platform-frontend routes table (checked against `App.jsx`) and the reasoning behind the bar, platform-architecture layout | review of `git diff` | PASS |
+
+### Observations        (non-blocking)
+- `platform/e2e/tests/navigation.spec.js:57`: the comment says "rounded to the half pixel the check
+  allows", but `boxes()` doesn't round anything. The ± 0.5 px tolerance is in `expectSame`. Reword it.
+- `SettingsPage` reuses `devices/DeviceErrorAlert`, which focuses itself when it appears. A failed status
+  read therefore moves the focus to the alert when the page opens. That is acceptable for an error, but
+  the component's name and folder no longer say what it is used for. Consider a shared alert if a third
+  page uses it.
+- The `SettingsPage`/`systemApi` change and the platform-architecture skill edit come from T028's QA and
+  are outside this task's Files table. They are documented in the execution evidence and tested.
+- The removed admin E2E step "Back to settings" is still covered by `SettingsPage.test.jsx`.

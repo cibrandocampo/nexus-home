@@ -146,6 +146,24 @@ Minimal and professional, from nudge's palette; made with the `frontend-design` 
   no-preference`); it is hidden on a page no tab owns. The current tab: `aria-current="page"`, the
   on-filled colour and a 2.5 icon stroke; in forced colours, an outline. The bar is not rendered with fewer
   than two tabs or while the on-screen keyboard is open (`useKeyboardOpen`, ignoring pinch zoom).
+- Why equal slots and not a tab that expands to show its label: an expanding tab moves and resizes its
+  neighbours on every change, so a thumb aimed at a tab lands on another one mid-transition (the jump
+  T025 removed). `e2e/tests/navigation.spec.js` guards it at 390 × 844: every tab's x and width stay the
+  same (± 0.5 px) right after a click and after the tile's slide.
+- Routes (navigation-and-push plan, phase A):
+
+  | Tab | Route | Role | Page |
+  |-----|-------|------|------|
+  | Overview | `/` | user | `HomePage`: device cards, "Refresh all" |
+  | Devices | `/devices` | user | `DevicesPage`: the list; scan, add, remove and the catalogue link for admins |
+  | | `/devices/:id` | user | `DevicePage`: state, information, "Refresh"; admin sections inline (lazy) |
+  | | `/devices/firmware` | admin | `FirmwarePage`: the firmware catalogue |
+  | History | `/history`, `/devices/:id/history` | user | `HistoryPage` |
+  | Profile | `/profile` | none | `ProfilePage` |
+  | Settings | `/settings` | user | `SettingsPage`: platform status; services and users entry for admins |
+  | | `/settings/users` | admin | `UsersPage` (lazy) |
+
+  The old `/admin/users`, `/admin/devices`, `/admin/devices/:id` and `/admin/firmware` redirect (`App.jsx`).
 - Space under the bar: the shell's content reserves `--nav-h` + safe area + 2 rem at the bottom, and
   `:root:has([data-bottom-nav])` sets `scroll-padding-bottom` so focused fields are never hidden under it.
   Do not override the content's bottom padding (`py` on the container would).

@@ -69,7 +69,7 @@ Plan: [docs/plans/navigation-and-push.md](../plans/navigation-and-push.md) · Br
 | T026 | One device page, dashboard card header and refresh buttons | T023, T025 | Completed | Approved |
 | T027 | Devices list for every user, catalogue under Devices | T023, T025, T026 | Completed | Approved |
 | T028 | Settings page: platform status and users | T024, T025 | Completed | Approved |
-| T029 | Phase A end-to-end tests and docs | T026, T027, T028 | Pending | — |
+| T029 | Phase A end-to-end tests and docs | T026, T027, T028 | Completed | Approved |
 
 ```
 T023 ─────────┬─► T026 ──► T027 ─┐

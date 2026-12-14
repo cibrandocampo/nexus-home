@@ -230,12 +230,6 @@ test('only administrators reach the device administration', async ({ page, brows
   await expect(page.getByRole('region', { name: 'Stored on the device' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Restart' })).toHaveCount(0);
 
-  // The platform's status, without its services or the users.
-  await page.getByRole('link', { name: 'Settings', exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Platform status' })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Services' })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Manage users' })).toHaveCount(0);
-
   // An account without a role waits, also at the device pages.
   const visitor = await browser.newContext();
   const visitorPage = await visitor.newPage();
