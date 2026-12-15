@@ -168,11 +168,14 @@ In setup mode only the setup page and `/info` work.
 | Light time | 120 s (`LIGHT_DEFAULT_S`) | 10 to 600 s (10 min); auto light, and `/light/on` or `/light/toggle` without a duration |
 | Night level | 700 (`NIGHT_LEVEL_DEFAULT`) | 1 to 1023; the web page shows the current level and can copy it |
 | LED matrix | on | switched from the Status block of the web page (`display` in `/settings`); replaces the pin 6 jumper used up to 2.0.2 |
+| Hub URL | empty | where the board pushes its state (`hub_url` in `/settings`, set by the platform): `http://` + IPv4 address + optional `:port` + a path, up to 95 characters; empty = push off. Not on the setup page (`POST /setup` accepts it like `/settings`) |
 
 - Two copies are kept in two flash blocks, each with a CRC; a save writes the older one. A power cut during a
   save keeps the previous settings. They survive firmware uploads over USB (checked on the bench board).
 - Settings saved by 2.0.0-2.0.2 (older format) are read after updating to 2.0.3, with the new fields at their
   defaults (checked on the bench board); the next save writes the new format.
+- Settings saved by 2.0.3-2.0.7 are read by 2.1.0 with the hub URL empty; the next save writes the 2.1.0
+  format (`GAR3`).
 - The web page shows the timings and the night level as sliders with these ranges. A stored value outside a
   range (2.0.0-2.0.2 allowed up to 120 s opening and 180 s close) is brought into range when loaded.
 - After a normal start the settings can be changed from the web page (see below). New timings apply from the
@@ -210,7 +213,7 @@ Base path `/api/v1`. All answers are JSON.
 | POST | `/light/off` | Light off |
 | POST | `/light/toggle` | Toggle the light |
 | GET | `/settings` | Stored settings, without the WiFi password or the token (token required) |
-| POST | `/settings` | Change settings: JSON body with any of `name`, `open_s`, `close_s`, `light_s`, `night_level`, `display` (true/false), `token`, `wifi_ssid`, `wifi_password` |
+| POST | `/settings` | Change settings: JSON body with any of `name`, `open_s`, `close_s`, `light_s`, `night_level`, `display` (true/false), `hub_url`, `token`, `wifi_ssid`, `wifi_password` |
 | POST | `/restart` | Restart the board; 409 `door_busy` while the door moves |
 | POST | `/setup` | Setup mode only, no token: save all settings from the setup page |
 | POST | `/firmware` | Network update: JSON body `{"url": "http://...ota"}` (see "Firmware update over the network") |
@@ -229,7 +232,8 @@ Base path `/api/v1`. All answers are JSON.
   "light_level": 512,
   "button": false,
   "display": true,
-  "wifi": {"ip": "192.168.1.190", "rssi": -58}
+  "wifi": {"ip": "192.168.1.190", "rssi": -58, "ssid": "home"},
+  "push": {"state": "off", "fails": 0}
 }
 ```
 
@@ -242,6 +246,10 @@ Base path `/api/v1`. All answers are JSON.
 - `light_level`: light sensor reading (AO, pin A0), 0-1023, higher = darker, averaged once per second.
   `night` is decided from it (see Behaviour). It does not change `rev`.
 - `rev` increases on every change, so a client can skip unchanged polls.
+- `wifi.ssid`: the network the board is on (empty when offline).
+- `push`: the state push to the platform (see "Push to the platform"): `state` is `off`, `ok` or `failing`,
+  `fails` counts the failed pushes in a row (0 after a success). Like `light_level` and `wifi.rssi`, neither
+  changes `rev`.
 
 ### Event log
 
@@ -342,7 +350,8 @@ open and close are offered.
 `GET /info` returns the device id, name, model, firmware version, WiFi module firmware
 (`modem_fw`), mode (`normal`, `setup` or `unconfigured`), cause of the last start (`reset_reason`: `power`,
 `pin` for the reset button, `software` after a firmware upload or a restart, or `watchdog`), MAC, hostname
-(the device id) and this entity list, which is what a middleware needs to register the device.
+(the device id), `push: true` (the board can push its state, 2.1.0) and this entity list, which is what a
+middleware needs to register the device.
 
 ## Platform
 
@@ -350,8 +359,15 @@ The nexusHome platform (`platform/`) manages this board through the API above: i
 scan of the LAN, keeps its state and event history (with who sent each command), sends commands and
 changes its stored settings and token. A board added without a token gets one from the platform; its
 administrators can show it for this web page. The simulator in `platform/simulator` speaks the same
-API for the platform's tests, and its contract test fails when this README or `firmware/http.cpp`
-change the API: update the simulator with them.
+API for the platform's tests, and its contract test fails when this README, `firmware/http.cpp` or
+`firmware/api.cpp` change the API: update the simulator with them.
+
+### Push to the platform
+
+From 2.1.0 the board can push its state to the platform on every change instead of waiting to be polled
+(plan: `docs/plans/navigation-and-push.md`, phase B). The platform stores the address in the `hub_url`
+setting; `/info` says `push: true` and `/state.push` reports how pushing goes. The push loop itself comes
+with 2.1.0; until then `push.state` is always `off`.
 
 ## Build and upload
 

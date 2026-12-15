@@ -84,7 +84,7 @@ Plan: [docs/plans/navigation-and-push.md](../plans/navigation-and-push.md) · Br
 
 | ID | Title | Depends on | Status | QA |
 |----|-------|------------|--------|----|
-| T030 | Firmware: `hub_url` (GAR3), `/info.push`, `wifi.ssid`, `push` in `/state` | — | Pending | — |
+| T030 | Firmware: `hub_url` (GAR3), `/info.push`, `wifi.ssid`, `push` in `/state` | — | Completed | Approved |
 | T031 | Firmware: the push loop (2.1.0) | T030, fwupdate fix | Pending | — |
 | T032 | Simulator: the push contract | T030 | Pending | — |
 | T033 | Backend: one conditional write of a board's state | T023 | Pending | — |

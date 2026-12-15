@@ -1,4 +1,5 @@
 #include "http.h"
+#include "api.h"
 #include "config.h"
 #include "display.h"
 #include "garage.h"
@@ -81,38 +82,20 @@ void respondError(int code, const char* errCode, const char* message) {
 
 const char* b(bool v) { return v ? "true" : "false"; }
 
-// Writes s as JSON string content (without quotes) into out; returns the length.
-size_t esc(char* out, size_t n, const char* s) {
-  size_t k = 0;
-  for (; *s && k + 7 < n; ++s) {
-    const unsigned char c = (unsigned char)*s;
-    if (c == '"' || c == '\\') { out[k++] = '\\'; out[k++] = (char)c; }
-    else if (c < 0x20) k += snprintf(out + k, n - k, "\\u%04x", c);
-    else out[k++] = (char)c;
-  }
-  out[k] = 0;
-  return k;
+using api::esc;
+
+// The state with the live network and push values (api::stateJson writes it).
+size_t currentState(char* out, size_t n) {
+  const api::Network wifi{net::ip(), net::rssi(), net::ssid()};
+  const api::Push push{"off", 0};  // the push loop is not there yet
+  return api::stateJson(out, n, garage::state(), display::enabled(), wifi, push);
 }
 
-size_t stateJson(char* out, size_t n) {
-  const garage::State s = garage::state();
-  const bool moving = s.door == garage::Door::Opening || s.door == garage::Door::Closing;
-  return snprintf(out, n,
-                  "{\"rev\":%lu,\"uptime_s\":%lu,"
-                  "\"door\":{\"state\":\"%s\",\"moving\":%s,\"sensor_closed\":%s,\"close_failed\":%s,\"stopped\":\"%s\",\"since_s\":%lu,\"last_source\":\"%s\"},"
-                  "\"light\":{\"state\":\"%s\",\"timed\":%s,\"remaining_s\":%lu},"
-                  "\"night\":%s,\"light_level\":%u,\"button\":%s,\"display\":%s,"
-                  "\"wifi\":{\"ip\":\"%s\",\"rssi\":%d}}",
-                  (unsigned long)s.rev, (unsigned long)s.uptimeS, garage::name(s.door), b(moving), b(s.sensorClosed), b(s.closeFailed), garage::name(s.stopped),
-                  (unsigned long)s.doorSinceS, garage::name(s.doorSource), s.light ? "on" : "off", b(s.lightTimed),
-                  (unsigned long)s.lightRemainingS, b(s.night), (unsigned)s.lightLevel, b(s.button), b(display::enabled()), net::ip(), net::rssi());
-}
-
-void respondState() { respondJson(200, stateJson(body, sizeof body)); }
+void respondState() { respondJson(200, currentState(body, sizeof body)); }
 
 void respondResult(const char* result) {
   size_t n = snprintf(body, sizeof body, "{\"result\":\"%s\",\"state\":", result);
-  n += stateJson(body + n, sizeof body - n);
+  n += currentState(body + n, sizeof body - n);
   if (n < sizeof body - 1) body[n++] = '}';
   respondJson(200, n);
 }
@@ -140,25 +123,9 @@ const char* modeName() {
 }
 
 void respondInfo() {
-  char name[2 * sizeof settings::Data::name];
-  esc(name, sizeof name, settings::get().name);
-  respondJson(200, snprintf(body, sizeof body,
-                            "{\"id\":\"%s\",\"name\":\"%s\",\"mode\":\"%s\",\"manufacturer\":\"nexusHome\","
-                            "\"model\":\"Garage IoT Controller (UNO R4 WiFi)\",\"sw_version\":\"%s\",\"modem_fw\":\"%s\",\"reset_reason\":\"%s\","
-                            "\"api\":\"v1\",\"mac\":\"%s\",\"hostname\":\"%s\",\"auth\":%s,"
-                            "\"entities\":["
-                            "{\"id\":\"door\",\"type\":\"cover\",\"device_class\":\"garage\",\"state\":\"door.state\","
-                            "\"commands\":[\"open\",\"close\",\"stop\",\"toggle\"]},"
-                            "{\"id\":\"light\",\"type\":\"light\",\"state\":\"light.state\","
-                            "\"commands\":[\"on\",\"off\",\"toggle\"]},"
-                            "{\"id\":\"door_problem\",\"type\":\"binary_sensor\",\"device_class\":\"problem\","
-                            "\"state\":\"door.close_failed\"},"
-                            "{\"id\":\"night\",\"type\":\"binary_sensor\",\"state\":\"night\"},"
-                            "{\"id\":\"light_level\",\"type\":\"sensor\",\"state\":\"light_level\"},"
-                            "{\"id\":\"rssi\",\"type\":\"sensor\",\"device_class\":\"signal_strength\","
-                            "\"unit\":\"dBm\",\"state\":\"wifi.rssi\"}]}",
-                            net::deviceId(), name, modeName(), FW_VERSION, net::modemVersion(), watchdog::resetReason(), net::mac(),
-                            net::deviceId(), b(settings::get().token[0] != 0)));
+  const api::Info info{net::deviceId(), settings::get().name, modeName(), net::modemVersion(),
+                       watchdog::resetReason(), net::mac(), settings::get().token[0] != 0};
+  respondJson(200, api::infoJson(body, sizeof body, info));
 }
 
 // Finds a header (case-insensitive) and returns its value; len receives the value length.
@@ -240,15 +207,17 @@ void handleCommand(const char* path, const char* query, const char* payload) {
 // (physical access to the board is required to be in that mode).
 size_t settingsJson(char* out, size_t n) {
   const settings::Data& d = settings::get();
-  char name[2 * sizeof d.name], ssid[2 * sizeof d.ssid], token[2 * sizeof d.token];
+  char name[2 * sizeof d.name], ssid[2 * sizeof d.ssid], token[2 * sizeof d.token], hub[2 * sizeof d.hubUrl];
   esc(name, sizeof name, d.name);
   esc(ssid, sizeof ssid, d.ssid);
   esc(token, sizeof token, net::mode() == net::Mode::Setup ? d.token : "");
+  esc(hub, sizeof hub, d.hubUrl);
   return snprintf(out, n,
                   "{\"name\":\"%s\",\"wifi_ssid\":\"%s\",\"wifi_password_set\":%s,\"token_set\":%s,%s%s%s"
-                  "\"open_s\":%u,\"close_s\":%u,\"light_s\":%u,\"night_level\":%u,\"display\":%s,\"stored\":%s,\"wifi_trying\":%s}",
+                  "\"open_s\":%u,\"close_s\":%u,\"light_s\":%u,\"night_level\":%u,\"display\":%s,\"hub_url\":\"%s\","
+                  "\"stored\":%s,\"wifi_trying\":%s}",
                   name, ssid, b(d.password[0] != 0), b(d.token[0] != 0), token[0] ? "\"token\":\"" : "", token,
-                  token[0] ? "\"," : "", d.openS, d.closeS, d.lightS, d.nightLevel, b(d.display), b(settings::stored()),
+                  token[0] ? "\"," : "", d.openS, d.closeS, d.lightS, d.nightLevel, b(d.display), hub, b(settings::stored()),
                   b(net::trying() || networkAfter));
 }
 
@@ -271,6 +240,7 @@ const char* errorMessage(const char* code) {
   if (!strcmp(code, "invalid_light_time")) return "Light time must be 10 to 600 seconds";
   if (!strcmp(code, "invalid_night_level")) return "Night level must be 1 to 1023";
   if (!strcmp(code, "invalid_display")) return "display must be true or false";
+  if (!strcmp(code, "invalid_hub_url")) return "hub_url must be empty or http://<IPv4>[:port]/path, up to 95 characters";
   if (!strcmp(code, "invalid_json")) return "Malformed field in the request body";
   return "Invalid settings";
 }
@@ -296,6 +266,7 @@ const char* applyFields(const char* payload, settings::Data& d, bool& wifiChange
   bool on;
   if ((r = json::flag(payload, "display", on)) == json::Invalid) return "invalid_display";
   if (r == json::Ok) d.display = on ? 1 : 0;
+  if (json::str(payload, "hub_url", d.hubUrl, sizeof d.hubUrl) == json::Invalid) return "invalid_hub_url";
   char ssid[sizeof d.ssid], pass[sizeof d.password];
   const json::Result rs = json::str(payload, "wifi_ssid", ssid, sizeof ssid);
   const json::Result rp = json::str(payload, "wifi_password", pass, sizeof pass);
@@ -336,10 +307,7 @@ void handleSettings(const char* payload) {
   settings::Data keep = d;  // what is saved now: everything except a new network
   strcpy(keep.ssid, old.ssid);
   strcpy(keep.password, old.password);
-  const bool changed = strcmp(keep.name, old.name) || strcmp(keep.token, old.token) || keep.openS != old.openS ||
-                      keep.closeS != old.closeS || keep.lightS != old.lightS ||
-                      keep.nightLevel != old.nightLevel || keep.display != old.display;  // field by field: bytes after a string's end may differ
-  if (changed) {
+  if (api::settingsDiff(keep, old)) {
     if (!settings::save(keep)) {
       garage::note(garage::Event::SettingsSaveFailed, garage::Source::Api);
       return respondError(500, "save_failed", "Could not write the settings to flash");

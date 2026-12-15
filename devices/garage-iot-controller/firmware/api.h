@@ -1,0 +1,45 @@
+// The API's JSON answers and the settings comparison, kept apart from http.cpp (WiFi, display) so the
+// host tests can check them. http.cpp gathers the live values and calls these.
+#pragma once
+#include <Arduino.h>
+#include "garage.h"
+#include "settings.h"
+
+namespace api {
+
+// Writes s as JSON string content (without quotes) into out; returns the length.
+size_t esc(char* out, size_t n, const char* s);
+
+struct Network {
+  const char* ip;    // "0.0.0.0" when offline
+  int         rssi;
+  const char* ssid;  // the network the board is on; "" when offline
+};
+
+struct Push {
+  const char* state;  // "off", "ok" or "failing"
+  uint32_t    fails;  // consecutive failures, 0 after a success
+};
+
+// GET /api/v1/state. Neither the network nor the push status counts as a change (rev is the door's,
+// the light's and the settings').
+size_t stateJson(char* out, size_t n, const garage::State& s, bool display, const Network& wifi, const Push& push);
+
+struct Info {
+  const char* id;
+  const char* name;
+  const char* mode;  // "normal", "setup" or "unconfigured"
+  const char* modemFw;
+  const char* resetReason;
+  const char* mac;
+  bool        auth;  // a token is set
+};
+
+// GET /api/v1/info.
+size_t infoJson(char* out, size_t n, const Info& i);
+
+// Whether a settings POST changed anything that is saved, field by field (bytes after a string's
+// end may differ).
+bool settingsDiff(const settings::Data& a, const settings::Data& b);
+
+}  // namespace api

@@ -17,7 +17,7 @@ Rewrite the garage controller from scratch (Arduino UNO R4 WiFi, door + light bu
 
 | What | Status |
 |------|--------|
-| New firmware in `firmware/` | 2.0.6. Builds for `arduino:renesas_uno:unor4wifi` (43 % flash, 61 % RAM) |
+| New firmware in `firmware/` | 2.0.6. Builds for `arduino:renesas_uno:unor4wifi` (43 % flash, 61 % RAM). On the way to 2.1.0 (state push, phase B): the `hub_url` setting (settings format `GAR3`), `/info.push`, `/state.wifi.ssid` and `/state.push` are in (T030); the push loop is not |
 | Host test of the logic (`test/run.sh`) | **Passes** |
 | Garage board | In production since 2026-11-17 (`garage-3562d4`, 10.1.3.103, modem_fw 0.6.0, RSSI -77 to -83 dBm); runs 2.0.6 since 2026-11-27 (network update with `make update`). Installation checks done on 2026-11-19, see below |
 | Web page | Works in the browser (reviewed 2026-11-19) |

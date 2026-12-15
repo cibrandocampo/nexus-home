@@ -4,6 +4,9 @@
 #include "../firmware/watchdog.h"
 #include "../firmware/settings.h"
 #include "../firmware/json.h"
+#include "../firmware/api.h"
+#include <cctype>
+#include <initializer_list>
 #include <cstdio>
 #include <cstdlib>
 
@@ -25,6 +28,59 @@ static bool lastIs(Event e, Source src, Reason why) {
   LogEntry x;
   return recent(&x, 1) == 1 && x.event == e && x.source == src && x.reason == why;
 }
+// A small strict JSON checker (objects, arrays, strings with escapes, numbers, true/false/null).
+static const char* jsonValue(const char* p);
+static const char* jsonSpace(const char* p) { while (*p == ' ' || *p == '\n' || *p == '\r' || *p == '\t') ++p; return p; }
+static const char* jsonString(const char* p) {
+  if (*p++ != '"') return nullptr;
+  while (*p != '"') {
+    if ((unsigned char)*p < 0x20) return nullptr;
+    if (*p == '\\') {
+      ++p;
+      if (*p == 'u') {
+        for (int i = 1; i <= 4; ++i) if (!isxdigit((unsigned char)p[i])) return nullptr;
+        p += 4;
+      } else if (!strchr("\"\\/bfnrt", *p) || !*p) {
+        return nullptr;
+      }
+    }
+    ++p;
+  }
+  return p + 1;
+}
+static const char* jsonValue(const char* p) {
+  p = jsonSpace(p);
+  if (*p == '{' || *p == '[') {
+    const char close = *p == '{' ? '}' : ']';
+    const bool object = *p == '{';
+    p = jsonSpace(p + 1);
+    if (*p == close) return p + 1;
+    for (;;) {
+      if (object) {
+        if (!(p = jsonString(jsonSpace(p)))) return nullptr;
+        p = jsonSpace(p);
+        if (*p++ != ':') return nullptr;
+      }
+      if (!(p = jsonValue(p))) return nullptr;
+      p = jsonSpace(p);
+      if (*p == close) return p + 1;
+      if (*p++ != ',') return nullptr;
+    }
+  }
+  if (*p == '"') return jsonString(p);
+  for (const char* w : {"true", "false", "null"})
+    if (!strncmp(p, w, strlen(w))) return p + strlen(w);
+  const char* s = p;
+  if (*p == '-') ++p;
+  if (!isdigit((unsigned char)*p)) return nullptr;
+  while (isdigit((unsigned char)*p) || *p == '.' || *p == 'e' || *p == 'E' || *p == '+' || *p == '-') ++p;
+  return p > s ? p : nullptr;
+}
+static bool jsonValid(const char* s) {
+  const char* end = jsonValue(s);
+  return end && *jsonSpace(end) == 0;
+}
+
 static void boot(bool closed, bool isNight) {
   memset(pins, 0, sizeof pins);
   button(false);
@@ -564,6 +620,117 @@ int main() {
   d.name[0] = 0;
   CHECK(settings::validate(d) != nullptr);
   CHECK(!settings::save(d));
+
+  // Settings written by 2.0.3-2.0.7 (GAR2) are kept after the update, the hub URL empty; the next save
+  // writes the current format.
+  memset(settings::testFlash(), 0xFF, 2048);
+  settings::begin();
+  d = settings::defaults();
+  strcpy(d.ssid, "home");
+  strcpy(d.password, "secret123");
+  strcpy(d.token, "tok-12345");
+  strcpy(d.name, "IOT-Garaxe");
+  d.openS = 25;
+  d.closeS = 40;
+  d.lightS = 300;
+  d.nightLevel = 650;
+  d.display = 0;
+  CHECK(settings::testSaveV2(d));
+  settings::begin();
+  {
+    const settings::Data& g = settings::get();
+    CHECK(settings::stored() && !strcmp(g.ssid, "home") && !strcmp(g.password, "secret123") && !strcmp(g.token, "tok-12345") &&
+          !strcmp(g.name, "IOT-Garaxe") && g.openS == 25 && g.closeS == 40 && g.lightS == 300 && g.nightLevel == 650 &&
+          g.display == 0 && g.hubUrl[0] == 0);
+  }
+  d = settings::get();
+  strcpy(d.hubUrl, "http://10.1.1.20:8000/api/devices/push/0123456789abcdef");
+  CHECK(settings::save(d));  // GAR3, in the other block
+  CHECK(!memcmp(settings::testFlash() + 1024, "3RAG", 4));  // "GAR3", little-endian
+  settings::begin();
+  CHECK(!strcmp(settings::get().hubUrl, "http://10.1.1.20:8000/api/devices/push/0123456789abcdef") &&
+        settings::get().nightLevel == 650 && !strcmp(settings::get().ssid, "home"));
+  settings::testFlash()[1024 + 20] ^= 0x55;  // new copy corrupted: the GAR2 one is still read
+  settings::begin();
+  CHECK(settings::stored() && settings::get().hubUrl[0] == 0 && settings::get().nightLevel == 650);
+  // A GAR1 copy also comes through with the hub URL empty.
+  memset(settings::testFlash(), 0xFF, 2048);
+  settings::begin();
+  CHECK(settings::testSaveV1(d));
+  settings::begin();
+  CHECK(settings::stored() && !strcmp(settings::get().name, "IOT-Garaxe") && settings::get().hubUrl[0] == 0);
+
+  // Hub URL: empty, or http:// + IPv4 [+ :port] + /path; anything else is refused.
+  CHECK(settings::validHubUrl(""));
+  CHECK(settings::validHubUrl("http://10.1.1.20:8000/api/devices/push/0123456789abcdef"));
+  CHECK(settings::validHubUrl("http://192.168.1.2/"));
+  CHECK(settings::validHubUrl("http://0.0.0.0:65535/p"));
+  const char* badUrls[] = {
+      "http://hub.lan:8000/push",        // hostname
+      "https://10.1.1.20/push",          // TLS
+      "http://10.1.1.20:0/push",         // port 0
+      "http://10.1.1.20:70000/push",     // port too big
+      "http://10.1.1.256/push",          // octet 256
+      "http://10.1.1/push",              // three octets
+      "http://10.1.1.20.5/push",         // five
+      "http://10.1.1.20",                // no path
+      "http://10.1.1.20:/push",          // empty port
+      "http://10.1.1.20/pu sh",          // space
+      "http://10.1.1.20/push\r",         // CR
+      "http://10.1.1.20/push\n",         // LF
+      "10.1.1.20/push",                  // no scheme
+  };
+  for (const char* u : badUrls) CHECK(!settings::validHubUrl(u));
+  char longUrl[97];
+  memset(longUrl, 'a', sizeof longUrl - 1);
+  memcpy(longUrl, "http://10.1.1.20/", 17);
+  longUrl[96] = 0;  // 96 characters
+  CHECK(!settings::validHubUrl(longUrl));
+  longUrl[95] = 0;  // 95 characters
+  CHECK(settings::validHubUrl(longUrl));
+  d = settings::defaults();
+  strcpy(d.hubUrl, "https://10.1.1.20/push");
+  CHECK(settings::validate(d) && !strcmp(settings::validate(d), "invalid_hub_url"));
+  CHECK(!settings::save(d));
+
+  // A settings POST that only changes the hub URL is a change to save.
+  {
+    settings::Data a = settings::defaults(), c = settings::defaults();
+    CHECK(!api::settingsDiff(a, c));
+    strcpy(c.hubUrl, "http://10.1.1.20/push");
+    CHECK(api::settingsDiff(a, c));
+    c = a;
+    c.name[10] = 'x';  // after the string's end: not a change
+    CHECK(!api::settingsDiff(a, c));
+  }
+
+  // /state and /info: valid JSON with the network name (escaped) and the push status; neither moves rev.
+  {
+    char js[1024];
+    boot(true, false);
+    const garage::State st = state();
+    const api::Network wifi{"10.1.3.114", -60, "Casa \"A\"\\1"};
+    size_t len = api::stateJson(js, sizeof js, st, true, wifi, api::Push{"off", 0});
+    CHECK(len < sizeof js && jsonValid(js));
+    CHECK(strstr(js, "\"wifi\":{\"ip\":\"10.1.3.114\",\"rssi\":-60,\"ssid\":\"Casa \\\"A\\\"\\\\1\"}"));
+    CHECK(strstr(js, "\"push\":{\"state\":\"off\",\"fails\":0}}"));
+    char rev[32];
+    snprintf(rev, sizeof rev, "{\"rev\":%lu,", (unsigned long)st.rev);
+    CHECK(!strncmp(js, rev, strlen(rev)));
+    const api::Network weaker{"10.1.3.114", -85, "Casa \"A\"\\1"};
+    len = api::stateJson(js, sizeof js, state(), true, weaker, api::Push{"failing", 4294967295u});
+    CHECK(len < sizeof js && jsonValid(js) && !strncmp(js, rev, strlen(rev)) && state().rev == st.rev);
+    CHECK(strstr(js, "\"push\":{\"state\":\"failing\",\"fails\":4294967295}"));
+    const api::Network offline{"0.0.0.0", 0, ""};
+    len = api::stateJson(js, sizeof js, state(), false, offline, api::Push{"off", 0});
+    CHECK(len < sizeof js && jsonValid(js) && strstr(js, "\"ssid\":\"\"}"));
+
+    const api::Info info{"garage-33ad84", "Garaxe \"1\"", "normal", "0.6.0", "pin", "B4:3A:45:33:AD:84", true};
+    len = api::infoJson(js, sizeof js, info);
+    CHECK(len < sizeof js && jsonValid(js));
+    CHECK(strstr(js, "\"name\":\"Garaxe \\\"1\\\"\"") && strstr(js, "\"auth\":true,\"push\":true,"));
+    CHECK(strstr(js, "\"sw_version\":\"" FW_VERSION "\""));
+  }
 
   // JSON field readers.
   char out[16];
