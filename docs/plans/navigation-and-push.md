@@ -155,6 +155,10 @@ platform ──GET /api/v1/log────────────────�
     stopped leaks one per failure until pushes and network updates fail;
   - `setConnectionTimeout(~800 ms)` (sends `+CLIENTCONNECT` with a timeout; plain `connect()` waits up to
     the 10 s modem timeout, as `fwupdate.cpp`'s check does today);
+  - **and** `modem.timeout()` cut to that limit plus a margin around `connect()`, then restored: WiFiS3
+    1.6.0 does not recognise the module's `ERROR` answer, so without it every failed connect waits the
+    full 10 s whatever the connection timeout (found on the bench on 2026-12-15 by the `fwupdate.cpp`
+    fix; garage `NOTES.md`, "Library bug");
   - the whole request (headers and JSON) built in one buffer and sent with one `write` (each `print` is
     a separate modem command that may wait up to 10 s);
   - the answer awaited for a bounded time with `watchdog::heartbeat()` inside the wait loop.

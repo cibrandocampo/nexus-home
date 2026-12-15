@@ -425,7 +425,7 @@ the file server), which:
 5. Waits until the controller is back running that version.
 
 On the controller (`fwupdate.cpp`), the update is refused while the door moves. The URL is first tried with a
-plain HEAD request (5 s limit); then the WiFi module downloads the file, checks its magic number and CRC, and
+plain HEAD request (an unreachable server fails in about 4 s, a missing file at once); then the WiFi module downloads the file, checks its magic number and CRC, and
 only then the answer says `flashing`. After that answer the module resets the board into its bootloader,
 flashes it and restarts it (about 20 s; `reset_reason` then reads `pin`). Settings are kept.
 
