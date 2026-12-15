@@ -1,6 +1,9 @@
 # nexusHome
 
 <p align="center">
+  <a href="https://hub.docker.com/r/cibrandocampo/nexus-home"><img src="https://img.shields.io/docker/pulls/cibrandocampo/nexus-home?logo=docker&label=Docker%20pulls&color=blue" alt="Docker Hub pulls"/></a>
+  <a href="https://hub.docker.com/r/cibrandocampo/nexus-home/tags"><img src="https://img.shields.io/docker/image-size/cibrandocampo/nexus-home/stable?logo=docker&label=Image%20size&color=blue" alt="Docker image size"/></a>
+  <a href="https://github.com/cibrandocampo/nexus-home/releases"><img src="https://img.shields.io/github/v/release/cibrandocampo/nexus-home?filter=platform-v*&label=Platform%20release" alt="Last platform release"/></a>
   <a href="https://github.com/cibrandocampo/nexus-home/actions/workflows/platform.yml"><img src="https://img.shields.io/github/actions/workflow/status/cibrandocampo/nexus-home/platform.yml?branch=main&logo=githubactions&logoColor=white&label=Platform" alt="Platform workflow"/></a>
   <a href="https://github.com/cibrandocampo/nexus-home/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/cibrandocampo/nexus-home/ci.yml?branch=main&logo=githubactions&logoColor=white&label=Firmware" alt="Firmware workflow"/></a>
   <a href="https://github.com/cibrandocampo/nexus-home"><img src="https://img.shields.io/badge/Source-GitHub-181717?logo=github&logoColor=white" alt="Source on GitHub"/></a>
