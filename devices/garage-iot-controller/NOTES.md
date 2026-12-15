@@ -17,7 +17,7 @@ Rewrite the garage controller from scratch (Arduino UNO R4 WiFi, door + light bu
 
 | What | Status |
 |------|--------|
-| New firmware in `firmware/` | 2.0.6. Builds for `arduino:renesas_uno:unor4wifi` (43 % flash, 61 % RAM) |
+| New firmware in `firmware/` | 2.0.7. Builds for `arduino:renesas_uno:unor4wifi` (43 % flash, 61 % RAM) |
 | Host test of the logic (`test/run.sh`) | **Passes** |
 | Garage board | In production since 2026-11-17 (`garage-3562d4`, 10.1.3.103, modem_fw 0.6.0, RSSI -77 to -83 dBm); runs 2.0.6 since 2026-11-27 (network update with `make update`). Installation checks done on 2026-11-19, see below |
 | Web page | Works in the browser (reviewed 2026-11-19) |
@@ -283,8 +283,21 @@ Bench results (2026-11-17, module firmware 0.6.0):
   Hit twice on the first chunk. That killed the first design (upload the file from the web page). Not used.
 - **Module bug 2 — its download of a URL that does not answer** hangs the module (network, web and the USB serial,
   which goes through the module) for several minutes at least. Seen once with a closed port. Mitigation: the
-  board checks the URL with a HEAD request first (`server_unreachable` in 10 s, `file_not_found` at once);
+  board checks the URL with a HEAD request first (`server_unreachable` in 10 s, about 4 s since 2.0.7; `file_not_found` at once);
   tested with a closed port, a missing host and a missing file: the board kept answering in all three.
+- **Library bug — a failed connect always takes 10 s** (WiFiS3 1.6.0, still on the core's main branch):
+  `Modem.cpp` defines `RESULT_ERROR` as `"OK\r\n"`, so the board never recognises the module's `ERROR`
+  answer and waits for the whole modem timeout (`MODEM_TIMEOUT`, 10 s), whatever
+  `setConnectionTimeout()` asked the module for. Measured on the bench (2026-12-15, serial log): 10.0 s
+  per unreachable URL with 2.0.6, for a missing host and for a port that does not answer. Workaround
+  (2.0.7, `fwupdate.cpp`): connection timeout 3 s and `modem.timeout(3.5 s)` only around `connect()`,
+  then back to `MODEM_TIMEOUT`; the late `ERROR` is read and dropped during the wait. Bench: about 3.8 s
+  per failure, then a missing file (0.2 s) and a real update (2.0.7 → 2.0.7) worked. Anything new that
+  connects out (the state push) needs the same.
+- A failed `connect()` keeps its module socket until `stop()`; 2.0.7 stops on every path. The leak it
+  was expected to cause did not show on the bench: 2.0.6 took 34 failed connects and kept answering.
+  While a connect blocks the loop, some requests to the board fail at once (connection closed), seen
+  with the platform polling every 2 s; they succeed again right after.
 - On this board the USB serial port goes through the WiFi module: when the module hangs, the serial port is
   silent too. Reading the serial port: `stty -F /dev/ttyACM0 115200 raw -echo; cat /dev/ttyACM0`
   (`arduino-cli monitor` gave no output when not run in a terminal).

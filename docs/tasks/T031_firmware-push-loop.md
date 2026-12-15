@@ -13,7 +13,13 @@ WiFiS3 of core `arduino:renesas_uno` 1.6.0 and module firmware 0.6.0 during the 
 - a failed `connect()` returns 0 **without** freeing the module's client slot, `~WiFiClient()` is empty,
   and there are only 8 slots: a client not `stop()`ped on every path leaks one per failure until pushes
   and network updates fail;
-- each `print()` is a separate modem command that may wait up to 10 s.
+- each `print()` is a separate modem command that may wait up to 10 s;
+- **found on the bench (2026-12-15, `fwupdate.cpp` fix, 2.0.7)**: WiFiS3 does not recognise the module's
+  `ERROR` answer (`RESULT_ERROR` is `"OK\r\n"` in `Modem.cpp`), so a failed connect still waits the whole
+  10 s whatever `setConnectionTimeout()` says. The push must also cut `modem.timeout()` to its connection
+  timeout plus a margin around `connect()` and restore `MODEM_TIMEOUT` after, as `fwupdate.cpp` does
+  (bench: 10 s → 3.8 s with 3 s + 0.5 s). The slot leak above did not show on the bench (34 failed
+  connects on 2.0.6); `stop()` on every path stays.
 The door logic runs in the 100 Hz timer interrupt; the main-loop watchdog resets after 60 s without
 `watchdog::heartbeat()` (`config.h`, `watchdog.h`).
 
