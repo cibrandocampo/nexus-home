@@ -63,6 +63,12 @@ Pushes only when **all** hold: secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN
   the published tags. Skips without credentials or without a platform release.
 - `platform-disposable-domains.yml` (Sundays, manual too): refreshes
   `platform/backend/app/auth/disposable/disposable_email_domains.txt` and opens a PR when it changed.
+  Needs the repository setting *Actions → General → Allow GitHub Actions to create and approve pull
+  requests* (without it the run fails at the PR step). A PR opened with the workflow's token starts no
+  other workflow: close and reopen it (or push to its branch) to run the checks before merging.
+- `platform-dockerhub-description.yml` (README changes on main, manual too): copies the root
+  `README.md` to the image's Docker Hub page, relative links completed to GitHub's (as nudge does). The
+  README's first badges (Docker pulls, image size, platform release) read from Docker Hub and GitHub.
 - `.github/dependabot.yml`: weekly PRs for pip (`/platform/backend`, `/platform/simulator`; then run `make lock` on the branch:
   requirements are hashed), npm (`/platform/frontend`, `/platform/e2e`), Docker and compose images (one
   grouped PR across `/platform`, `/platform/dev`, `/platform/e2e`; Dockerfiles also `/platform/simulator`) and actions; ESLint majors are held

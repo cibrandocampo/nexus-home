@@ -1,0 +1,39 @@
+name: Platform Docker Hub page
+
+# Copies the root README to the image's Docker Hub page (relative links completed to GitHub's), as
+# nudge does. Runs when the README changes on main, or by hand. Needs the same DOCKERHUB_USERNAME /
+# DOCKERHUB_TOKEN secrets and DOCKER_IMAGE variable as the Platform workflow; skips without them.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - README.md
+      - .github/workflows/platform-dockerhub-description.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  description:
+    runs-on: ubuntu-latest
+    env:
+      CAN_PUSH: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' && vars.DOCKER_IMAGE != '' }}
+    steps:
+      - name: Credentials
+        if: env.CAN_PUSH != 'true'
+        run: echo "::notice::No Docker Hub credentials or DOCKER_IMAGE; nothing to update."
+
+      - uses: actions/checkout@v7
+        if: env.CAN_PUSH == 'true'
+
+      - uses: peter-evans/dockerhub-description@v5
+        if: env.CAN_PUSH == 'true'
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: ${{ vars.DOCKER_IMAGE }}
+          short-description: Home automation hub for the WiFi devices you build yourself
+          readme-filepath: ./README.md
+          enable-url-completion: true

@@ -1,5 +1,9 @@
 name: Platform disposable email domains
 
+# Repository setting needed (one-off): Settings → Actions → General → Workflow permissions →
+# "Allow GitHub Actions to create and approve pull requests". The PR it opens starts no other
+# workflow (GITHUB_TOKEN): close and reopen it to run the checks.
+
 on:
   schedule:
     - cron: "30 6 * * 0" # Sundays 06:30 UTC
