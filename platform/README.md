@@ -33,8 +33,15 @@ Five tabs in a bar at the bottom, the same for `user` and `admin`: **Overview**,
 
 The old `/admin/...` addresses redirect to their new places.
 
-Devices are polled every 2 s (`GET /api/v1/state` of each board); the boards' own API is described
-in each device's README (`devices/garage-iot-controller/README.md`).
+Boards on firmware 2.1.0 or later push their state to the platform on every change (to
+`DEVICE_BASE_URL`, which the platform sets on each board as its `hub_url`): a change shows within a
+second, and the platform reads such a board only every `HEARTBEAT_S` (60 s) to know it is alive and to
+repair a lost push. Older boards, boards whose pushes fail and boards that push to another platform are
+polled every `POLL_INTERVAL_S` (2 s). Each device's page says how it is followed ("Push (heartbeat every
+60 s)" or "Polled every 2 s"; admins also see why it is polled, and can take over a board that pushes to
+another platform), and Settings counts the devices that push. Between two reads the pages advance the
+door's "for …", the light's countdown and the uptime by themselves. The boards' own API is described in
+each device's README (`devices/garage-iot-controller/README.md`).
 
 ## Development
 

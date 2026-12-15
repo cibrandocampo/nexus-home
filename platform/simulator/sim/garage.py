@@ -144,6 +144,7 @@ class Garage:
 
     def boot(self) -> None:
         self.ticks = 0
+        self.alive_s = 0.0  # real seconds since boot (uptime_s)
         self.rev = 0
         self.button_raw = False
         self.button_release_at = 0
@@ -186,7 +187,7 @@ class Garage:
 
     @property
     def uptime_s(self) -> int:
-        return self.ticks // TICK_HZ
+        return int(self.alive_s)
 
     def record(
         self, event: str, source: str = "none", reason: str = "none", value: int = 0
@@ -344,8 +345,18 @@ class Garage:
             if self.light_ticks == 0:
                 self.set_light(False, 0, "auto")
 
-    def advance(self, ticks: int) -> None:
-        for _ in range(ticks):
+    def advance(self, ticks: int, real_s: float | None = None) -> None:
+        """Runs `ticks` ticks over `real_s` real seconds (default: the ticks' own time, speed 1).
+
+        The uptime counts real seconds, as a board's does, whatever the simulator's speed: the
+        platform dates the log and detects restarts from it. The door and the light run on ticks."""
+        real = ticks / TICK_HZ if real_s is None else real_s
+        if not ticks:
+            self.alive_s += real
+            return
+        start = self.alive_s
+        for i in range(ticks):
+            self.alive_s = start + real * (i + 1) / ticks  # no drift from adding small steps
             self.tick()
 
     # ---- commands (garage.cpp doorOpen … lightToggle): "ok", "noop" or "busy" ----

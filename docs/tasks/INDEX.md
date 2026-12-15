@@ -91,7 +91,7 @@ Plan: [docs/plans/navigation-and-push.md](../plans/navigation-and-push.md) · Br
 | T034 | Backend: instance id, push endpoint and the device wake event | T033, T032 | Completed | Approved |
 | T035 | Backend: heartbeat, `hub_url` provisioning, take-over, fixed stack addresses | T034, T032 | Completed | Approved |
 | T036 | Frontend: push status, take over and ticking values | T035 | Completed | Approved |
-| T037 | Phase B end-to-end, release 2.1.0 and bench checks | T031, T036 | Pending | — |
+| T037 | Phase B end-to-end, release 2.1.0 and bench checks | T031, T036 | Completed | Approved |
 
 ```
 T030 ─┬─► T031 ──────────────────────────┐

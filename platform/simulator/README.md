@@ -30,7 +30,7 @@ when the simulator drifts. The Platform workflow runs when either file changes.
 | `SIM_NAME` | `Garage` | Stored name |
 | `SIM_TOKEN` | empty | Access token; empty = no token, as a new board |
 | `SIM_VERSION` | `2.0.6` | `sw_version` |
-| `SIM_SPEED` | `1` | Simulated seconds per real second |
+| `SIM_SPEED` | `1` | Simulated seconds per real second for the door, the light and the push back-off. `uptime_s` and the log's times count real seconds, as on a board: the platform dates the log and detects restarts from them |
 | `SIM_LIGHT_LEVEL` | `400` | Light sensor level (higher = darker; night from 700) |
 | `SIM_IP` | the container's address | `wifi.ip` in the state |
 | `SIM_SSID` | `nexus-sim` | `wifi.ssid` in the state (the stored network) |

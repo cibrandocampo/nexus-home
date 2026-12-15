@@ -243,11 +243,12 @@ class Device:
         self.advance_to(t)
 
     def advance_to(self, t: float) -> None:
-        elapsed = max(0.0, t - self.last) * self.speed * TICK_HZ + self.carry
+        real = max(0.0, t - self.last)
+        elapsed = real * self.speed * TICK_HZ + self.carry
         ticks = int(elapsed)
         self.carry = elapsed - ticks
         self.last = t
-        self.garage.advance(ticks)
+        self.garage.advance(ticks, real)
 
     def down_for(self) -> float:
         """Seconds the board stays silent (0 when it answers)."""

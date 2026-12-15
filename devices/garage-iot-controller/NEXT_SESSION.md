@@ -1,6 +1,6 @@
 # Next session
 
-Hand-off updated on 2026-12-03. Read [NOTES.md](NOTES.md) first for the full context and decisions.
+Hand-off updated on 2026-12-16. Read [NOTES.md](NOTES.md) first for the full context and decisions.
 The user wants answers in Spanish (code and repository text in English).
 
 ## Where we are
@@ -20,6 +20,21 @@ The user wants answers in Spanish (code and repository text in English).
   Stop the logger afterwards.
 - `firmware/secrets.h` is no longer used; the git-ignored file may still exist with old credentials: do not
   print it.
+
+## Production update to 2.1.0 (the user does it)
+
+After the phase B pull request is merged and the user has published the tag `garage-v2.1.0`:
+
+1. Platform first (its image from that merge, `DEVICE_BASE_URL` an IPv4 address): a 2.1.0 board on an
+   older platform, or with `DEVICE_BASE_URL` empty or a hostname, simply keeps being polled.
+2. Update the garage board: from the platform (the device's Firmware section, "Install 2.1.0") or
+   `make update ip=10.1.3.103`. No way back to 2.0.x without the setup page or USB (README, "Stored
+   settings"): try nothing older on it.
+3. Check: same settings (name, timings, night level, WiFi); `/info` says 2.1.0 and `push: true`; the device
+   page says "Push (heartbeat every 60 s)" within a minute; a light toggle from the board's own page shows
+   in the platform at once.
+4. Still to check once, on the bench or the garage: unplug the board's power and see it offline in the
+   platform within 90 s (skipped on the bench in T037).
 
 ## Next
 
