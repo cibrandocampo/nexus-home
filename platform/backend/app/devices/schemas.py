@@ -49,6 +49,7 @@ class DeviceOut(BaseModel):
     online: bool
     last_seen_at: datetime | None
     uptime_s: int | None
+    state_age_s: float | None  # seconds since `state` was read from the board
     created_at: datetime
 
 
@@ -131,6 +132,7 @@ class CommandIn(BaseModel):
 class CommandOut(BaseModel):
     result: str  # ok, noop
     state: dict[str, Any] | None
+    state_age_s: float = 0  # the board just answered
 
 
 class DeviceUpdate(BaseModel):

@@ -1,6 +1,6 @@
 """Registered devices."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, String, func
 from sqlalchemy.dialects.postgresql import JSONB
@@ -36,6 +36,9 @@ class Device(Base):
     online: Mapped[bool] = mapped_column(default=True)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     uptime_s: Mapped[int | None]
+    # When the stored `state` (and its `uptime_s`) was read from the board; `last_seen_at` also
+    # moves on answers that were not stored (an older `rev`).
+    state_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -44,6 +47,13 @@ class Device(Base):
     @property
     def has_token(self) -> bool:
         return self.token_encrypted is not None
+
+    @property
+    def state_age_s(self) -> float | None:
+        """Seconds since the stored state was read from the board."""
+        if self.state_at is None:
+            return None
+        return max(0.0, (datetime.now(UTC) - self.state_at).total_seconds())
 
 
 class DeviceBoot(Base):

@@ -84,3 +84,10 @@ goes online on a push; wake event works with the poller running and is a no-op w
 | `platform/backend/alembic/versions/<date>_device_push.py` | Create |
 | `platform/backend/tests/test_devices_push.py`, `tests/fakeboard.py` | Create / modify |
 | `.claude/skills/platform-api/SKILL.md`, `.claude/skills/platform-security/SKILL.md` | Modify |
+
+## Note from T033's QA (2026-12-15)
+
+`store_state` only detects a restart when the caller says `restart=True`. A state stored without it
+from a rebooted board whose new `rev` is already at or above the stored one hides that restart from
+`restarted()` (it stores the low uptime). The push endpoint must therefore check `restarted()` on the
+pushed state before storing it, as the poller does, rather than storing it as a plain state.
