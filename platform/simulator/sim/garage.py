@@ -44,6 +44,7 @@ class Settings:
     light_s: int = 120
     night_level: int = 700
     display: bool = True
+    hub_url: str = ""  # where the state is pushed (2.1.0); empty = push off
 
 
 @dataclass
@@ -426,7 +427,7 @@ class Garage:
 
     # ---- JSON views (http.cpp) ----
 
-    def state_json(self, ip: str, rssi: int) -> dict:
+    def state_json(self, ip: str, rssi: int, ssid: str, push: dict) -> dict:
         moving = self.door in ("opening", "closing")
         return {
             "rev": self.rev,
@@ -449,7 +450,8 @@ class Garage:
             "light_level": self.light_level,
             "button": self.button.state,
             "display": self.settings.display,
-            "wifi": {"ip": ip, "rssi": rssi},
+            "wifi": {"ip": ip, "rssi": rssi, "ssid": ssid},
+            "push": push,
         }
 
     def log_json(self) -> dict:

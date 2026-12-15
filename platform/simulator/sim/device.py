@@ -5,10 +5,11 @@ Framework-free so tests can drive it directly; app.py puts HTTP in front of it."
 import random
 import re
 import time
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from sim import firmware, fwjson
+from sim import firmware, fwjson, push
 from sim.garage import TICK_HZ, Garage, Settings
 
 MODEL = "Garage IoT Controller (UNO R4 WiFi)"
@@ -41,7 +42,7 @@ ENTITIES = [
 
 # settings.h limits.
 # settings.h buffer sizes in bytes, terminator included (the readers refuse what does not fit).
-NAME_SIZE, SSID_SIZE, PASSWORD_SIZE, TOKEN_SIZE = 33, 33, 64, 65
+NAME_SIZE, SSID_SIZE, PASSWORD_SIZE, TOKEN_SIZE, HUB_URL_SIZE = 33, 33, 64, 65, 96
 TOKEN_MIN = 8
 LIMITS = {
     "open_s": (5, 100, "invalid_open_time"),
@@ -60,6 +61,7 @@ MESSAGES = {
     "invalid_light_time": "Light time must be 10 to 600 seconds",
     "invalid_night_level": "Night level must be 1 to 1023",
     "invalid_display": "display must be true or false",
+    "invalid_hub_url": "hub_url must be empty or http://<IPv4>[:port]/path, up to 95 characters",
 }
 
 
@@ -106,6 +108,8 @@ def apply_fields(body: bytes, current: Settings) -> tuple[Settings, bool]:
         raise _fail("invalid_display")
     if r is fwjson.Result.OK:
         d.display = on
+    if (v := text("hub_url", HUB_URL_SIZE, "invalid_hub_url")) is not None:
+        d.hub_url = v
     rs, ssid = fwjson.string(body, "wifi_ssid", SSID_SIZE)
     rp, password = fwjson.string(body, "wifi_password", PASSWORD_SIZE)
     if rs is fwjson.Result.INVALID:
@@ -141,7 +145,28 @@ def validate(d: Settings) -> str | None:
     for key, (low, high, code) in LIMITS.items():
         if not low <= getattr(d, key) <= high:
             return code
+    if not valid_hub_url(d.hub_url):
+        return "invalid_hub_url"
     return None
+
+
+HUB_URL = re.compile(r"(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?::(\d{1,5}))?/.*", re.S)
+
+
+def valid_hub_url(url: str) -> bool:
+    """settings.cpp validHubUrl: empty, or http:// + IPv4 [+ :port 1-65535] + a path; printable
+    ASCII without spaces (it goes into an HTTP request line); under 96 bytes."""
+    if not url:
+        return True
+    raw = url.encode()
+    if len(raw) >= HUB_URL_SIZE or any(b <= 0x20 or b > 0x7E for b in raw):
+        return False
+    if not url.startswith("http://"):
+        return False
+    m = HUB_URL.fullmatch(url[len("http://") :])
+    if not m or any(int(octet) > 255 for octet in m.groups()[:4]):
+        return False
+    return m.group(5) is None or 0 < int(m.group(5)) <= 65535
 
 
 @dataclass
@@ -192,6 +217,8 @@ class Device:
         self.wifi_switch: tuple[str, str] | None = (
             None  # new network, joined when the board is back
         )
+        self.pusher = push.Pusher(self)
+        self.requests: Counter[str] = Counter()  # API requests served, by path (tests read it)
 
     # ---- clock ----
 
@@ -206,6 +233,7 @@ class Device:
                 self.identity.version, self.flashing_to = self.flashing_to, None
                 self.reset_reason = "pin"
             self.garage.boot()
+            self.pusher.reset()
         if self.wifi_switch and t >= self.down_until:
             self.advance_to(self.down_until)
             self.garage.settings.wifi_ssid, self.garage.settings.wifi_password = self.wifi_switch
@@ -246,11 +274,17 @@ class Device:
             "mac": i.mac,
             "hostname": i.id,
             "auth": bool(self.settings.token),
+            "push": True,
             "entities": ENTITIES,
         }
 
     def state(self) -> dict:
-        return self.garage.state_json(self.identity.ip, -58 + self.rng.randint(-3, 3))
+        return self.garage.state_json(
+            self.identity.ip,
+            -58 + self.rng.randint(-3, 3),
+            self.settings.wifi_ssid,
+            self.pusher.json(),
+        )
 
     def settings_json(self) -> dict:
         s = self.settings
@@ -264,6 +298,7 @@ class Device:
             "light_s": s.light_s,
             "night_level": s.night_level,
             "display": s.display,
+            "hub_url": s.hub_url,
             "stored": True,
             "wifi_trying": False,
         }
@@ -374,3 +409,4 @@ class Device:
     def power_cycle(self) -> None:
         self.reset_reason = "power"
         self.garage.boot()
+        self.pusher.reset()

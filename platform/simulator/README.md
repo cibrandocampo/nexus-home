@@ -8,13 +8,18 @@ deployed.
   way and the three-pulse reversal, close confirmation and `close_failed`, pulse gap, auto light at night,
   night debounce and the lamp settle time, event log of 64 entries, `rev`. A physical model of the door
   (`Opener`: single-button opener, closed sensor at the bottom) stands in for the real one.
-- `sim/device.py` adds what `http.cpp` and `settings.cpp` do: identity and entities (`/info`), stored
-  settings with the same validation and error codes, token, restart.
+- `sim/device.py` adds what `http.cpp`, `api.cpp` and `settings.cpp` do: identity and entities (`/info`), stored
+  settings with the same validation and error codes (`hub_url` included), token, restart.
+- `sim/push.py` pushes the state to the stored `hub_url` like `firmware/push.cpp` (2.1.0): on every `rev`
+  change, back-off 5, 10, 20, 40, then 60 s (scaled by `SIM_SPEED`) and retry of the current state until
+  one push succeeds, any 2xx a success, `push: {state, fails}` in `/state`; off without a hub URL or a
+  token and while the board is silent.
 - `sim/app.py` routes like `http.cpp`: same paths, methods, order of checks (method, origin, token) and
   error envelope.
 
 Keep it in step with the firmware: `tests/test_contract.py` reads the garage README (JSON examples,
-event and reason names, error table) and `firmware/http.cpp` (the keys of every JSON answer) and fails
+event and reason names, error table) and `firmware/http.cpp` + `firmware/api.cpp` (the keys of every JSON
+answer) and fails
 when the simulator drifts. The Platform workflow runs when either file changes.
 
 ## Configuration
@@ -28,6 +33,7 @@ when the simulator drifts. The Platform workflow runs when either file changes.
 | `SIM_SPEED` | `1` | Simulated seconds per real second |
 | `SIM_LIGHT_LEVEL` | `400` | Light sensor level (higher = darker; night from 700) |
 | `SIM_IP` | the container's address | `wifi.ip` in the state |
+| `SIM_SSID` | `nexus-sim` | `wifi.ssid` in the state (the stored network) |
 | `SIM_RESTART_S` | `2` | Real seconds it stays silent after `/restart` |
 | `SIM_FLASH_S` | `20` | Real seconds it stays silent while a firmware update flashes |
 | `SIM_HOOKS` | `1` | `0` turns the test hooks off |
@@ -46,8 +52,12 @@ when the simulator drifts. The Platform workflow runs when either file changes.
 | `/sim/fail_next_save` | — | The next settings change answers 500 `save_failed` |
 | `/sim/firmware_fail` | `{"code": "storage_error"}` | The next firmware update fails with that code (after its download) |
 | `/sim/power_cycle` | — | Restarts now with `reset_reason` `power` |
+| `/sim/push_pause` | — | Stops sending pushes (as if they were lost on the way): the platform's heartbeat must catch up |
+| `/sim/push_resume` | — | Sends again; a change made while paused goes out at once |
 
-`GET /sim/status` shows the physical door (position, motion, obstruction), the uptime and the speed.
+`GET /sim/status` shows the physical door (position, motion, obstruction), the uptime, the speed, the pushes
+(`push: {sent, failed}`) and how many API requests it served per path (`requests: {"/api/v1/state": n, …}`),
+so tests can prove how often the platform reads it.
 
 ## Request bodies, as the board reads them
 

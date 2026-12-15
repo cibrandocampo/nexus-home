@@ -95,6 +95,7 @@ def test_settings_are_read_without_secrets(board: Board):
         "light_s": 120,
         "night_level": 700,
         "display": True,
+        "hub_url": "",
         "stored": True,
         "wifi_trying": False,
     }
@@ -272,6 +273,8 @@ def test_power_cycle_and_status_hooks(board: Board):
         "obstructed": False,
         "uptime_s": 0,
         "speed": 1.0,
+        "push": {"sent": 0, "failed": 0},
+        "requests": {"/api/v1/restart": 1, "/api/v1/info": 1},
     }
     assert code(board.client.get("/sim/button")) == (405, "method_not_allowed")
     assert code(board.hook("nope")) == (404, "not_found")
