@@ -5,4 +5,6 @@ cd "$(dirname "$0")"
 out=$(mktemp)
 ${CXX:-g++} -std=c++17 -Wall -Wextra -DHOST_TEST -Istubs garage_test.cpp ../firmware/garage.cpp ../firmware/watchdog.cpp ../firmware/settings.cpp -o "$out"
 "$out"
+${CXX:-g++} -std=c++17 -Wall -Wextra -DHOST_TEST -Istubs fwupdate_test.cpp ../firmware/fwupdate.cpp ../firmware/watchdog.cpp -o "$out"
+"$out"
 rm -f "$out"

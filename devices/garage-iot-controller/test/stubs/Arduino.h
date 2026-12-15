@@ -17,3 +17,13 @@ inline void digitalWrite(int p, int v) { pins[p] = v; }
 inline void noInterrupts() {}
 inline void interrupts() {}
 inline uint32_t millis() { return fakeMillis; }
+inline void delay(uint32_t ms) { fakeMillis += ms; }
+
+// Serial output is dropped.
+struct FakeSerial {
+  template <typename T> void print(const T&) {}
+  template <typename T> void println(const T&) {}
+  void println() {}
+  void flush() {}
+};
+inline FakeSerial Serial;

@@ -8,8 +8,18 @@ namespace {
 
 constexpr const char* PATH = "/update.bin";
 constexpr uint32_t DOWNLOAD_MAX_MS = 120000;
+// The module gives up connecting after this (a LAN server answers far sooner)...
+constexpr int CONNECT_TIMEOUT_MS = 3000;
+// ...but WiFiS3 1.6.0 does not recognise the module's "ERROR" answer (Modem.cpp defines RESULT_ERROR
+// as "OK\r\n"), so a failed connect waits for the whole modem timeout (MODEM_TIMEOUT, 10 s; seen on
+// the bench). The wait is cut to the module's own limit plus a margin while connecting; the late
+// "ERROR" is read and dropped during it, so the next command starts clean.
+constexpr int CONNECT_WAIT_MS = CONNECT_TIMEOUT_MS + 500;
 
 OTAUpdate ota;
+// One long-lived client, stopped on every path: a failed connect() keeps its module socket until
+// stop() (WiFiS3 1.6.0; ~WiFiClient() does not free it).
+WiFiClient client;
 
 // The module's own download hangs the module (network, web and USB serial) when the server does not
 // answer: seen on the bench with module firmware 0.6.0. So the URL is tried first with a plain
@@ -28,16 +38,24 @@ const char* probe(const char* url) {
   const uint16_t port = colon ? (uint16_t)atoi(colon + 1) : 80;
   if (!port) return "invalid_url";
 
-  WiFiClient c;
-  if (!c.connect(host, port)) {
+  // The whole request in one write: each print() is a modem command that may wait up to 10 s.
+  char req[320];
+  const int len = snprintf(req, sizeof req, "HEAD %s HTTP/1.0\r\nHost: %s\r\nConnection: close\r\n\r\n",
+                           slash, host);
+  if (len < 0 || (size_t)len >= sizeof req) return "invalid_url";
+
+  WiFiClient& c = client;
+  c.setConnectionTimeout(CONNECT_TIMEOUT_MS);
+  watchdog::heartbeat();
+  modem.timeout(CONNECT_WAIT_MS);
+  const bool connected = c.connect(host, port);
+  modem.timeout(MODEM_TIMEOUT);
+  if (!connected) {
+    c.stop();
     Serial.println("[fw] server not reachable");
     return "server_unreachable";
   }
-  c.print("HEAD ");
-  c.print(slash);
-  c.print(" HTTP/1.0\r\nHost: ");
-  c.print(host);
-  c.print("\r\nConnection: close\r\n\r\n");
+  c.write((const uint8_t*)req, (size_t)len);
   char line[40];
   size_t n = 0;
   const uint32_t t0 = millis();
