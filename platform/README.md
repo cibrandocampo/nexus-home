@@ -10,18 +10,28 @@ manages everything). It started from a template: see [TEMPLATE.md](TEMPLATE.md).
 
 ## What it does
 
-- **Dashboard**: every device with its door and light, quick actions (a door command is confirmed
-  first), online or offline. A page per device with its sensors and details.
+Five tabs in a bar at the bottom, the same for `user` and `admin`: **Overview**, **Devices**,
+**History**, **Profile** and **Settings** (an account without a role only waits for access).
+
+- **Overview**: every device with its door and light, quick actions (a door command is confirmed
+  first), online or offline; a card's header opens its device. "Refresh all" reads every board now.
+- **Devices**: the list for everyone (status, firmware, IP, WiFi signal; a row opens the device) and
+  one page per device: state and controls, sensors, its information (IP, MAC, network, signal in words,
+  uptime, versions) and "Refresh". Admins also scan the LAN or add a board by address (a new board
+  without an access token gets one), remove boards, and on the device page change its stored settings,
+  restart it, show or change its token. Device tokens are stored encrypted (`DEVICE_TOKEN_KEY`).
 - **History**: the boards' event logs, collected as they happen and kept for a year
   (`EVENT_RETENTION_DAYS`), by day in each user's time zone, with who sent each command; filters by
   device, event and date.
-- **Administration** (role `admin`): find the boards with a scan of the LAN or add one by address (a
-  new board without an access token gets one), remove them, change their stored settings, restart
-  them, show or change their token. Device tokens are stored encrypted (`DEVICE_TOKEN_KEY`).
-- **Firmware** (role `admin`): releases from GitHub (`garage-v<version>`, checked every few hours)
-  and uploaded builds (test versions, apart); a device's page installs one: the board downloads it from
-  the platform (`DEVICE_BASE_URL`), restarts and is followed to the end. Users see that an update is
-  available. Shaped like Home Assistant's `update` entity.
+- **Settings**: the platform's status for everyone (version, running since, devices online, the last
+  firmware check); admins also see how email, scanning and firmware downloads are configured, and manage
+  the users (`/settings/users`).
+- **Firmware** (role `admin`, `/devices/firmware`): releases from GitHub (`garage-v<version>`, checked
+  every few hours) and uploaded builds (test versions, apart); a device's page installs one: the board
+  downloads it from the platform (`DEVICE_BASE_URL`), restarts and is followed to the end. Users see that
+  an update is available. Shaped like Home Assistant's `update` entity.
+
+The old `/admin/...` addresses redirect to their new places.
 
 Devices are polled every 2 s (`GET /api/v1/state` of each board); the boards' own API is described
 in each device's README (`devices/garage-iot-controller/README.md`).

@@ -69,7 +69,7 @@ export async function loginWithPassword(page, email, password) {
 
 export async function loginAsAdmin(page) {
   await loginWithPassword(page, ADMIN.email, ADMIN.password);
-  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
 }
 
 // A new account through self sign-up, named, left waiting for access.
@@ -90,7 +90,7 @@ export async function logout(page) {
 
 // The admin's users page, filtered to one account.
 export async function openUser(page, email) {
-  await page.goto('/admin/users');
+  await page.goto('/settings/users');
   await page.getByRole('textbox', { name: 'Search' }).fill(email);
   const row = page.getByRole('row', { name: new RegExp(email.replace(/[.+]/g, '\\$&')) });
   await expect(row).toBeVisible();
@@ -102,7 +102,7 @@ export async function createUser(
   page,
   { email, first = 'Uxía', last = 'Pérez', role, method, password },
 ) {
-  await page.goto('/admin/users');
+  await page.goto('/settings/users');
   await page.getByRole('button', { name: 'New user' }).click();
   const dialog = page.getByRole('dialog', { name: 'New user' });
   await dialog.getByLabel('Email').fill(email);

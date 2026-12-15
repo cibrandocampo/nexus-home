@@ -3,10 +3,10 @@
     "name": "nexusHome"
   },
   "nav": {
-    "home": "Inicio",
+    "overview": "Resumen",
     "label": "Principal",
     "profile": "Perfil",
-    "users": "Usuarios",
+    "settings": "Ajustes",
     "history": "Historial",
     "devices": "Dispositivos"
   },
@@ -17,9 +17,44 @@
     "auto": "Sistema"
   },
   "home": {
-    "title": "Inicio",
+    "title": "Resumen",
     "empty": "Todavía no hay dispositivos.",
     "addDevice": "Añadir un dispositivo"
+  },
+  "settings": {
+    "title": "Ajustes",
+    "status": "Estado de la plataforma",
+    "services": "Servicios",
+    "fields": {
+      "version": "Versión",
+      "started": "En marcha desde",
+      "devices": "Dispositivos",
+      "tracking": "Seguimiento",
+      "lastCheck": "Última comprobación de firmware",
+      "checkResult": "Resultado",
+      "email": "Correo",
+      "scanRanges": "Redes que se buscan",
+      "deviceBaseUrl": "Dirección de descarga del firmware"
+    },
+    "latest": "Última versión, {{type}}",
+    "noRelease": "Ninguna todavía",
+    "devicesOnline": "{{online}} de {{total}} en línea",
+    "polling": "Consulta cada dispositivo cada {{seconds}} s",
+    "check": {
+      "never": "Nunca comprobado",
+      "ok": "Correcto",
+      "github_unreachable": "No se pudo contactar con GitHub",
+      "sync_failed": "No se pudo actualizar el catálogo",
+      "error": "Error"
+    },
+    "email": {
+      "yes": "Configurado",
+      "no": "Sin configurar"
+    },
+    "scanRangesNone": "Ninguna",
+    "deviceBaseUrlNone": "Sin configurar — no se puede actualizar el firmware",
+    "usersText": "Quién puede entrar y qué puede hacer cada cuenta.",
+    "manageUsers": "Gestionar usuarios"
   },
   "notFound": {
     "title": "Página no encontrada",
@@ -218,7 +253,8 @@
       "validation_error": "Revisa los campos e inténtalo de nuevo.",
       "forbidden": "Ya no tienes permiso para esto.",
       "generic": "Algo ha fallado. Inténtalo de nuevo."
-    }
+    },
+    "backToSettings": "Volver a ajustes"
   },
   "devices": {
     "online": "En línea",
@@ -284,19 +320,34 @@
     "door": "Puerta",
     "light": "Luz",
     "sensors": "Sensores",
-    "about": "Dispositivo",
+    "about": "Información",
     "notFound": "Dispositivo no encontrado",
     "fields": {
       "model": "Modelo",
       "firmware": "Firmware",
       "modem": "Módulo WiFi",
-      "address": "Dirección",
+      "address": "Dirección registrada",
       "id": "Identificador",
       "uptime": "Encendido desde hace",
       "lastSeen": "Visto por última vez",
-      "ip": "Dirección IP"
+      "ip": "Dirección IP",
+      "mac": "Dirección MAC",
+      "network": "Red",
+      "signal": "Señal WiFi",
+      "resetReason": "Último reinicio"
     },
-    "history": "Ver su historial"
+    "history": "Ver su historial",
+    "refresh": "Actualizar",
+    "refreshAll": "Actualizar todo",
+    "refreshed": "Dispositivos actualizados.",
+    "refreshedSome": "{{updated}} de {{total}} dispositivos actualizados.",
+    "signal": {
+      "excellent": "Excelente",
+      "good": "Buena",
+      "weak": "Débil",
+      "poor": "Mala",
+      "value": "{{quality}} ({{rssi}} dBm)"
+    }
   },
   "entities": {
     "names": {
@@ -413,19 +464,16 @@
   "adminDevices": {
     "title": "Dispositivos",
     "none": "Todavía no hay dispositivos. Busca en la red aquí abajo o añade uno por su dirección.",
+    "noneUser": "Todavía no hay dispositivos.",
     "device": "Dispositivo",
     "status": "Estado",
     "actions": "Acciones",
     "actionsFor": "Acciones de {{name}}",
-    "settings": "Ajustes",
     "where": "{{id}} en {{host}}, firmware {{version}}",
     "added": "{{name}} añadido.",
     "removed": "{{name}} quitado.",
-    "back": "Volver a los dispositivos",
-    "open": "Abrir la página del dispositivo",
-    "settingsTitle": "Ajustes de {{name}}",
     "stored": "Guardado en el dispositivo",
-    "board": "Dispositivo",
+    "board": "Reiniciar el dispositivo",
     "add": {
       "byAddress": "Añadir por dirección",
       "title": "Añadir un dispositivo",

@@ -1,0 +1,202 @@
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { AppRoutes } from '../App';
+import { renderWithProviders } from '../test/render';
+import { apiError, makeUser, server, systemStatus, withSession } from '../test/server';
+
+const ADMIN = {
+  email_configured: true,
+  scan_ranges: ['10.1.2.0/23'],
+  device_base_url: 'http://10.1.2.5:8000',
+};
+
+// The rows of a section's list, as [term, value].
+function rows(name) {
+  const section = screen.getByRole('region', { name });
+  return within(section)
+    .getAllByRole('term')
+    .map((term) => [term.textContent, term.nextElementSibling.textContent]);
+}
+
+function show(user, status = systemStatus()) {
+  server.use(
+    withSession(user),
+    http.get('/api/system/status', () => HttpResponse.json(status)),
+  );
+  return renderWithProviders(<AppRoutes />, { route: '/settings' });
+}
+
+describe('settings page', () => {
+  beforeEach(() => {
+    // Only Date is faked: the relative times read "now" from it.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-14T12:00:00Z') });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('shows a user the platform status, without services or users', async () => {
+    show(makeUser({ role: 'user', timezone: 'Europe/Madrid' }));
+
+    expect(await screen.findByRole('region', { name: 'Platform status' })).toBeInTheDocument();
+    expect(rows('Platform status')).toEqual([
+      ['Version', '1.4.0'],
+      ['Running since', 'Dec 14, 2026, 10:00 AM (3 hours ago)'],
+      ['Devices', '2 of 2 online'],
+      ['Tracking', 'Asks each device every 2 s'],
+      ['Last firmware check', 'Dec 14, 2026, 12:55 PM (5 minutes ago)'],
+      ['Result', 'OK'],
+      ['Latest release, Garage controller', '2.0.6'],
+    ]);
+    expect(screen.queryByRole('region', { name: 'Services' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Users' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Manage users' })).not.toBeInTheDocument();
+  });
+
+  it('shows an admin the services and the way to the users', async () => {
+    const { router } = show(
+      makeUser({ role: 'admin', timezone: 'UTC' }),
+      systemStatus({ admin: ADMIN }),
+    );
+
+    expect(await screen.findByRole('region', { name: 'Services' })).toBeInTheDocument();
+    expect(rows('Services')).toEqual([
+      ['Email', 'Configured'],
+      ['Scanned networks', '10.1.2.0/23'],
+      ['Firmware download address', 'http://10.1.2.5:8000'],
+    ]);
+    expect(
+      within(screen.getByRole('region', { name: 'Users' })).getByText(/who can sign in/i),
+    ).toBeInTheDocument();
+
+    server.use(
+      http.get('/api/users', () => HttpResponse.json({ items: [], total: 0, page: 1, size: 20 })),
+    );
+    await userEvent.click(screen.getByRole('link', { name: 'Manage users' }));
+    expect(await screen.findByRole('heading', { name: 'Users', level: 1 })).toBeInTheDocument();
+    expect(router.location.pathname).toBe('/settings/users');
+  });
+
+  it('says what an admin has not configured', async () => {
+    show(
+      makeUser({ role: 'admin' }),
+      systemStatus({
+        admin: { email_configured: false, scan_ranges: [], device_base_url: null },
+      }),
+    );
+
+    await screen.findByRole('region', { name: 'Services' });
+    expect(rows('Services')).toEqual([
+      ['Email', 'Not configured'],
+      ['Scanned networks', 'None'],
+      ['Firmware download address', 'Not set — firmware updates unavailable'],
+    ]);
+  });
+
+  it('says when the firmware was never checked and nothing is released', async () => {
+    show(
+      makeUser({ timezone: 'UTC' }),
+      systemStatus({
+        started_at: null,
+        devices: { total: 3, online: 1, push: 0 },
+        firmware: { checked_at: null, ok: null, error: null, latest: { garage: null } },
+      }),
+    );
+
+    await screen.findByRole('region', { name: 'Platform status' });
+    expect(rows('Platform status')).toEqual([
+      ['Version', '1.4.0'],
+      ['Devices', '1 of 3 online'],
+      ['Tracking', 'Asks each device every 2 s'],
+      ['Last firmware check', 'Never checked'],
+      ['Latest release, Garage controller', 'None yet'],
+    ]);
+  });
+
+  it.each([
+    ['github_unreachable', 'GitHub could not be reached'],
+    ['sync_failed', 'The catalogue could not be updated'],
+    ['something_new', 'Error'],
+    [null, 'Error'],
+  ])('explains a failed firmware check (%s)', async (error, text) => {
+    show(
+      makeUser({ timezone: 'UTC' }),
+      systemStatus({
+        firmware: {
+          checked_at: '2026-12-14T10:00:00Z',
+          ok: false,
+          error,
+          latest: { garage: '2.0.6' },
+        },
+      }),
+    );
+
+    await screen.findByRole('region', { name: 'Platform status' });
+    expect(rows('Platform status')).toContainEqual(['Result', text]);
+    expect(rows('Platform status')).toContainEqual([
+      'Last firmware check',
+      'Dec 14, 2026, 10:00 AM (2 hours ago)',
+    ]);
+  });
+
+  it('waits for the status, in Spanish too', async () => {
+    let answer;
+    const answered = new Promise((resolve) => (answer = resolve));
+    server.use(
+      withSession(makeUser({ language: 'es', timezone: 'UTC' })),
+      http.get('/api/system/status', async () => {
+        await answered;
+        return HttpResponse.json(systemStatus());
+      }),
+    );
+    renderWithProviders(<AppRoutes />, { route: '/settings' });
+
+    expect(await screen.findByRole('heading', { name: 'Ajustes', level: 1 })).toBeInTheDocument();
+    expect(screen.getByLabelText('Cargando')).toBeInTheDocument();
+    answer();
+    expect(
+      await screen.findByRole('region', { name: 'Estado de la plataforma' }),
+    ).toBeInTheDocument();
+    expect(rows('Estado de la plataforma')).toContainEqual(['Dispositivos', '2 de 2 en línea']);
+  });
+
+  it('says on the page when the status cannot be read, without a toast or more requests', async () => {
+    let asked = 0;
+    server.use(
+      withSession(makeUser()),
+      http.get('/api/system/status', () => {
+        asked += 1;
+        return apiError(500, 'internal_error');
+      }),
+    );
+    renderWithProviders(<AppRoutes />, { route: '/settings' });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Unexpected error. Please try again.',
+    );
+    expect(screen.queryByLabelText('Loading')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(asked).toBe(1);
+  });
+
+  it('keeps accounts without a role out', async () => {
+    show(makeUser({ role: 'none' }));
+
+    expect(await screen.findByRole('heading', { name: 'Waiting for access' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Platform status' })).not.toBeInTheDocument();
+  });
+});
+
+describe('users page', () => {
+  it('leads back to the settings', async () => {
+    server.use(
+      withSession(makeUser({ role: 'admin' })),
+      http.get('/api/users', () => HttpResponse.json({ items: [], total: 0, page: 1, size: 20 })),
+    );
+    const { router } = renderWithProviders(<AppRoutes />, { route: '/settings/users' });
+
+    await userEvent.click(await screen.findByRole('link', { name: 'Back to settings' }));
+    expect(router.location.pathname).toBe('/settings');
+  });
+});

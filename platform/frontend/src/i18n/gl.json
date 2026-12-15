@@ -3,10 +3,10 @@
     "name": "nexusHome"
   },
   "nav": {
-    "home": "Inicio",
+    "overview": "Resumo",
     "label": "Principal",
     "profile": "Perfil",
-    "users": "Usuarios",
+    "settings": "Axustes",
     "history": "Historial",
     "devices": "Dispositivos"
   },
@@ -17,9 +17,44 @@
     "auto": "Sistema"
   },
   "home": {
-    "title": "Inicio",
+    "title": "Resumo",
     "empty": "Aínda non hai dispositivos.",
     "addDevice": "Engadir un dispositivo"
+  },
+  "settings": {
+    "title": "Axustes",
+    "status": "Estado da plataforma",
+    "services": "Servizos",
+    "fields": {
+      "version": "Versión",
+      "started": "En marcha dende",
+      "devices": "Dispositivos",
+      "tracking": "Seguimento",
+      "lastCheck": "Última comprobación de firmware",
+      "checkResult": "Resultado",
+      "email": "Correo",
+      "scanRanges": "Redes que se buscan",
+      "deviceBaseUrl": "Enderezo de descarga do firmware"
+    },
+    "latest": "Última versión, {{type}}",
+    "noRelease": "Ningunha aínda",
+    "devicesOnline": "{{online}} de {{total}} en liña",
+    "polling": "Consulta cada dispositivo cada {{seconds}} s",
+    "check": {
+      "never": "Nunca comprobado",
+      "ok": "Correcto",
+      "github_unreachable": "Non se puido contactar con GitHub",
+      "sync_failed": "Non se puido actualizar o catálogo",
+      "error": "Erro"
+    },
+    "email": {
+      "yes": "Configurado",
+      "no": "Sen configurar"
+    },
+    "scanRangesNone": "Ningunha",
+    "deviceBaseUrlNone": "Sen configurar — non se pode actualizar o firmware",
+    "usersText": "Quen pode entrar e que pode facer cada conta.",
+    "manageUsers": "Xestionar usuarios"
   },
   "notFound": {
     "title": "Páxina non atopada",
@@ -218,7 +253,8 @@
       "validation_error": "Revisa os campos e téntao de novo.",
       "forbidden": "Xa non tes permiso para isto.",
       "generic": "Algo fallou. Téntao de novo."
-    }
+    },
+    "backToSettings": "Volver a axustes"
   },
   "devices": {
     "online": "En liña",
@@ -284,19 +320,34 @@
     "door": "Porta",
     "light": "Luz",
     "sensors": "Sensores",
-    "about": "Dispositivo",
+    "about": "Información",
     "notFound": "Dispositivo non atopado",
     "fields": {
       "model": "Modelo",
       "firmware": "Firmware",
       "modem": "Módulo WiFi",
-      "address": "Enderezo",
+      "address": "Enderezo rexistrado",
       "id": "Identificador",
       "uptime": "Aceso dende hai",
       "lastSeen": "Visto por última vez",
-      "ip": "Enderezo IP"
+      "ip": "Enderezo IP",
+      "mac": "Enderezo MAC",
+      "network": "Rede",
+      "signal": "Sinal wifi",
+      "resetReason": "Último reinicio"
     },
-    "history": "Ver o seu historial"
+    "history": "Ver o seu historial",
+    "refresh": "Actualizar",
+    "refreshAll": "Actualizar todo",
+    "refreshed": "Dispositivos actualizados.",
+    "refreshedSome": "{{updated}} de {{total}} dispositivos actualizados.",
+    "signal": {
+      "excellent": "Excelente",
+      "good": "Boa",
+      "weak": "Feble",
+      "poor": "Mala",
+      "value": "{{quality}} ({{rssi}} dBm)"
+    }
   },
   "entities": {
     "names": {
@@ -413,19 +464,16 @@
   "adminDevices": {
     "title": "Dispositivos",
     "none": "Aínda non hai dispositivos. Busca na rede aquí abaixo ou engade un polo seu enderezo.",
+    "noneUser": "Aínda non hai dispositivos.",
     "device": "Dispositivo",
     "status": "Estado",
     "actions": "Accións",
     "actionsFor": "Accións de {{name}}",
-    "settings": "Axustes",
     "where": "{{id}} en {{host}}, firmware {{version}}",
     "added": "{{name}} engadido.",
     "removed": "{{name}} quitado.",
-    "back": "Volver aos dispositivos",
-    "open": "Abrir a páxina do dispositivo",
-    "settingsTitle": "Axustes de {{name}}",
     "stored": "Gardado no dispositivo",
-    "board": "Dispositivo",
+    "board": "Reiniciar o dispositivo",
     "add": {
       "byAddress": "Engadir polo enderezo",
       "title": "Engadir un dispositivo",

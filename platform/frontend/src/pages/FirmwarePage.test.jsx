@@ -3,9 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { AppRoutes } from '../../App';
-import { renderWithProviders } from '../../test/render';
-import { apiError, makeUser, server, withSession } from '../../test/server';
+import { AppRoutes } from '../App';
+import { renderWithProviders } from '../test/render';
+import { apiError, makeUser, server, withSession } from '../test/server';
 
 const FILE = {
   device_type: 'garage',
@@ -78,7 +78,7 @@ function setup({ items = ITEMS, sync, upload, remove } = {}) {
         : HttpResponse.json({ ...ITEMS[1], version: form.get('version') }, { status: 201 }),
     );
   });
-  renderWithProviders(<AppRoutes />, { route: '/admin/firmware' });
+  renderWithProviders(<AppRoutes />, { route: '/devices/firmware' });
   return calls;
 }
 
@@ -112,7 +112,7 @@ describe('firmware catalogue page', () => {
     expect(within(rows[3]).getByText('an account with no name')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to devices' })).toHaveAttribute(
       'href',
-      '/admin/devices',
+      '/devices',
     );
   });
 

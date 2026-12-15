@@ -39,10 +39,11 @@ Two blocks that work together:
 What the platform does today:
 
 - **Dashboard and device pages**: every device with its door and light, quick actions, sensors,
-  online or offline (polled every 2 s).
+  online or offline (polled every 2 s, or read on demand with "Refresh"); a devices list and one page per
+  device for every user.
 - **History**: the boards' event logs kept for a year, with who sent each command.
 - **Administration**: LAN scan or add by address, tokens encrypted at rest, settings, restart, token
-  rotation.
+  rotation; a settings page with the platform's status and user management.
 - **Firmware**: GitHub releases and uploaded test builds; a device's page installs one and follows it to
   the end, shaped like Home Assistant's `update` entity.
 

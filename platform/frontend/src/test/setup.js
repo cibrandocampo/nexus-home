@@ -33,11 +33,23 @@ Element.prototype.scrollIntoView ??= () => {};
 Element.prototype.getAnimations ??= () => [];
 Element.prototype.animate ??= () => ({ cancel() {}, finish() {} });
 
+// A React update outside act() means a test ended (or asserted) while the page was still changing:
+// it fails the test instead of only printing a warning. Wait for what the user would see
+// (findBy*, Testing Library's waitFor; vi.waitFor is not act-aware).
+const actWarnings = [];
+const consoleError = console.error;
+console.error = (...args) => {
+  if (typeof args[0] === 'string' && args[0].includes('not wrapped in act')) {
+    actWarnings.push(args[0].split('\n')[0]);
+  }
+  consoleError(...args);
+};
+
 beforeAll(async () => {
   server.listen({ onUnhandledRequest: 'error' });
   // Lazy pages (App.jsx): import them once up front so a test's first render does not wait for the
   // module to be transformed.
-  await Promise.all([import('../pages/ProfilePage'), import('../pages/admin/UsersPage')]);
+  await Promise.all([import('../pages/ProfilePage'), import('../pages/UsersPage')]);
 });
 afterEach(async () => {
   cleanup();
@@ -47,5 +59,17 @@ afterEach(async () => {
   setAccessToken(null);
   localStorage.clear();
   await i18n.changeLanguage('en');
+  failOnActWarnings();
 });
-afterAll(() => server.close());
+afterAll(() => {
+  server.close();
+  // Warnings after the last test of a file (between tests they fail the next one).
+  failOnActWarnings();
+});
+
+function failOnActWarnings() {
+  if (actWarnings.length) {
+    const found = actWarnings.splice(0);
+    throw new Error(`React updates outside act():\n${found.join('\n')}`);
+  }
+}

@@ -22,7 +22,7 @@ test.describe.configure({ mode: 'serial' });
 
 async function loginAsUser(page) {
   await loginWithPassword(page, USER.email, USER.password);
-  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
 }
 
 // A simulator test hook (not on real boards): button presses, going offline…
@@ -170,9 +170,10 @@ test('an administrator changes the light time and the token; the board keeps wor
   page,
 }) => {
   await loginAsAdmin(page);
-  await page.goto('/admin/devices');
+  await page.goto('/devices');
   await page.getByRole('link', { name: 'E2E Garage' }).click();
-  await expect(page.getByRole('heading', { name: 'Settings of E2E Garage' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'E2E Garage', level: 1 })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Stored on the device' })).toBeVisible();
 
   const lightTime = page.getByRole('textbox', { name: 'Light time (seconds)' });
   await expect(lightTime).toHaveValue('120');
@@ -199,15 +200,41 @@ test('an administrator changes the light time and the token; the board keeps wor
 
 test('only administrators reach the device administration', async ({ page, browser }) => {
   await loginAsUser(page);
-  await page.goto('/admin/devices');
+  // A user sees the devices, not their administration.
+  await page.getByRole('link', { name: 'Devices', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Devices', level: 1 })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add by address' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Refresh all' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Actions for/ })).toHaveCount(0);
+  // Each row: name, status, firmware, IP and signal; the whole row opens the device.
+  const row = page.getByRole('row', { name: /E2E Garage/ });
+  await expect(row.getByRole('cell').nth(1)).toHaveText('Online');
+  await expect(row.getByRole('cell').nth(2)).toHaveText(/^\d+\.\d+\.\d+/);
+  await expect(row.getByRole('cell').nth(3)).toHaveText(/^\d+\.\d+\.\d+\.\d+$/);
+  await expect(row.getByRole('cell').nth(4)).toHaveText(/^(Excellent|Good|Weak|Poor)$/);
+  await page.goto('/devices/firmware');
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Devices' })).toHaveCount(0);
+  // A user opens a device: its information, none of its administration.
+  await page.goto('/devices');
+  // A click on the status cell: the name's link covers the row and takes it (Playwright's own
+  // check would refuse, seeing the link on top; the mouse lands where a person would click).
+  const status = await page
+    .getByRole('row', { name: /E2E Garage/ })
+    .getByRole('cell')
+    .nth(1)
+    .boundingBox();
+  await page.mouse.click(status.x + status.width / 2, status.y + status.height / 2);
+  await expect(page.getByRole('heading', { name: 'E2E Garage', level: 1 })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Information' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Refresh' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Stored on the device' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Restart' })).toHaveCount(0);
 
   // An account without a role waits, also at the device pages.
   const visitor = await browser.newContext();
   const visitorPage = await visitor.newPage();
   await signUp(visitorPage, uniqueEmail('devices-none'));
-  await visitorPage.goto('/admin/devices');
+  await visitorPage.goto('/devices');
   await expect(visitorPage.getByRole('heading', { name: 'Waiting for access' })).toBeVisible();
   await visitorPage.goto('/');
   await expect(visitorPage.getByRole('heading', { name: 'Waiting for access' })).toBeVisible();
@@ -233,7 +260,7 @@ async function upload(page, version) {
 
 test('an administrator uploads a build and installs it on a board', async ({ page }) => {
   await loginAsAdmin(page);
-  await page.goto('/admin/devices');
+  await page.goto('/devices');
   await page.getByRole('link', { name: 'Firmware catalogue' }).click();
   await expect(page.getByRole('heading', { name: 'Firmware', level: 1 })).toBeVisible();
   await upload(page, '2.9.0-e2e');
@@ -241,7 +268,7 @@ test('an administrator uploads a build and installs it on a board', async ({ pag
   const files = page.getByRole('region', { name: 'Garage controller' });
   await expect(files.getByText('2.9.0-e2e', { exact: true })).toBeVisible();
 
-  await page.goto('/admin/devices');
+  await page.goto('/devices');
   await page.getByRole('table').getByRole('link', { name: 'E2E Garage' }).click();
   const firmware = page.getByRole('region', { name: 'Firmware' });
   await expect(firmware.getByText('Installed: 2.0.6')).toBeVisible();
@@ -268,7 +295,7 @@ test('an administrator uploads a build and installs it on a board', async ({ pag
 
   // A second install while one runs is refused by the server too.
   const { access_token: token } = await (await page.request.post('/api/auth/refresh')).json();
-  const id = page.url().split('/').pop();
+  const id = new URL(page.url()).pathname.split('/')[2]; // /devices/<id>
   const second = await page.request.post(`/api/devices/${id}/firmware`, {
     headers: { Authorization: `Bearer ${token}` },
     data: { version: '2.9.0-e2e' },
@@ -281,6 +308,6 @@ test('an administrator uploads a build and installs it on a board', async ({ pag
 
   // The device page shows the new version.
   await page.goto(`/devices/${id}`);
-  const about = page.getByRole('region', { name: 'Device' });
+  const about = page.getByRole('region', { name: 'Information' });
   await expect(about.getByText('2.9.0-e2e')).toBeVisible();
 });

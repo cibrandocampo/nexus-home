@@ -9,7 +9,7 @@ The user wants answers in Spanish (code and repository text in English).
   (release `garage-v2.0.6`). Installation checks: NOTES, "Garage installation".
 - **Bench board** (`garage-33ad84`, `/dev/ttyACM0`, `http://10.1.3.114/`, DHCP): nothing wired, A0 floating
   (~200). Door commands can be tested freely. Runs 2.0.6.
-- Updates: from the platform (`platform/`, a device's settings page), `tools/update.sh <ip>` over the
+- Updates: from the platform (`platform/`, the Firmware section of a device's page), `tools/update.sh <ip>` over the
   network (token from `$GARAGE_TOKEN` or asked), or USB for the bench. The platform's update was checked
   on the bench board on 2026-12-03 (2.0.6 → test build → 2.0.6), after a fix: the WiFi module needs the
   download's `Content-Length` header spelled exactly so (README, "Limits of the WiFi module firmware").

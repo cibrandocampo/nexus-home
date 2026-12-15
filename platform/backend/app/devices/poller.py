@@ -8,8 +8,9 @@ saves it when `rev` changes, tracks online/offline and reboots, and publishes on
 import asyncio
 import contextlib
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -21,7 +22,7 @@ from app.core.types import MAX_DB_INT
 from app.devices.bus import Rebooted, StateChanged, WentOffline, WentOnline, bus
 from app.devices.client import DeviceError
 from app.devices.models import Device
-from app.devices.service import apply_info, check_info, client_for
+from app.devices.service import DEVICE_NOT_FOUND, apply_info, check_info, client_for
 from app.devices.updating import BUSY, is_updating
 
 log = logging.getLogger(__name__)
@@ -173,6 +174,60 @@ async def _ask(device: Device) -> Answer:
             log.warning("Another device answers at the address of %s", device.device_id)
             raise DeviceError(200, "device_mismatch", "Another device answers at this address")
     return Answer(state, rebooted, info)
+
+
+REFRESH_REUSE_S = 1.0  # a refresh this soon after a stored read returns that read
+_refreshing: dict[int, asyncio.Future[None]] = {}  # device pk → the refresh read in flight
+
+
+async def refresh(device_pk: int, before_read: Callable[[], None]) -> None:
+    """Read a board's `/state` now (the "Refresh" button) and apply it exactly as a poll would.
+
+    Concurrent refreshes of one device share a single read; a device read under REFRESH_REUSE_S ago
+    is not asked again. `before_read` runs only when this call starts a read (the rate limit). The
+    board never gets two requests at once: the device client's host lock serialises this read with
+    the poller's. A failed read raises and changes nothing: the poller decides when a board is
+    offline.
+    """
+    running = _refreshing.get(device_pk)
+    if running is None:
+        async with get_sessionmaker()() as db:
+            snapshot = await db.get(Device, device_pk)  # detached on close, fields loaded
+        if snapshot is None:
+            raise DEVICE_NOT_FOUND
+        running = _refreshing.get(device_pk)  # another refresh may have started meanwhile
+        if running is None:
+            seen = snapshot.last_seen_at
+            if (
+                snapshot.online
+                and seen
+                and datetime.now(UTC) - seen < timedelta(seconds=REFRESH_REUSE_S)
+            ):
+                return
+            before_read()
+            running = asyncio.ensure_future(_read_now(snapshot))
+            _refreshing[device_pk] = running
+            running.add_done_callback(lambda done: _finished(device_pk, done))
+    # Shielded: a caller that goes away does not cancel the read the others are waiting for.
+    await asyncio.shield(running)
+
+
+def _finished(device_pk: int, done: asyncio.Future[None]) -> None:
+    _refreshing.pop(device_pk, None)
+    if not done.cancelled():
+        done.exception()  # retrieved: every caller may have gone away before a failure
+
+
+async def _read_now(snapshot: Device) -> None:
+    answer = await _ask(snapshot)
+    async with get_sessionmaker()() as db:
+        device = await db.get(Device, snapshot.id)
+        if device is None:
+            raise DEVICE_NOT_FOUND
+        events = _answered(device, answer)
+        await db.commit()
+    for event in events:
+        bus.publish(event)
 
 
 class Supervisor:

@@ -3,10 +3,10 @@
     "name": "nexusHome"
   },
   "nav": {
-    "home": "Home",
+    "overview": "Overview",
     "label": "Main",
     "profile": "Profile",
-    "users": "Users",
+    "settings": "Settings",
     "history": "History",
     "devices": "Devices"
   },
@@ -17,9 +17,44 @@
     "auto": "System"
   },
   "home": {
-    "title": "Home",
+    "title": "Overview",
     "empty": "No devices yet.",
     "addDevice": "Add a device"
+  },
+  "settings": {
+    "title": "Settings",
+    "status": "Platform status",
+    "services": "Services",
+    "fields": {
+      "version": "Version",
+      "started": "Running since",
+      "devices": "Devices",
+      "tracking": "Tracking",
+      "lastCheck": "Last firmware check",
+      "checkResult": "Result",
+      "email": "Email",
+      "scanRanges": "Scanned networks",
+      "deviceBaseUrl": "Firmware download address"
+    },
+    "latest": "Latest release, {{type}}",
+    "noRelease": "None yet",
+    "devicesOnline": "{{online}} of {{total}} online",
+    "polling": "Asks each device every {{seconds}} s",
+    "check": {
+      "never": "Never checked",
+      "ok": "OK",
+      "github_unreachable": "GitHub could not be reached",
+      "sync_failed": "The catalogue could not be updated",
+      "error": "Error"
+    },
+    "email": {
+      "yes": "Configured",
+      "no": "Not configured"
+    },
+    "scanRangesNone": "None",
+    "deviceBaseUrlNone": "Not set — firmware updates unavailable",
+    "usersText": "Who can sign in, and what each account may do.",
+    "manageUsers": "Manage users"
   },
   "notFound": {
     "title": "Page not found",
@@ -218,7 +253,8 @@
       "validation_error": "Check the fields and try again.",
       "forbidden": "You no longer have permission for this.",
       "generic": "Something went wrong. Please try again."
-    }
+    },
+    "backToSettings": "Back to settings"
   },
   "devices": {
     "online": "Online",
@@ -284,19 +320,34 @@
     "door": "Door",
     "light": "Light",
     "sensors": "Sensors",
-    "about": "Device",
+    "about": "Information",
     "notFound": "Device not found",
     "fields": {
       "model": "Model",
       "firmware": "Firmware",
       "modem": "WiFi module",
-      "address": "Address",
+      "address": "Registered address",
       "id": "Device id",
       "uptime": "Running for",
       "lastSeen": "Last seen",
-      "ip": "IP address"
+      "ip": "IP address",
+      "mac": "MAC address",
+      "network": "Network",
+      "signal": "WiFi signal",
+      "resetReason": "Last restart"
     },
-    "history": "See its history"
+    "history": "See its history",
+    "refresh": "Refresh",
+    "refreshAll": "Refresh all",
+    "refreshed": "Devices updated.",
+    "refreshedSome": "{{updated}} of {{total}} devices updated.",
+    "signal": {
+      "excellent": "Excellent",
+      "good": "Good",
+      "weak": "Weak",
+      "poor": "Poor",
+      "value": "{{quality}} ({{rssi}} dBm)"
+    }
   },
   "entities": {
     "names": {
@@ -413,19 +464,16 @@
   "adminDevices": {
     "title": "Devices",
     "none": "No devices yet. Scan the network below, or add one by its address.",
+    "noneUser": "No devices yet.",
     "device": "Device",
     "status": "Status",
     "actions": "Actions",
     "actionsFor": "Actions for {{name}}",
-    "settings": "Settings",
     "where": "{{id}} at {{host}}, firmware {{version}}",
     "added": "{{name}} added.",
     "removed": "{{name}} removed.",
-    "back": "Back to devices",
-    "open": "Open the device page",
-    "settingsTitle": "Settings of {{name}}",
     "stored": "Stored on the device",
-    "board": "Device",
+    "board": "Restart the device",
     "add": {
       "byAddress": "Add by address",
       "title": "Add a device",

@@ -22,11 +22,11 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
-import { useAuth } from '../../auth/useAuth';
-import { DeviceErrorAlert } from '../../devices/DeviceErrorAlert';
-import { formatDateTime } from '../../devices/format';
-import { useCatalogue, useDeleteFirmware, useSync, useUpload } from '../../firmware/firmwareApi';
-import { VERSION_PATTERN } from '../../firmware/version';
+import { useAuth } from '../auth/useAuth';
+import { DeviceErrorAlert } from '../devices/DeviceErrorAlert';
+import { formatDateTime } from '../devices/format';
+import { useCatalogue, useDeleteFirmware, useSync, useUpload } from '../firmware/firmwareApi';
+import { VERSION_PATTERN } from '../firmware/version';
 
 // The device types the platform has drivers for (backend app/devices/drivers.py).
 const TYPES = ['garage'];
@@ -267,7 +267,7 @@ export function FirmwarePage() {
           </Button>
         </Group>
       </Group>
-      <Anchor component={Link} to="/admin/devices">
+      <Anchor component={Link} to="/devices">
         {t('firmware.backToDevices')}
       </Anchor>
       <Text c="dimmed">{t('firmware.help')}</Text>

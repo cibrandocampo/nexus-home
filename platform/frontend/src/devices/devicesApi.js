@@ -44,3 +44,35 @@ export function useCommand(device) {
     },
   });
 }
+
+// A device as the platform stored it, written into both caches.
+function store(queryClient, device) {
+  queryClient.setQueryData(['devices', 'detail', String(device.id)], device);
+  queryClient.setQueryData(['devices', 'list'], (old) =>
+    old ? { ...old, items: old.items.map((d) => (d.id === device.id ? device : d)) } : old,
+  );
+}
+
+// "Refresh": the platform reads the board now (POST /devices/{id}/refresh) and answers the device.
+export function useRefresh(device) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api(`/devices/${device.id}/refresh`, { method: 'POST' }),
+    onSuccess: (fresh) => store(queryClient, fresh),
+  });
+}
+
+// "Refresh all": one request per device, in parallel; the answer counts how many were read.
+export function useRefreshAll(devices) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const results = await Promise.allSettled(
+        devices.map((d) => api(`/devices/${d.id}/refresh`, { method: 'POST' })),
+      );
+      const fresh = results.filter((r) => r.status === 'fulfilled').map((r) => r.value);
+      fresh.forEach((device) => store(queryClient, device));
+      return { updated: fresh.length, total: devices.length };
+    },
+  });
+}

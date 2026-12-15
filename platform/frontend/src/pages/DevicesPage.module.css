@@ -1,0 +1,38 @@
+.table {
+  table-layout: auto;
+}
+
+/* The name's link covers its row: the whole row opens the device page. */
+.row {
+  position: relative;
+}
+
+.row:hover {
+  background-color: var(--mantine-color-default-hover);
+}
+
+.link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.ip {
+  overflow-wrap: anywhere;
+}
+
+/* Above the row's link, so the menu opens instead of the page. */
+.actions {
+  position: relative;
+  z-index: 1;
+  width: 3rem;
+  text-align: end;
+}
+
+.ranges {
+  flex: 1 1 16rem;
+}

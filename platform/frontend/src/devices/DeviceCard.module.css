@@ -1,0 +1,27 @@
+/* The card's header: one link to the device page, a clear hover and focus target. */
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--mantine-spacing-xs);
+  margin: calc(var(--mantine-spacing-xs) * -1);
+  padding: var(--mantine-spacing-xs);
+  border-radius: var(--mantine-radius-sm);
+  color: inherit;
+  text-decoration: none;
+  transition: background-color 150ms ease;
+}
+
+.header:hover {
+  background: var(--mantine-color-default-hover);
+}
+
+.header:focus-visible {
+  outline: 2px solid var(--mantine-color-anchor);
+  outline-offset: 2px;
+}
+
+.chevron {
+  color: var(--mantine-color-dimmed);
+}

@@ -34,3 +34,34 @@ export function formatDateTime(iso, locale, timeZone) {
     timeZone,
   }).format(new Date(iso));
 }
+
+// How long ago a moment was, in its largest unit ("5 minutes ago", "hace 2 horas", "now").
+const UNITS = [
+  ['year', 365 * 86400],
+  ['month', 30 * 86400],
+  ['day', 86400],
+  ['hour', 3600],
+  ['minute', 60],
+  ['second', 1],
+];
+
+export function formatAgo(iso, locale, now = Date.now()) {
+  const seconds = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
+  const [unit, size] = UNITS.find(([, s]) => seconds >= s) ?? ['second', 1];
+  return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(
+    -Math.floor(seconds / size),
+    unit,
+  );
+}
+
+// A WiFi signal (RSSI, dBm) in words and bars (0–4), for people who do not read dBm.
+const SIGNAL = [
+  [-55, 'excellent', 4],
+  [-67, 'good', 3],
+  [-80, 'weak', 2],
+];
+
+export function signalQuality(rssi) {
+  const [, word, bars] = SIGNAL.find(([floor]) => rssi >= floor) ?? [null, 'poor', 1];
+  return { word, bars };
+}

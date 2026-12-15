@@ -1,5 +1,5 @@
-/* Bottom navigation (nudge's mechanics, "expanding label" style). `--nav-h` (base.css) is the bar's
-   height; the page reserves it plus the safe area. */
+/* Bottom navigation (nudge's bar, T151). `--nav-h` (base.css) is the bar's height; the page reserves
+   it plus the safe area. Five equal slots that never change size; one tile slides by index. */
 .nav {
   position: fixed;
   inset-inline: 0;
@@ -11,105 +11,98 @@
   background: var(--app-color-surface);
 }
 
-.list {
+.bar {
   position: relative;
-  display: flex;
-  justify-content: space-around;
-  align-items: center;
   max-width: 480px;
   height: var(--nav-h);
   margin: 0 auto;
-  padding: 0 12px;
+  padding: 0 4px;
+}
+
+.list {
+  display: flex;
+  height: 100%;
+  margin: 0;
+  padding: 0;
   list-style: none;
 }
 
+.slot {
+  /* Equal slots: each takes its share whatever its label says. */
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+}
+
+/* The tile under the current tab: one element, moved on the compositor by its index. Inset with a
+   transparent border, like nudge's. */
+.indicator {
+  position: absolute;
+  inset-block: 4px;
+  inset-inline-start: 4px;
+  width: calc((100% - 8px) / var(--tabs));
+  border: 2px solid transparent;
+  border-radius: var(--mantine-radius-md);
+  background: var(--mantine-primary-color-filled);
+  background-clip: padding-box;
+  transform: translateX(calc(var(--tab) * 100%));
+  pointer-events: none;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition: transform 240ms ease;
+  }
+}
+
+.indicator[data-hidden] {
+  opacity: 0;
+}
+
 .tab {
-  /* Positioned so it paints above the sliding pill. */
+  /* Positioned so it paints above the tile. */
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  /* 48 px touch target. */
-  min-width: 48px;
+  flex: 1;
+  min-width: 0;
   min-height: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
-  padding: 0 12px;
-  border-radius: 999px;
+  gap: 2px;
+  padding: 0 2px;
+  border-radius: var(--mantine-radius-md);
   color: var(--mantine-color-dimmed);
   text-decoration: none;
   font-weight: 600;
-  font-size: var(--mantine-font-size-sm);
-  transition:
-    background-color 200ms ease,
-    color 200ms ease,
-    padding 200ms ease;
+  /* Colour only: never size or position. */
+  transition: color 200ms ease;
 }
 
 .tab:hover {
   color: var(--mantine-color-text);
 }
 
-.tab:focus-visible {
-  outline: 2px solid var(--mantine-color-anchor);
-  outline-offset: 2px;
-}
-
 .tab[data-current] {
-  anchor-name: --current-tab;
-  padding: 0 18px;
   color: var(--app-color-on-filled);
 }
 
-/* The pill is one element tethered to the current tab. When the tab changes, BottomNav slides it
-   from the old tab to the new one in step with the labels folding and unfolding. Without anchor
-   support, the current tab paints its own pill. */
-.list::before {
-  content: '';
-  position: absolute;
-  position-anchor: --current-tab;
-  inset-block-start: anchor(top);
-  inset-block-end: anchor(bottom);
-  inset-inline-start: anchor(self-start);
-  inset-inline-end: anchor(self-end);
-  border-radius: 999px;
-  background: var(--mantine-primary-color-filled);
+.tab:focus-visible {
+  outline: 2px solid var(--mantine-color-anchor);
+  outline-offset: -2px;
 }
 
-@supports not (anchor-name: --current-tab) {
-  .list::before {
-    content: none;
-  }
-
-  .tab[data-current] {
-    background: var(--mantine-primary-color-filled);
-  }
-}
-
-/* The label is always in the DOM (the tab's accessible name) and only shown on the current tab. */
+/* Always shown, on one line: a long translation ends in an ellipsis instead of widening its slot. */
 .label {
-  max-width: 0;
+  max-width: 100%;
   overflow: hidden;
   white-space: nowrap;
-  opacity: 0;
-  transition:
-    max-width 200ms ease,
-    opacity 150ms ease;
-}
-
-.tab[data-current] .label {
-  max-width: 12rem;
-  opacity: 1;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tab,
-  .label {
-    transition: none;
-  }
+  text-overflow: ellipsis;
+  font-size: var(--mantine-font-size-xs);
+  line-height: 1.2;
 }
 
 @media (forced-colors: active) {
   .tab[data-current] {
-    border: 2px solid CanvasText;
+    outline: 2px solid CanvasText;
+    outline-offset: -4px;
   }
 }
