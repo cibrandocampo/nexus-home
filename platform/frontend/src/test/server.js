@@ -53,6 +53,7 @@ export function systemStatus(overrides = {}) {
     started_at: '2026-12-14T09:00:00Z',
     devices: { total: 2, online: 2, push: 0 },
     poll_interval_s: 2,
+    heartbeat_s: 60,
     firmware: {
       checked_at: '2026-12-14T11:55:00Z',
       ok: true,

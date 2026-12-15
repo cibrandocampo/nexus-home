@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useCommand } from './devicesApi';
+import { useTicking } from './useTicking';
 import classes from './DoorControl.module.css';
 import { formatSeconds, valueAt } from './format';
 
@@ -13,6 +14,7 @@ const DURATIONS = ['default', '600', '3600', '0'];
 export function LightControl({ device, entity, withDuration = false }) {
   const { t, i18n } = useTranslation();
   const command = useCommand(device);
+  const { remainingS } = useTicking(device);
   const [duration, setDuration] = useState('default');
   const on = valueAt(device.state ?? {}, entity.state) === 'on';
   const light = device.type === 'garage' ? device.state?.light : null;
@@ -30,7 +32,7 @@ export function LightControl({ device, entity, withDuration = false }) {
         <Icon aria-hidden size={20} />
         <Text role="status">
           {on && light?.timed
-            ? t('light.onFor', { time: formatSeconds(light.remaining_s, i18n.language) })
+            ? t('light.onFor', { time: formatSeconds(remainingS, i18n.language) })
             : t(on ? 'light.on' : 'light.off')}
         </Text>
       </Group>

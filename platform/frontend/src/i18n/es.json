@@ -30,16 +30,19 @@
       "started": "En marcha desde",
       "devices": "Dispositivos",
       "tracking": "Seguimiento",
+      "push": "Push",
       "lastCheck": "Última comprobación de firmware",
       "checkResult": "Resultado",
       "email": "Correo",
       "scanRanges": "Redes que se buscan",
-      "deviceBaseUrl": "Dirección de descarga del firmware"
+      "deviceBaseUrl": "Dirección de descarga del firmware",
+      "pushReady": "Push desde las placas"
     },
     "latest": "Última versión, {{type}}",
     "noRelease": "Ninguna todavía",
     "devicesOnline": "{{online}} de {{total}} en línea",
-    "polling": "Consulta cada dispositivo cada {{seconds}} s",
+    "pushCount": "{{push}} de {{total}} dispositivos envían su estado",
+    "tracking": "Push con latido cada {{heartbeat}} s; el resto cada {{poll}} s",
     "check": {
       "never": "Nunca comprobado",
       "ok": "Correcto",
@@ -53,6 +56,12 @@
     },
     "scanRangesNone": "Ninguna",
     "deviceBaseUrlNone": "Sin configurar — no se puede actualizar el firmware",
+    "pushReady": {
+      "yes": "Disponible",
+      "device_base_url_missing": "No disponible: configura DEVICE_BASE_URL",
+      "device_base_url_not_ipv4": "No disponible: DEVICE_BASE_URL necesita una IP, no un nombre",
+      "no": "No disponible"
+    },
     "usersText": "Quién puede entrar y qué puede hacer cada cuenta.",
     "manageUsers": "Gestionar usuarios"
   },
@@ -103,7 +112,8 @@
     "sync_in_progress": "Ya se está consultando GitHub. Espera un momento.",
     "github_unreachable": "GitHub no responde. Inténtalo más tarde.",
     "update_in_progress": "El dispositivo está actualizando su firmware. Inténtalo cuando termine.",
-    "device_base_url_missing": "Las actualizaciones necesitan DEVICE_BASE_URL: la dirección por la que los dispositivos llegan a esta aplicación."
+    "device_base_url_missing": "Las actualizaciones necesitan DEVICE_BASE_URL: la dirección por la que los dispositivos llegan a esta aplicación.",
+    "push_unavailable": "El push no está disponible para este dispositivo: necesita firmware 2.1.0 o posterior y DEVICE_BASE_URL con una IP."
   },
   "language": {
     "label": "Idioma"
@@ -329,6 +339,7 @@
       "address": "Dirección registrada",
       "id": "Identificador",
       "uptime": "Encendido desde hace",
+      "tracking": "Seguimiento",
       "lastSeen": "Visto por última vez",
       "ip": "Dirección IP",
       "mac": "Dirección MAC",
@@ -338,6 +349,23 @@
     },
     "history": "Ver su historial",
     "refresh": "Actualizar",
+    "tracking": {
+      "push": "Push (latido cada {{seconds}} s)",
+      "pushShort": "Push",
+      "poll": "Consulta cada {{seconds}} s",
+      "pollShort": "Consulta periódica",
+      "reasons": {
+        "oldFirmware": "Su firmware no envía el estado (lo hace desde la 2.1.0)",
+        "notReady": "El push no está configurado aquí: DEVICE_BASE_URL necesita una IP",
+        "elsewhere": "Envía a otra plataforma",
+        "failing": "Sus envíos están fallando",
+        "starting": "Esperando su primer envío"
+      },
+      "takeOver": "Tomar el control",
+      "takeOverTitle": "¿Tomar el control de {{name}}?",
+      "takeOverText": "La placa enviará su estado a esta plataforma. La otra plataforma deja de recibirlo y vuelve a consultar la placa periódicamente.",
+      "takeOverAction": "Tomar el control"
+    },
     "refreshAll": "Actualizar todo",
     "refreshed": "Dispositivos actualizados.",
     "refreshedSome": "{{updated}} de {{total}} dispositivos actualizados.",

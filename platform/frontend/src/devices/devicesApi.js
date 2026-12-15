@@ -78,3 +78,14 @@ export function useRefreshAll(devices) {
     },
   });
 }
+
+// Admins: point a board's pushes at this platform although another one receives them
+// (POST /devices/{id}/push/take-over answers the device).
+export function useTakeOver(device) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api(`/devices/${device.id}/push/take-over`, { method: 'POST' }),
+    onSuccess: (fresh) => store(queryClient, fresh),
+    onError: () => {}, // the dialog shows it (no toast)
+  });
+}

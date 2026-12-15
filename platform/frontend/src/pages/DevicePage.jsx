@@ -12,6 +12,8 @@ import { LightControl } from '../devices/LightControl';
 import { OnlineStatus } from '../devices/OnlineStatus';
 import { Section } from '../devices/Section';
 import { SignalValue } from '../devices/SignalValue';
+import { Tracking } from '../devices/Tracking';
+import { useTicking } from '../devices/useTicking';
 import { useDeviceFirmware } from '../firmware/firmwareApi';
 import { UpdateBadge } from '../firmware/UpdateBadge';
 import classes from './DevicePage.module.css';
@@ -66,6 +68,7 @@ function Information({ device, admin }) {
   const { user } = useAuth();
   const firmware = useDeviceFirmware(device.id, { enabled: admin });
   const wifi = device.state?.wifi ?? {};
+  const { uptimeS } = useTicking(device);
   const rows = [
     [
       'lastSeen',
@@ -73,7 +76,8 @@ function Information({ device, admin }) {
         ? formatDateTime(device.last_seen_at, i18n.language, user.timezone)
         : null,
     ],
-    ['uptime', device.uptime_s != null ? formatSeconds(device.uptime_s, i18n.language) : null],
+    ['uptime', uptimeS != null ? formatSeconds(uptimeS, i18n.language) : null],
+    ['tracking', <Tracking device={device} admin={admin} />],
     [
       'firmware',
       device.sw_version && (

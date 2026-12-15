@@ -30,16 +30,19 @@
       "started": "Running since",
       "devices": "Devices",
       "tracking": "Tracking",
+      "push": "Push",
       "lastCheck": "Last firmware check",
       "checkResult": "Result",
       "email": "Email",
       "scanRanges": "Scanned networks",
-      "deviceBaseUrl": "Firmware download address"
+      "deviceBaseUrl": "Firmware download address",
+      "pushReady": "Push from the boards"
     },
     "latest": "Latest release, {{type}}",
     "noRelease": "None yet",
     "devicesOnline": "{{online}} of {{total}} online",
-    "polling": "Asks each device every {{seconds}} s",
+    "pushCount": "{{push}} of {{total}} devices push their state",
+    "tracking": "Push with a heartbeat every {{heartbeat}} s; other devices every {{poll}} s",
     "check": {
       "never": "Never checked",
       "ok": "OK",
@@ -53,6 +56,12 @@
     },
     "scanRangesNone": "None",
     "deviceBaseUrlNone": "Not set — firmware updates unavailable",
+    "pushReady": {
+      "yes": "Ready",
+      "device_base_url_missing": "Not available: set DEVICE_BASE_URL",
+      "device_base_url_not_ipv4": "Not available: DEVICE_BASE_URL needs an IP address, not a name",
+      "no": "Not available"
+    },
     "usersText": "Who can sign in, and what each account may do.",
     "manageUsers": "Manage users"
   },
@@ -103,7 +112,8 @@
     "sync_in_progress": "GitHub is already being checked. Wait a moment.",
     "github_unreachable": "GitHub did not answer. Try again later.",
     "update_in_progress": "The device is updating its firmware. Try again when it finishes.",
-    "device_base_url_missing": "Updates need DEVICE_BASE_URL: the address where the devices reach this app."
+    "device_base_url_missing": "Updates need DEVICE_BASE_URL: the address where the devices reach this app.",
+    "push_unavailable": "Push is not available for this device: it needs firmware 2.1.0 or later and DEVICE_BASE_URL with an IP address."
   },
   "language": {
     "label": "Language"
@@ -329,6 +339,7 @@
       "address": "Registered address",
       "id": "Device id",
       "uptime": "Running for",
+      "tracking": "Tracking",
       "lastSeen": "Last seen",
       "ip": "IP address",
       "mac": "MAC address",
@@ -338,6 +349,23 @@
     },
     "history": "See its history",
     "refresh": "Refresh",
+    "tracking": {
+      "push": "Push (heartbeat every {{seconds}} s)",
+      "pushShort": "Push",
+      "poll": "Polled every {{seconds}} s",
+      "pollShort": "Polled",
+      "reasons": {
+        "oldFirmware": "Its firmware does not push its state (2.1.0 and later do)",
+        "notReady": "Push is not set up here: DEVICE_BASE_URL needs an IP address",
+        "elsewhere": "It pushes to another platform",
+        "failing": "Its pushes are failing",
+        "starting": "Waiting for its first push"
+      },
+      "takeOver": "Take over",
+      "takeOverTitle": "Take over {{name}}?",
+      "takeOverText": "The board will push its state to this platform. The other platform stops receiving it and goes back to polling the board.",
+      "takeOverAction": "Take over"
+    },
     "refreshAll": "Refresh all",
     "refreshed": "Devices updated.",
     "refreshedSome": "{{updated}} of {{total}} devices updated.",

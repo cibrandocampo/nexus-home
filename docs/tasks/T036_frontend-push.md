@@ -52,3 +52,70 @@ resets, background tab pauses); follow-up row per combination; take-over only fo
 | `platform/frontend/src/devices/{useTicking.js,DoorControl.jsx,LightControl.jsx}` (+ tests) | Create / modify |
 | `platform/frontend/src/pages/{DevicePage,SettingsPage}.jsx` (+ tests) | Modify |
 | `platform/frontend/src/i18n/{en,es,gl}.json` | Modify |
+
+## Execution evidence
+
+**Date**: 2026-12-15
+
+**Files**:
+- `platform/frontend/src/devices/useTicking.js` — new: one shared 1 s clock (`useSyncExternalStore`), stopped
+  in a hidden tab and when nothing ticks; `useStateAge` (state_age_s + time since the answer arrived, the
+  arrival kept per answer object in a `WeakMap`); `useTicking` → `{sinceS, remainingS, uptimeS}`.
+- `platform/frontend/src/devices/{DoorControl,LightControl}.jsx` — the door's "for …" and the light's
+  countdown tick.
+- `platform/frontend/src/devices/Tracking.jsx` — new: the "Tracking" row (push and heartbeat, or polled and,
+  for admins, why), take-over button and confirm dialog for admins when the board pushes elsewhere.
+- `platform/frontend/src/devices/devicesApi.js` — `useTakeOver` (writes the answer into both caches; its
+  error is shown in the dialog).
+- `platform/frontend/src/pages/DevicePage.jsx` — ticking uptime, the tracking row.
+- `platform/frontend/src/pages/SettingsPage.jsx` — "Push: N of M", tracking with heartbeat and polling,
+  admins' "Push from the boards" with the reason.
+- `platform/frontend/src/i18n/{en,es,gl}.json` — the new keys (and `errors.push_unavailable`).
+- Tests: `devices/useTicking.test.jsx`, `devices/Tracking.test.jsx` (new); `pages/{DevicePage,SettingsPage}.test.jsx`;
+  `test/{devices,server}.js` (push fields, `state_age_s` 0, `heartbeat_s`).
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | `make lint-frontend test-frontend build-frontend` | `docs/tasks/evidence/T036/frontend.txt` | PASS: 316 passed, statements 99.91 %, build ok |
+| 2 | Live counters on push (dev stack) | `docs/tasks/evidence/T036/ticking.txt`, `ticking-1.png`, `ticking-2.png` | PASS: "Light on, 1 min, 17 sec left" → "1 min, 12 sec left" in 5 s; 0 `/api/v1/state` reads on the simulator meanwhile; row "Push (heartbeat every 60 s)" |
+| 3 | `make lint-e2e e2e` | `docs/tasks/evidence/T036/e2e.txt` | PASS: 28 passed |
+
+### Decisions
+
+- The arrival time of an answer is kept per answer object (the query hands out a new object for every
+  answer that differs): a stale shared clock at first mount cannot shift it, and every component showing the
+  same answer counts from the same moment. A command's answer is a new object: the count restarts.
+- The intervals in the tracking row come from `/api/system/status` (`heartbeat_s`, `poll_interval_s`); until
+  it arrives the row says just "Push" or "Polled".
+- Reasons shown to admins: older firmware, push not set up here (`none`), pushes elsewhere, pushes failing,
+  waiting for the first push (`own` with `off` or no state yet).
+- Screenshots: taken with the E2E Playwright image on the host network (Vite refuses other host names), the
+  simulator reached by its bridge address; the light was switched off again afterwards.
+
+## QA — APPROVED (round 1)
+
+**Date**: 2026-12-15
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | Frontend lint and format (`make lint-frontend`) | `docs/tasks/evidence/T036/qa/lint-frontend.txt` | PASS |
+| 2 | Frontend tests with coverage (`make test-frontend`): 316 passed, 27 files; new files 100 % lines (`Tracking.jsx` 100 % branches, `useTicking.js` 91.66 %: only the `device == null` fallback unreached) | `docs/tasks/evidence/T036/qa/test-frontend.txt` | PASS |
+| 3 | Frontend build (`make build-frontend`) | `docs/tasks/evidence/T036/qa/build-frontend.txt` | PASS |
+| 4 | Backend suite with coverage (`make coverage-backend`): 854 passed, 99 % | `docs/tasks/evidence/T036/qa/coverage-backend.txt` | PASS |
+| 5 | Simulator suite (`make test-simulator`): 155 passed | `docs/tasks/evidence/T036/qa/test-simulator.txt` | PASS |
+| 6 | Backend and simulator lint | `docs/tasks/evidence/T036/qa/lint-other.txt` | PASS |
+| 7 | Garage firmware host tests (`make test`) | `docs/tasks/evidence/T036/qa/firmware-host-tests.txt` | PASS |
+| 8 | DoD 2, dev stack, simulator garage-5e1a0a (push own/ok): tracking row "Push (heartbeat every 60 s)"; 0 `/api/v1/state` reads on the simulator over 5 s while the countdown and uptime advanced; light restored to off | `docs/tasks/evidence/T036/qa/ticking-live.txt`, `ticking-1.png`, `ticking-2.png` | PASS |
+| 9 | DoD 2, "every second": MutationObserver trace of the countdown vs the page's refetches: one change per second (59, 58, 57 … 52) while the stored `remaining_s` stays 600 and only `state_age_s` grows | `docs/tasks/evidence/T036/qa/ticking-fine.txt` | PASS |
+| 10 | DoD 3, `make lint-e2e e2e`: 28 passed | `docs/tasks/evidence/T036/qa/e2e.txt` | PASS |
+
+### Observations (non-blocking)
+- Step 1 asked for the receive time from TanStack `dataUpdatedAt`; the hook records the first render of each
+  answer object (`WeakMap`) instead, a documented decision. Consequence: an answer written into a cache
+  nobody renders (e.g. `store()` into the list cache from the device page) starts counting when it is first
+  shown, until the next refetch (≤ 2 s) replaces it. Harmless at the current refetch pace.
+- `useStateAge` keeps a `device == null` fallback no caller reaches (the two uncovered branches).
+- Docs (platform README, `docs/configuration.md`, CHANGELOG) are not touched here; the plan assigns them to
+  T037.
+- A 1 s fixed-interval sampler aliases against the 1 s tick (it saw 2 s steps); the observer trace (#9) is
+  the reliable proof.
