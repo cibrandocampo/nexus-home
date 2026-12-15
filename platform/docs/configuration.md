@@ -109,6 +109,7 @@ The app container runs as a non-root user with a read-only filesystem; it writes
 | `POLL_INTERVAL_S` | `2` | Seconds between two `GET /state` reads of each device (0.5 to 60). The device page shows changes within about this time. |
 | `POLL_OFFLINE_AFTER` | `3` | Failed reads in a row before a device counts as offline. A failed read is retried after 0.5 s, so with `DEVICE_TIMEOUT_S` 3 a silent board is offline after about 12 s. |
 | `POLL_OFFLINE_INTERVAL_S` | `5` | Seconds between reads of an offline device; it is back online on the first answer. |
+| `HEARTBEAT_S` | `60` | Seconds between two reads of a board that pushes its state to this platform (firmware 2.1.0+, 10 to 600). Its changes arrive at once by push; the read only proves it is alive and repairs a lost push. Boards on older firmware, or whose pushes fail, keep `POLL_INTERVAL_S`. |
 | `EVENT_RETENTION_DAYS` | `365` | Days the event history is kept; the hourly clean-up deletes older events. |
 | `LOG_READ_EVERY_S` | `60` | Each online device's event log is read on every change it reports and at least this often. A board keeps only its last 64 events: more than that between two reads (a burst of commands) loses the oldest, and the platform logs a warning. |
 
@@ -121,7 +122,7 @@ The app container runs as a non-root user with a read-only filesystem; it writes
 | `FIRMWARE_DIR` | `/data/firmware` | Where the files are kept inside the container: `$DATA_PATH/firmware` on the host (`docker-compose.yml`). Not set by hand. |
 | `FIRMWARE_MAX_BYTES` | `1048576` | Largest file an admin can upload (`.ota` or `.bin`). |
 | `GITHUB_API_URL` | `https://api.github.com` | GitHub API base. Changed only by tests (e2e points it nowhere). |
-| `DEVICE_BASE_URL` | empty | The app's address as the boards reach it, `http://<LAN IP>:<APP_PORT>` (plain HTTP, no path, at most 48 characters). A board downloads its update from `<this>/api/firmware/download/<ticket>/…`. Empty: updates answer 409 `device_base_url_missing`. On the Synology: its LAN IP and `APP_PORT`, not the HTTPS proxy address. |
+| `DEVICE_BASE_URL` | empty | The app's address as the boards reach it, `http://<LAN IP>:<APP_PORT>` (plain HTTP, no path, at most 48 characters). A board downloads its update from `<this>/api/firmware/download/<ticket>/…`. Boards on firmware 2.1.0+ push their state to `<this>/api/devices/push/<instance id>`: the platform sets that `hub_url` on each board itself, when the board has none or another platform it replaced stopped receiving it (admins can take a board over from another platform). Push needs an IPv4 address here (a board cannot resolve names); with a hostname boards are polled every `POLL_INTERVAL_S`. Empty: updates answer 409 `device_base_url_missing` and boards are polled. On the Synology: its LAN IP and `APP_PORT`, not the HTTPS proxy address. |
 
 ### Device simulators (development only)
 

@@ -9,6 +9,7 @@ platform's even after DEVICE_BASE_URL changes.
 """
 
 import hmac
+import ipaddress
 import json
 import logging
 import secrets
@@ -69,6 +70,29 @@ async def push_url() -> str | None:
     """Where the boards push to; None while DEVICE_BASE_URL is not set."""
     base = get_settings().device_base_url
     return f"{base}/api/devices/push/{await instance_id()}" if base else None
+
+
+def push_blocked() -> str | None:
+    """Why boards cannot push here, or None: they need DEVICE_BASE_URL, with an IPv4 host (a board
+    cannot resolve names)."""
+    base = get_settings().device_base_url
+    if not base:
+        return "device_base_url_missing"
+    host = base.removeprefix("http://").split(":", 1)[0]
+    try:
+        ipaddress.IPv4Address(host)
+    except ValueError:
+        return "device_base_url_not_ipv4"
+    return None
+
+
+def push_ready() -> bool:
+    return push_blocked() is None
+
+
+def is_own(hub_url: str, instance: str) -> bool:
+    """A push URL of this platform, at whatever address."""
+    return hub_url.startswith("http://") and hub_url.endswith(f"/api/devices/push/{instance}")
 
 
 router = APIRouter(prefix="/devices/push", tags=["devices"])

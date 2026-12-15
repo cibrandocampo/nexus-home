@@ -44,6 +44,9 @@ class Device(Base):
     # The board's own view of its pushes (`/state.push`): off, ok or failing, and failures in a row.
     push_state: Mapped[str | None] = mapped_column(String(16))
     push_fails: Mapped[int | None]
+    # Where its `hub_url` points, as provisioning last found it: own (this platform), elsewhere
+    # (another platform that receives its pushes) or none (no push here).
+    push_target: Mapped[str] = mapped_column(String(16), default="none", server_default="none")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

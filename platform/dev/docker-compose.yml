@@ -1,6 +1,8 @@
 # Development stack: local builds, bind mounts, live reload.
 # Run through the Makefile (`make dev-up`), which passes --env-file .env from platform/.
-# Host ports are prefixed with 1 (dev-workflow skill: dev ports 1xxxx).
+# Host ports are prefixed with 1 (dev-workflow skill: dev ports 1xxxx); every port and address can be
+# changed in .env (DEV_* variables, see .env.example): the service `environment:` below overrides
+# env_file, and `make dev-up` passes -f explicitly, so no override file is read.
 
 name: ${PROJECT_NAME:-nexus}-dev
 
@@ -15,7 +17,7 @@ services:
       - postgres-data:/var/lib/postgresql
       - ./db-init.sql:/docker-entrypoint-initdb.d/10-test-db.sql:ro
     ports:
-      - "15432:5432"
+      - "${DEV_DB_PORT:-15432}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -25,8 +27,8 @@ services:
   mailpit:
     image: axllent/mailpit:v1.34
     ports:
-      - "11025:1025"
-      - "18025:8025"
+      - "${DEV_MAILPIT_SMTP_PORT:-11025}:1025"
+      - "${DEV_MAILPIT_WEB_PORT:-18025}:8025"
     healthcheck:
       test: ["CMD", "/mailpit", "readyz"]
       interval: 5s
@@ -51,8 +53,10 @@ services:
       SITE_URL: http://localhost:15173
       # Firmware files in the bind-mounted backend folder (owned by you; git ignores it).
       FIRMWARE_DIR: /app/.firmware
-      # The simulators download updates from the backend by its service name.
-      DEVICE_BASE_URL: http://backend:8000
+      # The boards (the simulators, or bench boards on the LAN) download updates from and push their
+      # state to this address: an IPv4 (a board cannot resolve names). A LAN-reachable one for bench
+      # checks: DEV_DEVICE_BASE_URL in .env.
+      DEVICE_BASE_URL: ${DEV_DEVICE_BASE_URL:-http://172.31.251.10:8000}
       ALLOW_SELF_SIGNUP: "true"
       RATE_LIMIT_ENABLED: "false"
       MAILPIT_API_URL: http://mailpit:8025
@@ -61,7 +65,10 @@ services:
     volumes:
       - ../backend:/app
     ports:
-      - "18000:8000"
+      - "${DEV_BACKEND_PORT:-18000}:8000"
+    networks:
+      default:
+        ipv4_address: ${DEV_BACKEND_IP:-172.31.251.10}
     depends_on:
       db:
         condition: service_healthy
@@ -83,7 +90,7 @@ services:
       - ../frontend:/app
       - frontend-node-modules:/app/node_modules
     ports:
-      - "15173:5173"
+      - "${DEV_FRONTEND_PORT:-15173}:5173"
     depends_on:
       backend:
         condition: service_healthy
@@ -120,3 +127,12 @@ services:
 volumes:
   postgres-data:
   frontend-node-modules:
+
+# A fixed subnet, so the backend has a known address for DEVICE_BASE_URL; the other containers take
+# theirs from the upper half. All of it can move in .env (a second dev stack, a clash with a LAN).
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${DEV_SUBNET:-172.31.251.0/24}
+          ip_range: ${DEV_IP_RANGE:-172.31.251.128/25}

@@ -81,6 +81,11 @@ http://localhost:18025.
 | `mailpit` | 18025 (UI), 11025 (SMTP) | every email of the dev stack |
 | `sim-garage-a`, `sim-garage-b` | — (port 80 inside the network) | simulated garage boards `garage-5e1a0a`, `garage-5e1a0b`; tokens `SIM_GARAGE_*_TOKEN`, speed `SIM_SPEED`; hooks under `/sim/` |
 
+The stack runs on a fixed network (`172.31.251.0/24`, backend at `172.31.251.10`, the boards push to
+`DEVICE_BASE_URL` `http://172.31.251.10:8000`); the simulators push their state and are read every
+`HEARTBEAT_S`. Every port and address is a `DEV_*` variable in `.env` (`.env.example`): a second dev stack
+or a LAN-reachable `DEV_DEVICE_BASE_URL` for a bench board is a `.env` change.
+
 | Target | Does |
 |---|---|
 | `make help` | list the targets |

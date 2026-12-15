@@ -106,6 +106,7 @@ class FakeBoard:
     ignore_firmware: bool = False  # takes the request and does nothing (no flash)
     lose: set[str] = field(default_factory=set)  # paths whose answer never arrives
     boot_uptime: int = 1  # its uptime when back from the restart
+    push: bool = False  # firmware 2.1.0+: says so in /info and takes hub_url (set it in settings)
     flashing: int = 0
     _flash_version: str = ""
 
@@ -124,6 +125,7 @@ class FakeBoard:
             "hostname": self.device_id,
             "auth": self.token is not None,
             "entities": ENTITIES,
+            **({"push": True} if self.push else {}),
         }
 
     def authorised(self, request: httpx.Request) -> bool:
@@ -211,7 +213,7 @@ class FakeBoard:
         if "token" in body:
             self.token = body["token"] or None
             self.settings["token_set"] = self.token is not None
-        for key in ("name", "open_s", "close_s", "light_s", "night_level", "display"):
+        for key in ("name", "open_s", "close_s", "light_s", "night_level", "display", "hub_url"):
             if key in body:
                 self.settings[key] = body[key]
         if "name" in body:

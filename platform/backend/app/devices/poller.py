@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.db import get_sessionmaker
 from app.core.errors import AppError
+from app.devices import provision
 from app.devices.bus import Rebooted, StateChanged, WentOffline, WentOnline, bus
 from app.devices.client import DeviceError
 from app.devices.models import Device
@@ -53,6 +54,17 @@ class Answer:
     info: dict[str, Any] | None  # re-read after a restart, None otherwise
 
 
+def pushes_here(device: Device) -> bool:
+    return device.push_capable and device.push_state == "ok" and device.push_target == "own"
+
+
+def interval(device: Device) -> float:
+    """Seconds between reads: a board that pushes to this platform without failing only needs a
+    heartbeat (it proves the board is alive and repairs a lost push); any other one is polled."""
+    settings = get_settings()
+    return settings.heartbeat_s if pushes_here(device) else settings.poll_interval_s
+
+
 class DevicePoller:
     """Polls one device; `poll_once` returns the seconds until the next poll, None when the
     device is no longer registered. No database connection is held while the board answers."""
@@ -61,6 +73,7 @@ class DevicePoller:
         self.device_pk = device_pk
         self.failures = 0
         self.woken = asyncio.Event()  # set by wake(): read now instead of after the delay
+        self.provisioned = False  # the first read after the process started provisions push
 
     async def poll_once(self) -> float | None:
         settings = get_settings()
@@ -93,11 +106,27 @@ class DevicePoller:
             await db.commit()
         for event in events:
             bus.publish(event)
+        if not isinstance(answer, Exception) and self._provision_due(snapshot, device, answer):
+            self.provisioned = True
+            target = await provision.provision(self.device_pk)
+            if target is not None:
+                device.push_target = target
         if not online:
             return settings.poll_offline_interval_s
         # A failed poll already waited its timeout: try again soon, so offline is noticed in about
         # POLL_OFFLINE_AFTER timeouts.
-        return RETRY_S if failing else settings.poll_interval_s
+        return RETRY_S if failing else interval(device)
+
+    def _provision_due(self, before: Device, after: Device, answer: Answer) -> bool:
+        """Provisioning runs only on these reads, not on every one: the first after the process
+        started, a restart, a board pushing elsewhere whose pushes keep failing, and a heartbeat
+        that finds a change no push brought (the board may push to another platform now)."""
+        if not self.provisioned or answer.rebooted:
+            return True
+        if after.push_target == provision.ELSEWHERE:
+            return (after.push_fails or 0) >= provision.TAKE_AFTER_FAILS
+        missed = before.rev is not None and answer.state["rev"] > before.rev
+        return pushes_here(before) and missed  # a heartbeat read, whatever the intervals
 
     def _failed(self, device: Device, exc: Exception) -> list:
         self.failures += 1
