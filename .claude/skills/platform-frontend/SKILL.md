@@ -65,6 +65,9 @@ respected. ESLint's jsx-a11y must stay clean.
 - MSW (`test/server.js`): handlers per test with `server.use(...)`; unhandled requests fail the test.
   Helpers: `withSession(user)`, `makeUser(overrides)`, `apiError(status, code)`.
 - Mantine runs with `env="test"` (no transitions); notifications are cleared after each test.
+- A React update outside `act()` fails the test (`test/setup.js`). End a test on what the page shows
+  (`findBy*`), not on the address alone, and wait with Testing Library's `waitFor`: `vi.waitFor` is not
+  act-aware.
 - Uploads: Node's fetch cannot send jsdom's `FormData` (its `File` is not a Node `Blob`), so a test
   answers the upload by spying on `fetch` for that one URL and reading the `FormData` the page built
   (`FirmwarePage.test.jsx`); everything else goes through MSW.

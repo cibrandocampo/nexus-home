@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
@@ -155,9 +155,9 @@ describe('device page', () => {
     const button = await screen.findByRole('button', { name: 'Refresh' });
 
     await userEvent.click(button);
-    await vi.waitFor(() => expect(button).toHaveAttribute('data-loading', 'true'));
+    await waitFor(() => expect(button).toHaveAttribute('data-loading', 'true'));
     const about = screen.getByRole('region', { name: 'Information' });
-    await vi.waitFor(() => expect(rows(about)).toContainEqual(['Running for', '2 hr']));
+    await waitFor(() => expect(rows(about)).toContainEqual(['Running for', '2 hr']));
     expect(calls).toBe(1);
 
     answer = () => apiError(502, 'device_unreachable');

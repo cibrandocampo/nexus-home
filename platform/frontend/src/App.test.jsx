@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
 
 import App, { AppRoutes } from './App';
+import { makeDevice } from './test/devices';
 import { renderWithProviders } from './test/render';
 import { makeUser, server, withSession } from './test/server';
 
@@ -32,15 +33,25 @@ describe('App', () => {
   });
 
   it.each([
-    ['/admin/users', '/settings/users'],
-    ['/admin/devices', '/devices'],
-    ['/admin/devices/7', '/devices/7'],
-    ['/admin/firmware', '/devices/firmware'],
-  ])('sends the old %s to %s', async (old, now) => {
-    server.use(withSession(makeUser({ role: 'admin' })));
+    ['/admin/users', '/settings/users', 'Users'],
+    ['/admin/devices', '/devices', 'Devices'],
+    ['/admin/devices/7', '/devices/7', 'Shed'],
+    ['/admin/firmware', '/devices/firmware', 'Firmware'],
+  ])('sends the old %s to %s', async (old, now, heading) => {
+    server.use(
+      withSession(makeUser({ role: 'admin' })),
+      http.get('/api/users', () => HttpResponse.json({ items: [], total: 0, page: 1, size: 20 })),
+      http.get('/api/devices/scan-ranges', () => HttpResponse.json({ ranges: [] })),
+      http.get('/api/devices/7', () => HttpResponse.json(makeDevice({ id: 7, name: 'Shed' }))),
+      http.get('/api/devices/7/settings', () => HttpResponse.json({})),
+      http.get('/api/firmware', () => HttpResponse.json({ items: [] })),
+    );
     const { router } = renderWithProviders(<AppRoutes />, { route: old });
 
-    await vi.waitFor(() => expect(router.location.pathname).toBe(now));
+    // Wait for the page itself, not just the address: a test that ends while the page still
+    // loads leaves React updates running outside act().
+    expect(await screen.findByRole('heading', { name: heading, level: 1 })).toBeInTheDocument();
+    expect(router.location.pathname).toBe(now);
   });
 
   it('opens the firmware catalogue at /devices/firmware, not a device called "firmware"', async () => {
