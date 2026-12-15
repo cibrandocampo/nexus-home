@@ -39,6 +39,11 @@ class Device(Base):
     # When the stored `state` (and its `uptime_s`) was read from the board; `last_seen_at` also
     # moves on answers that were not stored (an older `rev`).
     state_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Firmware that pushes its state to the platform (2.1.0+): `/info.push`, or a state with `push`.
+    push_capable: Mapped[bool] = mapped_column(default=False, server_default="false")
+    # The board's own view of its pushes (`/state.push`): off, ok or failing, and failures in a row.
+    push_state: Mapped[str | None] = mapped_column(String(16))
+    push_fails: Mapped[int | None]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -112,3 +117,13 @@ class DeviceCommand(Base):
     # Attribution (devices/commands.py): events credited so far, and whether the command is used up.
     credited: Mapped[int] = mapped_column(default=0, server_default="0")
     used: Mapped[bool] = mapped_column(default=False, server_default="false")
+
+
+class PlatformInstance(Base):
+    """This platform's instance id (one row): it names the push URL, so a board's `hub_url` is
+    recognised as this platform's even after DEVICE_BASE_URL changes."""
+
+    __tablename__ = "platform_instance"
+
+    id: Mapped[int] = mapped_column(primary_key=True)  # always 1
+    instance_id: Mapped[str] = mapped_column(String(16))

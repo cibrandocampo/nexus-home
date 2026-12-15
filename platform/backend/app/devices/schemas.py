@@ -50,6 +50,8 @@ class DeviceOut(BaseModel):
     last_seen_at: datetime | None
     uptime_s: int | None
     state_age_s: float | None  # seconds since `state` was read from the board
+    push_capable: bool  # firmware that pushes its state (2.1.0+)
+    push_state: str | None  # the board's view of its pushes: off, ok, failing
     created_at: datetime
 
 

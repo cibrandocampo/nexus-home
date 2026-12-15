@@ -69,6 +69,7 @@ def apply_info(device: Device, info: dict[str, Any]) -> None:
     device.reset_reason = _text(info, "reset_reason", 32)
     device.mac = _text(info, "mac", 17)
     device.entities = info["entities"]
+    device.push_capable = info.get("push") is True  # firmware 2.1.0+ pushes its state
 
 
 def device_token(device: Device) -> str | None:

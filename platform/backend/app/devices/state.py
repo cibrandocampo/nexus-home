@@ -33,6 +33,23 @@ def _uptime(state: dict[str, Any]) -> int | None:
     return uptime if isinstance(uptime, int) and 0 <= uptime <= MAX_DB_INT else None
 
 
+PUSH_STATES = {"off", "ok", "failing"}
+
+
+def _push_status(device: Device, state: dict[str, Any]) -> None:
+    """The board's push status (`state.push`, firmware 2.1.0+). A state that carries it proves the
+    board pushes, even before its `/info` is read again (a board updated before this platform)."""
+    push = state.get("push")
+    if not isinstance(push, dict):
+        device.push_state = device.push_fails = None
+        return
+    device.push_capable = True
+    status, fails = push.get("state"), push.get("fails")
+    device.push_state = status if status in PUSH_STATES else None
+    ok = isinstance(fails, int) and not isinstance(fails, bool) and 0 <= fails <= 65535
+    device.push_fails = fails if ok else None
+
+
 def accepts(device: Device, state: dict[str, Any], read_at: datetime, restart: bool) -> bool:
     """Whether `state`, read at `read_at`, may replace the stored one.
 
@@ -82,5 +99,6 @@ async def store_state(
     device.rev = state["rev"]
     device.uptime_s = _uptime(state)
     device.state_at = read_at
+    _push_status(device, state)
     changed = restart or previous != state["rev"]
     return Stored(accepted=True, changed_rev=changed, restarted=restart)

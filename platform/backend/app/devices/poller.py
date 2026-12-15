@@ -60,6 +60,7 @@ class DevicePoller:
     def __init__(self, device_pk: int) -> None:
         self.device_pk = device_pk
         self.failures = 0
+        self.woken = asyncio.Event()  # set by wake(): read now instead of after the delay
 
     async def poll_once(self) -> float | None:
         settings = get_settings()
@@ -117,7 +118,9 @@ class DevicePoller:
                 delay = RESTART_PAUSE_S
             if delay is None:
                 return
-            await asyncio.sleep(delay)
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self.woken.wait(), delay)
+            self.woken.clear()
 
 
 async def _answered(db: AsyncSession, device_pk: int, answer: Answer) -> tuple[Device | None, list]:
@@ -221,6 +224,7 @@ async def _read_now(snapshot: Device) -> None:
 class Supervisor:
     def __init__(self) -> None:
         self.tasks: dict[int, asyncio.Task] = {}
+        self.pollers: dict[int, DevicePoller] = {}
         self._wake = asyncio.Event()
 
     def notify(self) -> None:
@@ -232,8 +236,10 @@ class Supervisor:
             registered = set(await db.scalars(select(Device.id)))
         for pk in [pk for pk in self.tasks if pk not in registered or self.tasks[pk].done()]:
             self.tasks.pop(pk).cancel()
+            self.pollers.pop(pk, None)
         for pk in registered - set(self.tasks):
-            self.tasks[pk] = asyncio.create_task(DevicePoller(pk).run(), name=f"poll-{pk}")
+            self.pollers[pk] = DevicePoller(pk)
+            self.tasks[pk] = asyncio.create_task(self.pollers[pk].run(), name=f"poll-{pk}")
 
     async def run(self) -> None:
         while True:
@@ -248,6 +254,7 @@ class Supervisor:
     async def stop(self) -> None:
         tasks = list(self.tasks.values())
         self.tasks.clear()
+        self.pollers.clear()
         for task in tasks:
             task.cancel()
         for task in tasks:
@@ -262,6 +269,12 @@ def notify() -> None:
     """Called after a device is added or removed; a no-op when polling is not running."""
     if _supervisor is not None:
         _supervisor.notify()
+
+
+def wake(device_pk: int) -> None:
+    """Read this device now (a push saw it restart); a no-op when polling is not running."""
+    if _supervisor is not None and (task := _supervisor.pollers.get(device_pk)) is not None:
+        task.woken.set()
 
 
 def start() -> asyncio.Task:
