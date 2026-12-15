@@ -176,6 +176,9 @@ In setup mode only the setup page and `/info` work.
   defaults (checked on the bench board); the next save writes the new format.
 - Settings saved by 2.0.3-2.0.7 are read by 2.1.0 with the hub URL empty; the next save writes the 2.1.0
   format (`GAR3`).
+- Going back is not supported: 2.0.x does not read the 2.1.0 format and starts unconfigured (no network;
+  door and light work, defaults apply). It then needs the setup page (setup jumper) or USB. Seen on the
+  bench board (2026-12-15, 2.1.0 → 2.0.6).
 - The web page shows the timings and the night level as sliders with these ranges. A stored value outside a
   range (2.0.0-2.0.2 allowed up to 120 s opening and 180 s close) is brought into range when loaded.
 - After a normal start the settings can be changed from the web page (see below). New timings apply from the
@@ -364,10 +367,26 @@ API for the platform's tests, and its contract test fails when this README, `fir
 
 ### Push to the platform
 
-From 2.1.0 the board can push its state to the platform on every change instead of waiting to be polled
-(plan: `docs/plans/navigation-and-push.md`, phase B). The platform stores the address in the `hub_url`
-setting; `/info` says `push: true` and `/state.push` reports how pushing goes. The push loop itself comes
-with 2.1.0; until then `push.state` is always `off`.
+From 2.1.0 the board pushes its state to the platform on every change, so the platform does not have to
+poll it (plan: `docs/plans/navigation-and-push.md`, phase B). The platform stores its address in the
+`hub_url` setting; `/info` says `push: true` and `/state.push` reports how pushing goes.
+
+- **When**: on every `rev` change, and again after a failure until one push succeeds (the state sent is
+  the current one, built at send time: changes during a back-off or an attempt go out together in the
+  next push). Off (`push.state` `off`, nothing sent) while `hub_url` or the token is empty, in setup
+  mode, or without WiFi. A new `hub_url` or token is pushed to at once.
+- **What**: `POST <hub_url>` with `Authorization: Bearer <token>` (the board's own token) and the body
+  `{"device_id": "garage-ddeeff", "state": {…the GET /state answer…}}`. Any `2xx` answer is a success.
+  Plain HTTP on the LAN, like the rest of the API.
+- **Cost**: one connection and one write per push, from the main loop between web requests. The connect
+  gives up after 0.8 s (the board waits 1.3 s for the WiFi module at most) and the answer's status line
+  must arrive within 1 s of the start, so the web page and the API wait about 1 s at worst. The
+  connection is closed on every path, so failures leave no socket behind in the WiFi module. Measured on
+  the bench board (2026-12-15): a push reaches the platform 0.2-0.6 s after a light command.
+- **Failures**: retried after 5, 10, 20, 40, then every 60 s. `push.fails` counts the failures in a row
+  (0 after a success, at most 65535). The serial log has one line when the push changes state
+  (`[push] ok`, `[push] failing (1)`, `[push] off`), not one per attempt.
+- The door and the light never wait for a push: their logic runs in the timer interrupt.
 
 ## Build and upload
 
@@ -446,8 +465,9 @@ Limits of the WiFi module firmware (checked on the bench with module firmware 0.
 
 ## Tests
 
-- `make test` (`test/run.sh`) compiles the door and light logic, the watchdog, the settings storage and the
-  JSON readers for the PC and runs them against simulated inputs and a simulated flash.
+- `make test` (`test/run.sh`) compiles the door and light logic, the watchdog, the settings storage, the
+  network update's URL check, the state push (against a scripted WiFi client) and the
+  JSON readers for the PC and runs them against simulated inputs, time and flash.
 - `make smoke ip=<ip>` (`test/api_smoke.sh`, token from `$GARAGE_TOKEN`) checks a running device without
   moving the door.
 - Watchdog on the bench: `make upload flags=-DWATCHDOG_SELFTEST=1` (main loop hangs 30 s after boot: reset
@@ -470,11 +490,15 @@ firmware/
   display.h/.cpp      LED matrix
   watchdog.h/.cpp     hardware watchdog fed from the timer interrupt, reset reason
   fwupdate.h/.cpp     network update: URL check, download and reflash through the WiFi module
+  push.h/.cpp         state push to the platform (hub_url): one bounded attempt per change, back-off
 tools/
   build.sh            tests + build -> dist/garage-<version>.bin
   make_ota.py         .bin -> .ota (Arduino's OTA format)
   update.sh           network update from a computer on the LAN
 test/
   garage_test.cpp     host tests for the logic
+  fwupdate_test.cpp   host tests for the update's URL check
+  push_test.cpp       host tests for the state push
+  stubs/              Arduino core, WiFiS3 and OTAUpdate stand-ins for the host tests
   api_smoke.sh        checks against a running device
 ```

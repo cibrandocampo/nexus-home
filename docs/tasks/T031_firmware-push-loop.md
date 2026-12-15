@@ -95,3 +95,76 @@ RAM/flash after the build.
 | `devices/garage-iot-controller/firmware/{push.h,push.cpp,firmware.ino,http.cpp,config.h}` | Create / modify |
 | `devices/garage-iot-controller/test/{garage_test.cpp,run.sh,stubs/*}` | Modify / create |
 | `devices/garage-iot-controller/{README.md,NOTES.md}` | Modify |
+
+## Execution evidence
+
+**Date**: 2026-12-15
+
+**Files**:
+- `devices/garage-iot-controller/firmware/push.{h,cpp}` — new: the push loop (off conditions, one bounded
+  attempt, back-off 5/10/20/40/60 s, saturating `fails`, coalescing, a new target pushed to at once, one
+  serial line per push state change).
+- `firmware/http.{h,cpp}` — `/state.push` from `push::status()`; `http::busy()`.
+- `firmware/firmware.ino` — `push::loop()` after the web server, only between requests.
+- `firmware/config.h` — `FW_VERSION` 2.1.0.
+- `test/push_test.cpp` (new), `test/run.sh`; `test/stubs/WiFiS3.h`: the client can take time to connect or
+  answer and counts `stop()`; its global is `fakeNet` (it clashed with the firmware's `net` namespace).
+- `README.md` ("Push to the platform", tests, layout), `NOTES.md` (status, "State push (2.1.0)" with the
+  bench results), `.claude/skills/dev-workflow/SKILL.md` (`make update` works from Claude's shell).
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | `make test` | `docs/tasks/evidence/T031/test.txt` | PASS: garage, fwupdate and push suites pass. Mutations (no `stop()` after a refused connect, back-off 40 s cap, no back-off, any status accepted) each make the push suite fail |
+| 2 | `make build` | `docs/tasks/evidence/T031/build.txt` | PASS: `garage-2.1.0.bin`, flash 44 %, RAM 64 % (< 75 %) |
+| 3a | Migration on real flash | `bench/flash-2.0.6.txt`, `bench/settings-2.0.6.txt`, `bench/update-2.1.0.txt`, `bench/settings-2.1.0.txt` | PASS: 2.0.6 over USB, `make update` to 2.1.0; name, WiFi, token, timings, night level, display unchanged; `hub_url` empty, push `off` |
+| 3b | A light toggle reaches a LAN listener within 1 s | `bench/toggle.txt` | PASS: 10 commands, 0.22-0.60 s, right token, `device_id` and rev |
+| 3c | Refused / connect timeout / 5 s answer: page and `/state` keep answering, `fails` grows, no reset | `bench/failing-*.txt`, `bench/failing-summary.txt`, `bench/baseline.txt` | PASS: 447 state reads and 45 pages, all 200 (state max 2.3 s, page max 5.7 s once; push off: 1.1 s and 3.6 s); `fails` 1→8; `reset_reason` `pin` before and after, uptime 856 s over 12 min |
+| 3d | `make update` after 20+ failures | `bench/update-after-failures.txt` | PASS: 21 failed pushes, then 2.1.0 → 2.1.0 worked |
+| — | Simulator contract (README changed) | `docs/tasks/evidence/T031/simulator.txt` | PASS: 155 passed, lint clean |
+
+### Decisions
+
+- No "firmware update running" off condition (deviation): `POST /firmware` downloads, answers and reflashes
+  inside one `http::loop()` call, so `push::loop()` never runs during an update; a flag would be dead code.
+- The push runs only while the web server is idle (`http::busy()`), so an attempt never splits a request.
+- A new `hub_url` or token resets the back-off and is pushed to at once (a platform that provisions or
+  takes over the board gets its state immediately).
+- Bench setup: the dev stack was stopped for the checks and started again afterwards; the bench token was
+  decrypted from the dev database into a private scratchpad file, never printed; listener on this
+  computer (10.1.3.13:8071); `hub_url` is empty again at the end; the bench stays on 2.1.0.
+
+## QA — APPROVED (round 1)
+
+**Date**: 2026-12-15
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | `make test`: garage, fwupdate and push host suites (`-Wall -Wextra`, no warnings) | `docs/tasks/evidence/T031/qa/test.txt` | PASS |
+| 2 | Coverage of `push.cpp` by the host tests (gcov) | `docs/tasks/evidence/T031/qa/coverage.txt` | PASS: 100 % of 93 lines |
+| 3 | `make build`: 2.1.0, RAM < 75 %; no warnings from the sketch's own sources | `docs/tasks/evidence/T031/qa/build.txt`, `build-sketch-warnings.txt` | PASS: `garage-2.1.0.bin`, flash 44 %, RAM 64 % |
+| 4 | Full platform suite (`make qa`: linters, backend 854, frontend 316, simulator 155) | `docs/tasks/evidence/T031/qa/platform-qa.txt` | PASS |
+| 5 | Migration on real flash (2.0.6 over USB, then `make update` to 2.1.0) | `bench/flash-2.0.6.txt`, `bench/settings-2.0.6.txt`, `bench/flash-2.1.0-recover.txt`, `bench/settings-after-recover.txt` | NEEDS USER: not re-executable from the bench's current flash (see observation 1). Host test `garage_test.cpp:624` covers GAR2 → GAR3; the implementer's run from a GAR2 flash is in `docs/tasks/evidence/T031/bench/` |
+| 6 | Light toggle reaches a LAN listener within 1 s, right token, `device_id`, latest `rev` | `bench/toggle-cmds.txt`, `bench/toggle-listener.txt`, `bench/toggle2-summary.txt` | PASS: run 2, 10/10 at 0.22-0.24 s from sending the command (0.08 s after its answer). Run 1: 8/10 under 1 s; the two at 1.10 and 1.25 s are the command's own slow answer (0.96 / 1.17 s at RSSI -89), the push left ≤ 0.14 s after it |
+| 7 | Refused / connect timeout (10.1.3.250) / listener answering after 5 s: `/state` and the page keep answering, `fails` grows, no reset | `bench/phases-start.txt`, `bench/phases-summary.txt`, `bench/phase-*.txt`, `bench/listener-slow.txt`, `bench/pages-summary.txt` | PASS: 262 `/state` reads all 200 (p95 0.94-1.20 s, max 5.6 s; push off: max 0.67 s); `fails` 6-7 per phase with the 5/10/20/40/60 s spacing visible in the slow listener's log; page with push timing out 45/45 complete (max 5.8 s; push off 49/49, max 3.8 s); `reset_reason` `software` and uptime continuous 22:40 → 23:04 (24 min) |
+| 8 | `make update` (2.1.0 → 2.1.0) after 20+ failed pushes | `bench/update-after-failures.txt` | PASS: 29 failed pushes since boot, update done |
+| 9 | Bench left with `hub_url` empty, no token in evidence | `bench/settings-end.txt` | PASS |
+
+### Observations (non-blocking)
+
+1. **Downgrade loses the settings**: 2.0.6 flashed over a board whose two slots are GAR3 starts in setup
+   mode (no network), so going back from 2.1.0 to any 2.0.x needs the setup page or USB. Not stated in
+   README/NOTES ("no rollback" covers it only loosely); worth one line in NOTES (settings format, T030).
+   The bench was recovered by flashing this tree over USB; settings intact.
+2. After a new target while failing, `/state.push` reads `{"state":"failing","fails":0}` until the next
+   attempt (seen in the pushed bodies, `rev` 2 and 40): `fails` is reset but `st` is not. Cosmetic.
+3. `NEXT_SESSION.md` still says the bench runs 2.0.7; it runs 2.1.0.
+4. The dev platform provisions the bench with `hub_url` `http://172.31.251.10:8000/...` (a Docker network
+   address the board cannot reach), so the bench's push fails while the dev stack runs. Backend side
+   (T035/T037), not this task.
+5. During the failure phases 3 page loads stalled at curl's 15 s limit (1024 / 2460 / 13524 of 21003
+   bytes); two of them with no push in flight (listener log), none in the control runs; attributed to the
+   bench's link (RSSI -87 to -89), not to the push.
+6. `.claude/skills/dev-workflow/SKILL.md` is outside the task's file list (doc correction about
+   `make update` from Claude's shell, confirmed by check 8). `http.cpp` (`busy()`, `/state.push`) has no
+   host test, as before; covered by checks 6-7.
+7. An empty, untracked `devices/devices/garage-iot-controller/` directory exists in the working tree.

@@ -8,7 +8,9 @@ The user wants answers in Spanish (code and repository text in English).
 - **Garage board** (`garage-3562d4`, `http://10.1.3.103/`): in production with the new wiring, runs 2.0.6
   (release `garage-v2.0.6`). Installation checks: NOTES, "Garage installation".
 - **Bench board** (`garage-33ad84`, `/dev/ttyACM0`, `http://10.1.3.114/`, DHCP): nothing wired, A0 floating
-  (~200). Door commands can be tested freely. Runs 2.0.7 (the update check's fix, checked there on 2026-12-15).
+  (~200). Door commands can be tested freely. Runs 2.1.0 (the state push, checked there on 2026-12-15; `hub_url`
+  empty when the dev stack is down: the dev platform sets it to its Docker-internal address, which the board
+  cannot reach, until T037 points `DEV_DEVICE_BASE_URL` at this computer).
 - Updates: from the platform (`platform/`, the Firmware section of a device's page), `tools/update.sh <ip>` over the
   network (token from `$GARAGE_TOKEN` or asked), or USB for the bench. The platform's update was checked
   on the bench board on 2026-12-03 (2.0.6 → test build → 2.0.6), after a fix: the WiFi module needs the

@@ -6,6 +6,7 @@
 #include "fwupdate.h"
 #include "json.h"
 #include "net.h"
+#include "push.h"
 #include "settings.h"
 #include "watchdog.h"
 #include "web.h"
@@ -87,8 +88,7 @@ using api::esc;
 // The state with the live network and push values (api::stateJson writes it).
 size_t currentState(char* out, size_t n) {
   const api::Network wifi{net::ip(), net::rssi(), net::ssid()};
-  const api::Push push{"off", 0};  // the push loop is not there yet
-  return api::stateJson(out, n, garage::state(), display::enabled(), wifi, push);
+  return api::stateJson(out, n, garage::state(), display::enabled(), wifi, push::status());
 }
 
 void respondState() { respondJson(200, currentState(body, sizeof body)); }
@@ -435,6 +435,8 @@ void finish() {
 }  // namespace
 
 void begin() { server.begin(); }
+
+bool busy() { return active; }
 
 void loop() {
   if (!net::connected()) {

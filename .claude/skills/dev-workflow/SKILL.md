@@ -42,11 +42,11 @@ make shell                          # a shell in the image
 | Garage (production) | `garage-3562d4` | `http://10.1.3.103/` | Read-only (`GET`). Anything else: ask the user |
 | Bench | `garage-33ad84` | `http://10.1.3.114/` (DHCP), `/dev/ttyACM0` | Free: flash, door commands, settings |
 
-`make update` does not work from Claude's sandboxed shell (the board cannot reach the script's
-temporary HTTP server: `server_unreachable`). The user runs it from a terminal (`make update ip=<ip>`
-asks for the token), or with `! GARAGE_TOKEN="$(cat <token file>)" make update ip=<ip>` from the
-assistant's prompt, which has no terminal to ask in; the bench board can also be flashed over USB
-(`make upload`).
+`make update` runs from Claude's shell too (bench board, 2026-12-15: `GARAGE_TOKEN=... make update ip=<ip>`, the
+script's server on port 8070 of this computer); the bench board's token is in the dev platform's database
+(decrypt it into a private file, never print it). The user runs it against the production board from a
+terminal (`make update ip=<ip>` asks for the token). If it answers `server_unreachable`, this computer's
+firewall blocks incoming port 8070; the bench board can also be flashed over USB (`make upload`).
 
 The bench board has nothing wired; A0 floats (~200). Jumper tables are in the garage `NEXT_SESSION.md`.
 
