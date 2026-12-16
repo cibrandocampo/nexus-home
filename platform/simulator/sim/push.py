@@ -8,7 +8,8 @@ As the firmware:
 - any 2xx is a success (the platform answers 202 to pushes it ignores during an update);
 - back-off 5, 10, 20, 40, then 60 simulated seconds; `fails` counts consecutive failures (0 after
   a success, saturates at 65535); `state` is `ok`, `failing`, or `off` without a hub URL or a token
-  and while the board is silent (restarting, flashing, offline);
+  and while the board is silent (restarting, flashing, offline); coming back from off, or with a new
+  hub URL or token, starts over: the current state is pushed at once, without a back-off;
 - one attempt is bounded (1 s), like the board's.
 
 A test hook pauses it (`/sim/push_pause`): nothing is sent until `/sim/push_resume`, as pushes lost
@@ -40,6 +41,7 @@ class Pusher:
         self.fails = 0
         self.status = "off"
         self.next_at = 0.0
+        self.target: tuple[str, str] | None = None  # hub URL and token pushed to
 
     def off(self) -> bool:
         d = self.device
@@ -55,10 +57,15 @@ class Pusher:
         return pending and self.device.now() >= self.next_at
 
     async def step(self) -> None:
-        """One turn of the loop: an attempt when one is due."""
-        if self.off():
+        """One turn of the loop: an attempt when one is due (push.cpp loop)."""
+        if self.off():  # a fresh start when it comes back: the current state is pushed at once
             self.status = "off"
+            self._start_over()
             return
+        target = (self.device.settings.hub_url, self.device.settings.token)
+        if target != self.target:  # another platform or token: pushed to at once, no back-off
+            self.target = target
+            self._start_over()
         if not self.due():
             return
         d = self.device
@@ -82,6 +89,12 @@ class Pusher:
             self.status = "failing"
             wait = BACKOFF_S[min(self.fails, len(BACKOFF_S)) - 1]
             self.next_at = d.now() + wait / d.speed
+
+    def _start_over(self) -> None:
+        self.pushed_rev = None
+        self.retry = False
+        self.fails = 0
+        self.next_at = 0.0
 
     async def _post(self, url: str, token: str, body: dict) -> bool:
         async with httpx2.AsyncClient(

@@ -158,12 +158,14 @@ test('a board that stops answering shows offline, then online again', async ({ p
   await expect(card(page).getByText('Online')).toBeVisible();
 
   // Real seconds (the simulator's speed does not apply here): long enough to see offline, which the
-  // platform notices after about 10 s (three polls that time out), short enough to come back.
-  await hook(page.request, 'offline', { seconds: 25 });
+  // platform notices within about 20 s for a board that pushes (its next heartbeat, HEARTBEAT_S 10,
+  // then three reads that time out), short enough to come back.
+  test.setTimeout(120_000);
+  await hook(page.request, 'offline', { seconds: 40 });
 
-  await expect(card(page).getByText(/^Offline, last seen /)).toBeVisible({ timeout: 30_000 });
+  await expect(card(page).getByText(/^Offline, last seen /)).toBeVisible({ timeout: 38_000 });
   await expect(card(page).getByRole('button', { name: 'Turn on' })).toBeDisabled();
-  await expect(card(page).getByText('Online')).toBeVisible({ timeout: 30_000 });
+  await expect(card(page).getByText('Online')).toBeVisible({ timeout: 40_000 });
 });
 
 test('an administrator changes the light time and the token; the board keeps working', async ({

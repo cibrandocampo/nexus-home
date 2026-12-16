@@ -168,3 +168,15 @@ root `README.md` roadmap line, the plan's status.
   `platform-v1.0.0` (on #39; #40 and #41 come after it and sit under Unreleased).
 - `platform/docs/configuration.md` and the garage `README.md` are listed in the task but unchanged. They
   already cover `HEARTBEAT_S`, the IPv4 `DEVICE_BASE_URL` and `hub_url` (from T035 and T030/T031).
+
+### After QA: the PR's first CI run (E2E red)
+
+- `devices.spec.js` "offline, then online again" failed on CI: a pushing board is noticed offline only
+  from its next heartbeat (HEARTBEAT_S 10) plus three reads that time out (3 s each), about 20 s, and the
+  board stayed silent only 25 s. The spec now keeps it silent 40 s (test timeout 120 s).
+- That left the simulator with a divergence from `push.cpp` that `push.spec.js` then hit: after a silent
+  spell the simulator never pushed again without a new `rev`, so it reported push `off` while answering
+  (`push.cpp` forgets what it pushed while off and pushes at once when back). Also, a new `hub_url` or
+  token did not skip the back-off as in `push.cpp`. Both fixed in `sim/push.py`, with two tests that fail
+  without the fix (158 simulator tests pass); `test_fails_saturate` now sets its hub first.
+- Evidence: `docs/tasks/evidence/T037/e2e-ci-fix1.txt`, `e2e-ci-fix2.txt`: 33/33 twice.

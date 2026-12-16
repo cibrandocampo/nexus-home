@@ -13,7 +13,7 @@ deployed.
 - `sim/push.py` pushes the state to the stored `hub_url` like `firmware/push.cpp` (2.1.0): on every `rev`
   change, back-off 5, 10, 20, 40, then 60 s (scaled by `SIM_SPEED`) and retry of the current state until
   one push succeeds, any 2xx a success, `push: {state, fails}` in `/state`; off without a hub URL or a
-  token and while the board is silent.
+  token and while the board is silent; when it is back, or with a new hub URL or token, it pushes at once.
 - `sim/app.py` routes like `http.cpp`: same paths, methods, order of checks (method, origin, token) and
   error envelope.
 

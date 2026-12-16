@@ -203,7 +203,9 @@ def test_an_error_answer_is_a_failure(board, hub, status):
 def test_fails_saturate(board, hub):
     connect(board)
     hub.status = 500
+    step(board)  # the first push to this hub, failed
     board.device.pusher.fails = push.FAILS_MAX
+    board.wait(60)
     step(board)
     assert board.state()["push"]["fails"] == push.FAILS_MAX
 
@@ -231,6 +233,35 @@ def test_push_is_off_while_the_board_is_silent(board, hub):
     board.wait(11)
     step(board)
     assert len(hub.received) == 1
+
+
+def test_back_from_silence_it_pushes_again_without_a_change(board, hub):
+    # As push.cpp: going off forgets what was pushed, so the platform hears from the board as soon
+    # as it answers again, even with the same rev (it may have marked it offline meanwhile).
+    connect(board)
+    step(board)
+    assert len(hub.received) == 1
+    board.hook("offline", json={"seconds": 10})
+    step(board)
+    board.wait(11)
+    step(board)
+    assert len(hub.received) == 2
+    assert hub.received[1]["state"]["rev"] == hub.received[0]["state"]["rev"]
+    assert board.state()["push"] == {"state": "ok", "fails": 0}
+
+
+def test_a_new_hub_url_is_pushed_to_at_once(board, hub):
+    connect(board)
+    hub.status = 500
+    for _ in range(4):  # a 40 s back-off ahead
+        board.wait(60)
+        step(board)
+    assert board.device.pusher.fails == 4
+    hub.status = 202
+    connect(board, "http://10.1.1.21:8000/api/devices/push/fedcba9876543210")  # taken over
+    step(board)
+    assert len(hub.received) == 1
+    assert board.state()["push"] == {"state": "ok", "fails": 0}
 
 
 def test_a_restart_clears_the_push_status_and_pushes_again(board, hub):
