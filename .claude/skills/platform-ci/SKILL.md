@@ -72,8 +72,9 @@ Pushes only when **all** hold: secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN
 - `.github/dependabot.yml`: weekly PRs for pip (`/platform/backend`, `/platform/simulator`; then run `make lock` on the branch:
   requirements are hashed), npm (`/platform/frontend`, `/platform/e2e`), Docker and compose images (one
   grouped PR across `/platform`, `/platform/dev`, `/platform/e2e`; Dockerfiles also `/platform/simulator`) and actions; ESLint majors are held
-  until eslint-plugin-jsx-a11y supports them. Bump the Playwright image in `e2e/Dockerfile` together with
-  `@playwright/test`.
+  until eslint-plugin-jsx-a11y supports them. The Playwright image is ignored by the Docker entry: on the
+  `@playwright/test` PR (red end-to-end until then), bump the image tag in `e2e/Dockerfile` to the same
+  version on its branch.
 
 - `garage-release.yml` (tags `garage-v*`): checks the tag equals `FW_VERSION`, runs the garage host
   tests and build in the toolchain image, makes the `.ota` and `SHA256SUMS`, and publishes a GitHub

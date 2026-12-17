@@ -37,6 +37,8 @@ updates:
       lint-and-test:
         patterns: ["eslint*", "@eslint/*", "prettier", "vitest", "@vitest/*", "@testing-library/*"]
 
+  # The Playwright runner image (e2e/Dockerfile) must match @playwright/test: its PR from this entry
+  # fails end-to-end until the image tag in e2e/Dockerfile is bumped on the same branch.
   - package-ecosystem: npm
     directory: /platform/e2e
     schedule:
@@ -46,6 +48,9 @@ updates:
     directories: ["/platform", "/platform/dev", "/platform/e2e", "/platform/simulator"]
     schedule:
       interval: weekly
+    # Bumped by hand with @playwright/test (npm entry above): a PR of its own would always fail.
+    ignore:
+      - dependency-name: "mcr.microsoft.com/playwright"
     groups:
       images:
         patterns: ["*"]
