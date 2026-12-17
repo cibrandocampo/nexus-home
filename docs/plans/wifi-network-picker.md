@@ -38,10 +38,10 @@ Decided by Claude (defaults, said to the user):
 |-------|----------|-----|
 | Own scan reader | Send `AT+WIFISCAN` and read the module's UART (`Serial2`, the one `ModemClass modem` wraps) directly, line by line into a fixed 128-byte buffer; **not** `WiFi.scanNetworks()` nor `modem.write()` | `modem.write` reads the whole reply into a `std::string` that grows by doubling: with ~70 access points in range the peak exceeds the ~10 KB heap and the board aborts (in setup mode before the watchdog runs). An empty scan answers a bare `OK`, which `modem.write` waits on for its full 10 s timeout. The library keeps only the 10 strongest access points before removing duplicates. An own reader uses no heap, recognises the empty answer and dedupes first |
 | Reading the reply to its end | `Serial2` is emptied before the command. The reader accepts only `+WIFISCAN: <len>|` followed by **exactly `<len>` bytes** and `OK`, or a bare `OK` right after the command (0 networks), and always reads the whole reply (parsing only what fits in the 20-slot table). A hard limit of 12 s (the module's own scan wait is 10 s) only guards against a dead module | The module stays silent until its scan ends, up to 10 s: giving up early would leave a late reply of up to ~4 KB on the 512-byte UART buffer and break the next AT command (the board drops off WiFi or cannot start its setup network). Counting bytes, not looking for an `OK` line, because an SSID can contain `\r\nOK\r\n` |
-| Station mode for the scan | The **boot** scan in setup mode sends `AT+MODE=1` first; a "Scan again" with the setup network up leaves the mode alone (the module enables its station side itself) and sends `AT+MODE=2` after | After the setup page's Restart only the main chip resets, so the module may still be in AP mode; `AT+MODE=1` with the setup network up would close it under the phone's request |
+| Station mode for the scan | The **boot** scan in setup mode sends `AT+WIFIMODE=1` first; a "Scan again" with the setup network up leaves the mode alone (the module enables its station side itself) and sends `AT+WIFIMODE=2` after | After the setup page's Restart only the main chip resets, so the module may still be in AP mode; `AT+WIFIMODE=1` with the setup network up would close it under the phone's request |
 | One endpoint | `GET /api/v1/networks` in both modes: no token in setup mode (as `GET /settings`), token in normal mode; other methods answer 405 | Same answer and page code in both modes |
 | Answer | `{"networks": [{"ssid": "home", "rssi": -58, "secure": true}, …], "age_s": 3}`, strongest first; `age_s` is how old the list is | The page needs only name, signal and open/protected |
-| Cache | A new scan only if the last is older than 10 s (or none); otherwise the cached list | A scan blocks the board for seconds; repeated taps must not stack scans |
+| Cache | Normal mode: a new scan only if the last is older than 10 s (or none); otherwise the cached list. Setup mode: only the boot scan, plus `?scan=1` if "Scan again" is built (same 10 s limit) | A scan blocks the board for seconds; repeated taps must not stack scans |
 | Passwords | Both pages **always send `wifi_password`**, empty when nothing was typed (the field is hidden and empty for an open network). The firmware already does the rest: same SSID + `""` keeps the stored password, a new SSID + `""` saves an open network. The page also requires a password for a **protected network other than the current one** | Today the pages leave the password out when the field is empty and a password is stored, so a new open or hidden network would keep the old password and the join would fail |
 | Version | Firmware **2.2.0** (new endpoint, existing ones unchanged) | Minor: additive API |
 
@@ -58,8 +58,8 @@ New module `scan.h/.cpp` (WiFi network list), beside `net`:
   **last four fields from the right**, so an SSID containing ` | ` is kept whole; rejects lines whose BSSID is
   not 17 characters (as the library), empty SSIDs (hidden networks) and SSIDs over 32 bytes; `secure` is false
   only for `open`; keeps one entry per SSID with the best RSSI, and the 20 strongest.
-- `scan::run(now)`: for the boot scan `AT+MODE=1` first, through `modem.write()` as `readMac()` does (it
-  consumes its own `OK`; so does the `AT+MODE=2` after "Scan again"); then empties `Serial2`, sends
+- `scan::run(now)`: for the boot scan `AT+WIFIMODE=1` first, through `modem.write()` as `readMac()` does (it
+  consumes its own `OK`; so does the `AT+WIFIMODE=2` after "Scan again"); then empties `Serial2`, sends
   `AT+WIFISCAN` and reads
   through a byte source interface (the UART on the board, a string in the host tests): the `<len>|` prefix,
   then exactly `<len>` bytes split into lines in the 128-byte buffer (longer lines are skipped), then `OK`;
@@ -74,13 +74,14 @@ Wiring:
 
 - **Setup mode** (`net::startSetupNetwork`): `scan::run()` just before `WiFi.beginAP()`. It runs inside
   `net::begin()`, before `watchdog::begin()`; that is acceptable now because the scan is time-bounded and uses
-  no heap. A failed or empty scan is not an error: the page shows "Other network…" only.
+  no heap. A failed or empty scan is not an error: the page shows "Other network…" only. In setup mode a plain
+  `GET /api/v1/networks` **never scans** (the setup network is up): it answers the boot list, failed or not.
 - **Normal mode**: `GET /api/v1/networks` with the bearer token calls `scan::get()`, then answers. (No request
   is served during a WiFi switch trial: the board is offline then.)
 - `http.cpp`: route `networks` placed **before** the setup-mode block (as `settings && get` is), GET only.
 - If the probe shows a scan works with the setup network up (and the phone stays connected): in setup mode,
-  `GET /api/v1/networks?scan=1` forces a new scan (same 10 s limit) without `AT+MODE=1`, followed by
-  `AT+MODE=2`, and the page shows "Scan again". The probe checks that the setup network and the phone survive
+  `GET /api/v1/networks?scan=1` forces a new scan (same 10 s limit) without `AT+WIFIMODE=1`, followed by
+  `AT+WIFIMODE=2`, and the page shows "Scan again". The probe checks that the setup network and the phone survive
   that. Otherwise there is no parameter and no button.
 - `FORCE_SETUP` (test builds only, default 0): `firmware.ino` treats the setup pin as jumpered. Never set in
   `tools/build.sh` releases.
@@ -150,8 +151,8 @@ Password  [ ••••••••  ] [Show]              ← hidden for an op
 ## Implementation order
 
 1. **`FORCE_SETUP` flag and bench probe** (bench board, USB test builds, serial log): raw `AT+WIFISCAN`
-   replies captured (become test fixtures), empty-scan answer, duration, `AT+MODE?` after a setup Restart, scan
-   with the AP up (and `AT+MODE=2` after it), link drop and ping while scanning as a station, AT commands right
+   replies captured (become test fixtures), empty-scan answer, duration, `AT+WIFIMODE?` after a setup Restart, scan
+   with the AP up (and `AT+WIFIMODE=2` after it), link drop and ping while scanning as a station, AT commands right
    after a scan. Results in NOTES; they settle "Scan again" and the blocking numbers.
 2. **Firmware scan module and endpoint** (reader and parser host-tested; route; boot scan; 2.2.0).
 3. **Pages**: setup page and Settings picker with the password rules.
@@ -195,7 +196,7 @@ Refuter, first pass (2026-12-17): **REFUTED**, ten objections, all taken into th
 | O1 | `modem.write` reads the whole reply into a doubling `std::string`; ~70 access points exhaust the ~10 KB heap and abort the board, in setup mode before the watchdog | Own heap-free UART reader with a fixed line buffer and a deadline |
 | O2 | An empty scan answers a bare `OK`, which `modem.write` waits on for 10 s | The own reader treats `OK` as 0 networks |
 | O3 | An open network chosen with the password hidden keeps the old password; a new protected network with an empty field saves an empty password | Password rules in Decisions; an open-network join in the user's checks |
-| O4 | After a setup Restart the module may still be in AP mode, so "right after `readMac()`" is not station mode | `AT+MODE=1` before the setup scan; probe covers setup → Restart → setup |
+| O4 | After a setup Restart the module may still be in AP mode, so "right after `readMac()`" is not station mode | `AT+WIFIMODE=1` before the setup scan; probe covers setup → Restart → setup |
 | O5 | The simulator's contract test would not fail, and the simulator has no setup mode | Simulator dropped (user, 2026-12-17) |
 | O6 | "No scan during a trial" can never happen (no HTTP while trying) and `http.cpp` is not host-compiled | Rule dropped; cache lives in `scan.cpp` with injected clock and byte source |
 | O7 | In the setup branch any non-POST answers 405 | Route placed before the setup block |
@@ -204,13 +205,13 @@ Refuter, first pass (2026-12-17): **REFUTED**, ten objections, all taken into th
 | O10 | Setup-mode checks need the jumper and a phone | `FORCE_SETUP` test flag for the probe; phone checks marked as the user's |
 
 Second pass (2026-12-17): **REFUTED**, five objections, all taken into the plan. Confirmed sound: reading
-`Serial2` beside `ModemClass` (no input buffer of its own), the 128-byte line buffer, `AT+MODE=1` before
+`Serial2` beside `ModemClass` (no input buffer of its own), the 128-byte line buffer, `AT+WIFIMODE=1` before
 `beginAP()`, the server side of the password rules, the route placement.
 
 | # | Objection | Resolution |
 |---|-----------|------------|
 | P1 | A 6 s limit with a quiet-period drain leaves the module's late reply (it is silent until its scan ends, up to 10 s) on the 512-byte UART buffer and breaks the next AT command | Always read the reply to its end by its `<len>` prefix; 12 s guard only against a dead module |
-| P2 | `AT+MODE=1` on every setup scan would close the setup network during "Scan again" | `AT+MODE=1` only for the boot scan; "Scan again" leaves the mode, then `AT+MODE=2` |
+| P2 | `AT+WIFIMODE=1` on every setup scan would close the setup network during "Scan again" | `AT+WIFIMODE=1` only for the boot scan; "Scan again" leaves the mode, then `AT+WIFIMODE=2` |
 | P3 | With a stored password the pages leave out an empty `wifi_password`, so "Other network…" with a new open SSID keeps the old password | Both pages always send `wifi_password` |
 | P4 | Looking for an `OK` line stops early on an SSID containing `\r\nOK\r\n`; a stale `OK` reads as 0 networks | UART emptied before the command; reply read by byte count |
 | P5 | The polling claim ("never three failures") was wrong in its premise and not guaranteed | Blocking section rewritten with both numbers |
@@ -221,5 +222,9 @@ both taken in:
 
 | # | Objection | Resolution |
 |---|-----------|------------|
-| Q1 | A raw `AT+MODE=1` would leave its `OK` unread, and the reader would take it as "0 networks" | Mode commands go through `modem.write()`; then the UART is emptied; host test with a stale `OK` before the reply |
+| Q1 | A raw `AT+WIFIMODE=1` would leave its `OK` unread, and the reader would take it as "0 networks" | Mode commands go through `modem.write()`; then the UART is emptied; host test with a stale `OK` before the reply |
 | Q2 | The setup page's "Leave empty to keep the saved password" hint becomes wrong for another network | Hint and Settings placeholder reworded per case |
+
+Task-series refutation (2026-12-17) changed two plan points: the module's mode command is `AT+WIFIMODE`
+(`_MODE` in WiFiS3's `WiFiCommands.h`), not `AT+MODE`; and in setup mode a plain `GET /networks` never scans
+(otherwise a page load more than 10 s after boot would scan with the setup network up).
