@@ -15,9 +15,10 @@ The user wants answers in Spanish (code and repository text in English).
   network (token from `$GARAGE_TOKEN` or asked), or USB for the bench. The platform's update was checked
   on the bench board on 2026-12-03 (2.0.6 → test build → 2.0.6), after a fix: the WiFi module needs the
   download's `Content-Length` header spelled exactly so (README, "Limits of the WiFi module firmware").
-- **Light level logger**: `build/lightlog/log_light.sh` (detached, every 30 s) writes `build/lightlog/light.csv`.
-  In a few days: read the midday level with the door closed and adjust the night level (700 now) from the web.
-  Stop the logger afterwards.
+- **Light level logger**: `build/lightlog/log_light.sh` (every 30 s) writes `build/lightlog/light.csv`. The
+  first run (host shell) died after two hours on 2026-11-19, with no midday data; restarted on 2026-12-17 in the
+  container `garage-lightlog` (`--restart unless-stopped`). In a few days: read the midday level with the door
+  closed and adjust the night level (700 now) from the web. Then `docker rm -f garage-lightlog`.
 - `firmware/secrets.h` is no longer used; the git-ignored file may still exist with old credentials: do not
   print it.
 
