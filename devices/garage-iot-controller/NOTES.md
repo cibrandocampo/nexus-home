@@ -206,6 +206,39 @@ the firmware misbehaves, stay on v2 and fix it: the wiring is already the new on
   the board counts a failure and retries with the current state, the same `rev` or a newer one, which
   the platform's `rev` rule takes as a repeat or a change.
 
+### WiFi scan (probe, 2026-12-18)
+
+Bench board, `test/bench/scan_probe/scan_probe.ino` (T038, raw log in `docs/tasks/evidence/T038/probe.log`),
+module firmware **0.6.0**, scans **not connected** to any network (connected-station numbers: T039).
+
+- **Reply format confirmed**: `+WIFISCAN: <len>|` + exactly `<len>` bytes of `SSID | BSSID | RSSI | CHANNEL |
+  SECURITY\r\n` lines + `OK\r\n`, in the module's order (strongest first). Security strings seen: `WPA2`, `WPA3`,
+  `WPA+WPA2`. Anonymised replies: `test/fixtures/wifiscan_station.txt`, `wifiscan_ap.txt`.
+- In range: 5 distinct networks as 9-12 access points (a mesh repeats the same 3 SSIDs on 3 channels), replies of
+  457-606 bytes. Not stable between scans: one access point of -92 dBm comes and goes.
+- **Duration**: 6257-6266 ms per station scan (9 scans), 6681-6691 ms with the access point up (4 scans, one in QA). The
+  module says nothing until the scan ends. The 12 s guard stands (the module's own wait is 10 s).
+- Empty (`OK\r\n`) or failed (`+WIFISCAN: 0|OK\r\n`) replies: not seen (there are always networks here); they
+  come from the bridge's `cmds_wifi_station.h` (`arduino/uno-r4-wifi-usb-bridge`) and stay host-tested only.
+- **Mode across a reset of the main chip** (`NVIC_SystemReset()` with the access point up, and the upload's reset):
+  the module keeps its mode, `AT+WIFIMODE?` = 2 before `modem.begin()`; `modem.begin()` (`AT+SOFTRESETWIFI`, sent
+  by the first library call) turns it into **3** (AP + station). After a station firmware it stays 1. A power cut
+  was not tried (the upload's reset only). So after the setup page's Restart the module is not in station mode:
+  the boot scan's `AT+WIFIMODE=1` is needed (`readMac()` only sets it when the MAC reads as zeros).
+- **Scan with the access point up works**: `WiFi.beginAP()` → 7 (listening), the module reports mode 3, the scan
+  returns the full list; `AT+WIFIMODE=2` after it answers `OK`, mode 2, and `AT+GETSOFTAPSSID?` still names the
+  access point. `WiFi.status()` reads 255 in mode 2 (the bridge reports the station side): the firmware never
+  reads it in setup mode (255 is also `WL_NO_MODULE`, which `net::begin()` checks: only at boot, never after a
+  "Scan again").
+- After a reset with the setup network up, the module still reports it listening (status 7, mode 3 after
+  `modem.begin()`). This happens today too (2.1.0), after every setup page Restart: **to check in T041** that a
+  board restarting in station mode does not leave the open setup network up.
+- `WiFi.firmwareVersion()` and `WiFi.status()` right after the scans: fine (no stale bytes).
+- **Decisions for T039**: "Scan again" in setup mode: **yes** (`?scan=1`, then `AT+WIFIMODE=2`); a phone staying
+  connected through it is T041's check. Reader guard: 12 s, confirmed.
+- `.noinit` RAM is not kept across `NVIC_SystemReset()` on this board (the bootloader overwrites it): the
+  probe keeps its boot marker in the VBATT backup registers (`R_SYSTEM->VBTBKR`).
+
 ### Event log
 
 - Ring buffer with the last 64 events in RAM (`LOG_SIZE`), served by `GET /api/v1/log` and shown on the

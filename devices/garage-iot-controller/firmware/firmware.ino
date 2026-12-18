@@ -9,6 +9,10 @@
 #include "settings.h"
 #include "watchdog.h"
 
+#ifndef FORCE_SETUP  // bench test builds only (make upload flags=-DFORCE_SETUP=1): setup mode without the jumper
+#define FORCE_SETUP 0
+#endif
+
 static void logChanges() {
   static uint32_t lastRev = 0;
   static uint32_t lastLog = 0;
@@ -33,7 +37,7 @@ void setup() {
   Serial.begin(115200);
   pinMode(cfg::PIN_SETUP, INPUT_PULLUP);
   delay(5);  // let the pull-up settle
-  const bool setupJumper = digitalRead(cfg::PIN_SETUP) == LOW;
+  const bool setupJumper = digitalRead(cfg::PIN_SETUP) == LOW || FORCE_SETUP;
   const net::Mode mode = setupJumper            ? net::Mode::Setup
                          : settings::configured() ? net::Mode::Station
                                                   : net::Mode::Unconfigured;

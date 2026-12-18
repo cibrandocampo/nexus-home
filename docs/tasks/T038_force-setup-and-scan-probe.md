@@ -125,3 +125,65 @@ Sequence, numbered in the log:
 | devices/garage-iot-controller/test/fixtures/wifiscan_station.txt | Create |
 | devices/garage-iot-controller/test/fixtures/wifiscan_ap.txt | Create (only if the AP-up scan returned networks) |
 | devices/garage-iot-controller/NOTES.md | Edit (probe section) |
+
+## Execution evidence
+**Date**: 2026-12-18
+**Files**:
+- `devices/garage-iot-controller/firmware/firmware.ino` — `FORCE_SETUP` (default 0) forces setup mode in bench test builds.
+- `devices/garage-iot-controller/test/bench/scan_probe/scan_probe.ino` — standalone probe: raw AT replies with timing, two boots.
+- `devices/garage-iot-controller/test/fixtures/wifiscan_station.txt`, `wifiscan_ap.txt` — anonymised raw replies; `.gitattributes` keeps their bytes (`-text`).
+- `devices/garage-iot-controller/NOTES.md` — "WiFi scan (probe, 2026-12-18)".
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | `make test` | evidence/T038/test.log | PASS (exit 0, all suites) |
+| 2 | Forced setup | evidence/T038/force_setup.log | PASS: `[net] setup page at http://192.168.4.1` |
+| 3 | Release build back | evidence/T038/release.log | PASS: `[net] connected, ip=10.1.3.114`, `/info` `sw_version` 2.1.0 = `FW_VERSION` |
+| 4 | `grep -n FORCE_SETUP tools/build.sh` | (no output, exit 1) | PASS |
+| 5 | Probe | evidence/T038/probe.log | PASS: boot 1 steps 1-6, boot 2 steps 1-3 (boot, mode, library calls), `probe done`; library calls fine on both |
+| 6 | Fixtures | evidence/T038/fixtures.log (script `fixtures.py`) | PASS: `<len>` exact (493, 448), 0 non-matching lines |
+| 7 | NOTES | NOTES.md section | PASS: both decisions, no real SSID |
+
+### Decisions
+- **Boot marker in `VBTBKR`, not `.noinit`**: the first probe run showed `.noinit` RAM cleared by every reset
+  (the UNO R4 bootloader), so the probe reset itself in a loop until the capture timed out. The marker now sits in
+  the last bytes of the VBATT backup registers (PRCR unlocked around the write); the probe stops without resetting
+  if it cannot read it back.
+- **Mode read twice per boot**: before and after `modem.begin()`, because `modem.begin()` sends `AT+SOFTRESETWIFI`,
+  which changes the mode (2 → 3). The firmware always goes through it first, so the "after" value is what it sees.
+- **Access point check**: `WiFi.status()` reads 255 in mode 2, so the probe also asks `AT+GETSOFTAPSSID?`; the access
+  point is still named after `AT+WIFIMODE=2`. (`AT+IPSOFTAP?` answers `ERROR` in this form: left in the log, not used.)
+- Boot numbering: boot 2 prints its steps as 1-3 (boot, module mode, library calls) = the task's steps 1, 2 and 5.
+- Power cut not tried: the upload's reset is the "boot 1" (NOTES says so).
+- "Scan again": **yes** for T039.
+
+## QA — APPROVED (round 1)
+
+**Date**: 2026-12-18
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | `make test` (all host suites) | `docs/tasks/evidence/T038/qa/test.txt` | PASS |
+| 2 | `make build` (tests + release compile, `dist/garage-2.1.0.bin`) | `docs/tasks/evidence/T038/qa/build.txt` | PASS |
+| 3 | Probe sketch compiles (`--warnings all`, no warning in the sketch); `FORCE_SETUP=1` firmware compiles | `docs/tasks/evidence/T038/qa/compile_probe_force.txt` | PASS |
+| 4 | `grep -n FORCE_SETUP tools/build.sh` prints nothing | `docs/tasks/evidence/T038/qa/build_sh_grep.txt` | PASS |
+| 5 | Probe re-run on the bench board: both boots, steps 1-6 / 1-3, `probe done`, library calls fine on both, results match NOTES | `docs/tasks/evidence/T038/qa/probe.raw.log` | PASS |
+| 6 | Forced setup: `[net] setup page at http://192.168.4.1`; 60 s more with no reset; board off the LAN | `docs/tasks/evidence/T038/qa/force_setup.log`, `force_setup_60s.log` | PASS |
+| 7 | Release build back: `[net] connected, ip=10.1.3.114`; `/info` `sw_version` 2.1.0 = `FW_VERSION`, id `garage-33ad84` | `docs/tasks/evidence/T038/qa/release.log` | PASS |
+| 8 | Fixtures, independent `python3 -I` check: `<len>` exact (493, 448), 0 non-matching lines, unique fake BSSIDs, only `\r\n`; bytes match the probe log's first station scan and the AP-up scan; `.gitattributes` `-text` effective | `docs/tasks/evidence/T038/qa/fixtures.txt`, `qa/check_fixtures.py` | PASS |
+| 9 | Privacy: no real SSID (the home network included) or real BSSID fragment in any tracked or untracked non-ignored file; no MAC other than `02:00:00:00:00:xx` in the changed files | `docs/tasks/evidence/T038/qa/privacy.txt` | PASS |
+| 10 | NOTES section: format, timings, modes, both decisions for T039 | NOTES.md review against `qa/probe.raw.log` | PASS |
+
+### Observations        (non-blocking)
+- `scan_probe.ino:218`: the reset condition is `boot == 1`, not `boot == 1 && fresh` as the task states; with a
+  stale marker of boots 0 it still resets only once, and a stored 255 wraps `boot` to 0 (runs without reset). The
+  "other value" case does not print the stored value. Harmless for a bench tool; tighten it if the probe is reused.
+- NOTES ranges are environment-dependent: this re-run's AP-up scan found 9 access points, 457 bytes (NOTES says
+  10-12, 505-606 bytes) and took 6681 ms (NOTES 6685-6691). Consider widening the ranges.
+- Fixture SSID mapping is per reply: the same real network is `net02` in one file and `net01`/`net03` in the other.
+  T039 tests must not assume names or BSSIDs match across the two fixtures.
+- For T039/T041: `WiFi.status()` in mode 2 returns 255, which is `WL_NO_MODULE` in WiFiS3, so any module check
+  after "Scan again" would misread it. Boot 2 (after the reset with the AP up) reports `WiFi.status() = 7`: the
+  setup access point is still up after a main-chip reset and `modem.begin()` leaves mode 3. Check that the open
+  setup network does not stay up once the board restarts in station mode. NOTES does not record this yet.
+- The bench board is back on the 2.1.0 release build (`/info` checked).
