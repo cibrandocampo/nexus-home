@@ -3,6 +3,7 @@
 #pragma once
 #include <Arduino.h>
 #include "garage.h"
+#include "scan.h"
 #include "settings.h"
 
 namespace api {
@@ -37,6 +38,10 @@ struct Info {
 
 // GET /api/v1/info.
 size_t infoJson(char* out, size_t n, const Info& i);
+
+// GET /api/v1/networks: the scanned networks, strongest first, and how old the list is (null: never
+// scanned successfully).
+size_t networksJson(char* out, size_t n, const scan::Table& t, uint32_t now);
 
 // Whether a settings POST changed anything that is saved, field by field (bytes after a string's
 // end may differ).

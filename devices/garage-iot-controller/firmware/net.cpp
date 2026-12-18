@@ -2,6 +2,7 @@
 #include "config.h"
 #include "garage.h"
 #include "http.h"
+#include "scan.h"
 #include "settings.h"
 #include <WiFiS3.h>
 
@@ -88,6 +89,9 @@ void onConnected() {
 void startSetupNetwork() {
   Serial.print("[net] setup mode: open network ");
   Serial.println(idStr);
+  // The networks for the setup page's picker, while the module is still free (bounded to ~12 s).
+  // Before the watchdog starts: acceptable, the scan cannot hang.
+  scan::run(true);
   if (WiFi.beginAP(idStr) != WL_AP_LISTENING) {
     Serial.println("[net] could not start the setup network");
     return;
@@ -102,7 +106,12 @@ void startSetupNetwork() {
 }
 
 void stationLoop(uint32_t now) {
-  const bool ok = WiFi.status() == WL_CONNECTED && WiFi.localIP() != IPAddress(0, 0, 0, 0);
+  const uint8_t st = WiFi.status();
+  // After a network scan (GET /networks) the module reports WL_SCAN_COMPLETED instead of WL_CONNECTED
+  // until the next connection event, while the link stays up (seen on the bench, NOTES "WiFi scan"); a
+  // real drop replaces it with a disconnected status. So it keeps an existing connection, never makes one.
+  const bool linked = st == WL_CONNECTED || (st == WL_SCAN_COMPLETED && up);
+  const bool ok = linked && WiFi.localIP() != IPAddress(0, 0, 0, 0);
   if (ok) {
     if (!up) {
       up = true;
@@ -118,7 +127,8 @@ void stationLoop(uint32_t now) {
     up = false;
     strcpy(ipStr, "0.0.0.0");
     garage::note(garage::Event::WifiDown);
-    Serial.println("[net] connection lost");
+    Serial.print("[net] connection lost, status ");
+    Serial.println(st);
   }
   if (trial && now - trialStart >= cfg::WIFI_TRIAL_S * 1000UL) {  // new network failed: go back
     trial = false;

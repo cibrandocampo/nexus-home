@@ -7,6 +7,7 @@
 #include "json.h"
 #include "net.h"
 #include "push.h"
+#include "scan.h"
 #include "settings.h"
 #include "watchdog.h"
 #include "web.h"
@@ -388,6 +389,12 @@ void handle(char* headEnd, const char* payload) {
   if (!strcmp(path, "settings") && get) {
     if (!setup && !authorized(headEnd)) return respondError(401, "unauthorized", "Missing or invalid bearer token");
     return respondSettings(nullptr);
+  }
+  if (!strcmp(path, "networks")) {  // both modes: the network pickers of the setup page and Settings
+    if (!get) return respondError(405, "method_not_allowed", "Use GET");
+    if (!setup && !authorized(headEnd)) return respondError(401, "unauthorized", "Missing or invalid bearer token");
+    const scan::Table& t = scan::get(millis(), setup, scan::scanAsked(query));  // may scan: the board answers nothing meanwhile
+    return respondJson(200, api::networksJson(body, sizeof body, t, millis()));
   }
   if (setup) {  // only the setup page works in setup mode
     if (!post) return respondError(405, "method_not_allowed", "Use POST");

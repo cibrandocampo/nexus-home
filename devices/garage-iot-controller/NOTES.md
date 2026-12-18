@@ -17,9 +17,9 @@ Rewrite the garage controller from scratch (Arduino UNO R4 WiFi, door + light bu
 
 | What | Status |
 |------|--------|
-| New firmware in `firmware/` | 2.1.0: pushes its state to the platform (`hub_url`, phase B). Builds for `arduino:renesas_uno:unor4wifi` (44 % flash, 64 % RAM). Checked on the bench board (2026-12-15), see "State push" |
+| New firmware in `firmware/` | 2.2.0: lists the WiFi networks it sees (`GET /api/v1/networks`, for the network pickers). Builds for `arduino:renesas_uno:unor4wifi` (45 % flash, 69 % RAM). 2.1.0 (state push) checked on the bench board on 2026-12-15, see "State push"; 2.2.0 on 2026-12-18, see "WiFi scan" |
 | Host test of the logic (`test/run.sh`) | **Passes** |
-| Garage board | In production since 2026-11-17 (`garage-3562d4`, 10.1.3.103, modem_fw 0.6.0, RSSI -77 to -83 dBm); runs 2.0.6 since 2026-11-27 (network update with `make update`). Installation checks done on 2026-11-19, see below |
+| Garage board | In production since 2026-11-17 (`garage-3562d4`, 10.1.3.103, modem_fw 0.6.0, RSSI -77 to -83 dBm); runs 2.1.0 since 2026-12-18 (network update with `make update`; 2.0.6 from 2026-11-27). Installation checks done on 2026-11-19, see below |
 | Web page | Works in the browser (reviewed 2026-11-19) |
 | Commit | Branch `garage-v2`, pushed; PR to `main` |
 | Old code (`src/`, Postman collection) | Deleted; recoverable from git |
@@ -236,6 +236,14 @@ module firmware **0.6.0**, scans **not connected** to any network (connected-sta
 - `WiFi.firmwareVersion()` and `WiFi.status()` right after the scans: fine (no stale bytes).
 - **Decisions for T039**: "Scan again" in setup mode: **yes** (`?scan=1`, then `AT+WIFIMODE=2`); a phone staying
   connected through it is T041's check. Reader guard: 12 s, confirmed.
+- **Connected station (2.2.0, T039)**: `[scan] … in 6683-6701 ms` (6 scans; the same before the fix below), the request answered in 6.8 s;
+  cached answers in 0.1-0.2 s. Ping every 0.2 s during three scans: about 2.6 s lost per scan, the rest late (up
+  to 4 s); `/state` right after each scan answered in 0.1 s; a 30 s light timer kept counting through them.
+- **After a scan the module reports `WL_SCAN_COMPLETED` (2), not `WL_CONNECTED`**, until the next connection
+  event, while the link stays up (the bridge's ESP32 core sets that status when a scan ends). The first 2.2.0
+  build took it for a lost connection after every scan: `[net] connection lost`, a reconnection of about 3 s,
+  push off meanwhile. `net.cpp` now keeps an existing connection on status 2 (never makes one from it) and logs
+  the status number on a real loss; 6 scans after the fix: no `connection lost`.
 - `.noinit` RAM is not kept across `NVIC_SystemReset()` on this board (the bootloader overwrites it): the
   probe keeps its boot marker in the VBATT backup registers (`R_SYSTEM->VBTBKR`).
 

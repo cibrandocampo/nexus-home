@@ -108,7 +108,7 @@ Plan: [docs/plans/wifi-network-picker.md](../plans/wifi-network-picker.md) · Br
 | ID | Title | Depends on | Status | QA |
 |----|-------|------------|--------|----|
 | T038 | `FORCE_SETUP` test flag and the WiFi scan probe | — | Completed | Approved |
-| T039 | Firmware: the scan module and `GET /api/v1/networks` (2.2.0) | T038 | Pending | — |
+| T039 | Firmware: the scan module and `GET /api/v1/networks` (2.2.0) | T038 | Completed | Approved |
 | T040 | The network picker on the setup page and in Settings | T039 | Pending | — |
 | T041 | Docs, bench checks and release prep for 2.2.0 | T040 | Pending | — |
 

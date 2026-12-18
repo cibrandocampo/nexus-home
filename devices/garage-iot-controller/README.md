@@ -216,6 +216,7 @@ Base path `/api/v1`. All answers are JSON.
 | POST | `/light/off` | Light off |
 | POST | `/light/toggle` | Toggle the light |
 | GET | `/settings` | Stored settings, without the WiFi password or the token (token required) |
+| GET | `/networks` | WiFi networks the board can see, for the network pickers (token required in normal mode; see "Networks") |
 | POST | `/settings` | Change settings: JSON body with any of `name`, `open_s`, `close_s`, `light_s`, `night_level`, `display` (true/false), `hub_url`, `token`, `wifi_ssid`, `wifi_password` |
 | POST | `/restart` | Restart the board; 409 `door_busy` while the door moves |
 | POST | `/setup` | Setup mode only, no token: save all settings from the setup page |
@@ -253,6 +254,33 @@ Base path `/api/v1`. All answers are JSON.
 - `push`: the state push to the platform (see "Push to the platform"): `state` is `off`, `ok` or `failing`,
   `fails` counts the failed pushes in a row (0 after a success). Like `light_level` and `wifi.rssi`, neither
   changes `rev`.
+
+### Networks
+
+```json
+{
+  "networks": [
+    {"ssid": "home", "rssi": -58, "secure": true},
+    {"ssid": "guests", "rssi": -71, "secure": false}
+  ],
+  "age_s": 3
+}
+```
+
+- Up to 20 networks, one per name (the best signal of its access points), strongest first. Hidden networks
+  are not listed. `secure` is `false` only for an open network. `age_s` is how old the list is; `null` with an
+  empty list when no scan has succeeded yet.
+- **Normal mode** (token required, 401 otherwise): a request scans unless the last scan is less than 10 s old,
+  then it gets that list.
+- **Setup mode** (no token): the board scans once at start-up, before its setup network starts, and a plain
+  request gets that list. `?scan=1` scans again (at most once every 10 s) with the setup network up: the setup
+  page's "Scan again".
+- Other methods: 405.
+- **A scan blocks the board for about 6.8 s** (6.7 s on the bench, connected or not): it answers no request
+  meanwhile, and its network link pauses (on the bench, ping lost about 2.6 s per scan and the rest of the
+  replies came up to 4 s late; the connection stays up). The door and light logic keeps running from its
+  timer. A board the platform polls (one not pushing to it) may count one or two failed polls during a scan,
+  and in the worst case show as offline for a moment.
 
 ### Event log
 
@@ -466,7 +494,8 @@ Limits of the WiFi module firmware (checked on the bench with module firmware 0.
 ## Tests
 
 - `make test` (`test/run.sh`) compiles the door and light logic, the watchdog, the settings storage, the
-  network update's URL check, the state push (against a scripted WiFi client) and the
+  network update's URL check, the state push (against a scripted WiFi client), the WiFi network list
+  (against the module's recorded scan replies) and the
   JSON readers for the PC and runs them against simulated inputs, time and flash.
 - `make smoke ip=<ip>` (`test/api_smoke.sh`, token from `$GARAGE_TOKEN`) checks a running device without
   moving the door.
@@ -491,6 +520,7 @@ firmware/
   watchdog.h/.cpp     hardware watchdog fed from the timer interrupt, reset reason
   fwupdate.h/.cpp     network update: URL check, download and reflash through the WiFi module
   push.h/.cpp         state push to the platform (hub_url): one bounded attempt per change, back-off
+  scan.h/.cpp         WiFi network list (GET /networks): own reader of the module's scan reply, 10 s cache
 tools/
   build.sh            tests + build -> dist/garage-<version>.bin
   make_ota.py         .bin -> .ota (Arduino's OTA format)
@@ -499,6 +529,9 @@ test/
   garage_test.cpp     host tests for the logic
   fwupdate_test.cpp   host tests for the update's URL check
   push_test.cpp       host tests for the state push
+  scan_test.cpp       host tests for the network list (parser, reader, cache, JSON)
+  fixtures/           anonymised raw replies of the WiFi module (network scan)
+  bench/scan_probe/   bench sketch that probes the WiFi module's scan (raw AT replies, timing)
   stubs/              Arduino core, WiFiS3 and OTAUpdate stand-ins for the host tests
   api_smoke.sh        checks against a running device
 ```
