@@ -1,5 +1,5 @@
 // WiFi network picker shared by the setup page (web_setup.h) and Settings (web.h): a select of the networks
-// from GET /api/v1/networks, "Other network…" for a hidden one, and the password rules (README, "Networks").
+// from GET /api/v1/networks, "Other network…" for a hidden one, and the password rules (README, "Choosing the WiFi network").
 // JavaScript only; each page has the markup, with ids <p>net, <p>nethint, <p>other, <p>ssid, <p>pwrow,
 // <p>pass, <p>passhint and <p>passerr for its prefix p, and defines $.
 #pragma once

@@ -149,7 +149,9 @@ and automatic light work as usual, and the WiFi bar of the LED matrix stays off.
 2. Join the open WiFi network named after the board (`garage-xxxxxx`, the end of its MAC address) and
    open `http://192.168.4.1/`.
 3. Fill in the device name, the WiFi network and password, the access token (the page can generate one;
-   write it down) and the door timings. Save.
+   write it down) and the door timings. Save. The network is picked from a list of the networks the board
+   found at start-up (strongest first, with its signal and a lock for a protected one; "Scan again" looks
+   again); **Other network…** is for a hidden network, typed by name. See "Choosing the WiFi network".
 4. Remove the jumper and press **Restart**. The board joins the WiFi network.
 
 Only the jumper opens setup mode: no WiFi loss and no API call can. The setup network is open and plain
@@ -197,7 +199,23 @@ A "Recent activity" list shows the event log: events from the last
 hour with a relative time ("5 min ago"), older ones with the clock time of the browser.
 
 A folded "Settings" section changes the name, the door timings, the WiFi network and the token, and
-has a "Restart controller" button. It needs the token, like the action buttons.
+has a "Restart controller" button. It needs the token, like the action buttons. Opening it makes the board
+look for WiFi networks (about 7 s, the page waits without showing the board offline) for the network picker.
+
+### Choosing the WiFi network
+
+Both the setup page and Settings pick the network from a list (`GET /networks`, see "Networks"):
+
+- Each entry shows the signal as bars and a word, a lock and "protected" or "open". An open network hides
+  the password field.
+- **Other network…** shows a name field, for a hidden network or one out of range now.
+- The current network is preselected; if it is not in the list, "Other network…" is, with its name filled in,
+  so saving without touching the picker keeps the network and its password.
+- The password is always sent. Left empty, it **keeps the saved password** for the current network, and means
+  an **open network** for any other one. A protected network from the list other than the current one needs
+  its password: the page says so and sends nothing.
+- In Settings a new network is tried first: if it does not connect within 60 s, the board goes back to the
+  one it had (checked on the bench, also with a wrong password).
 
 ## API
 
@@ -279,8 +297,9 @@ Base path `/api/v1`. All answers are JSON.
 - **A scan blocks the board for about 6.8 s** (6.7 s on the bench, connected or not): it answers no request
   meanwhile, and its network link pauses (on the bench, ping lost about 2.6 s per scan and the rest of the
   replies came up to 4 s late; the connection stays up). The door and light logic keeps running from its
-  timer. A board the platform polls (one not pushing to it) may count one or two failed polls during a scan,
-  and in the worst case show as offline for a moment.
+  timer. A board the platform polls (one not pushing to it) misses its polls during a scan: on the bench, with
+  the platform polling every 2 s, its state grew 7-8.5 s old in each of three scans and it never showed as
+  offline (that takes three failed polls in a row); a slower network could still make it, for a moment.
 
 ### Event log
 
@@ -516,6 +535,7 @@ firmware/
   http.h/.cpp         HTTP server and API
   web.h               web page
   web_setup.h         setup page (setup mode)
+  web_picker.h        WiFi network picker script shared by both pages
   display.h/.cpp      LED matrix
   watchdog.h/.cpp     hardware watchdog fed from the timer interrupt, reset reason
   fwupdate.h/.cpp     network update: URL check, download and reflash through the WiFi module

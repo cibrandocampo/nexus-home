@@ -319,17 +319,18 @@ module firmware **0.6.0**, scans **not connected** to any network (connected-sta
     later the Home Assistant gateway.
 9. [x] Commit on the branch `garage-v2` (2026-11-17), pushed and PR opened (2026-11-19).
 10. [ ] Home Assistant middleware.
-11. [ ] **WiFi network picker** (agreed with the user on 2026-11-19, for after 2.0.3): a list of the networks
-    found instead of typing the SSID.
-    - Setup mode: scan at boot *before* `WiFi.beginAP()` (the AP is started in mode 2, AP only, and it is not
-      known whether the module firmware can scan with the AP up). Keep up to ~20 networks, one per SSID with the
-      best RSSI, sorted by signal; serve them on a setup-only endpoint (e.g. `GET /api/v1/setup/networks`).
-    - Setup page: a select with the signal bars of the status block, a lock for protected networks, and
-      "Other network…" to type a hidden SSID; an open network hides the password field.
-    - "Scan again" button only if a scan with the AP up works on the bench board (try it there); otherwise
-      restarting in setup mode refreshes the list.
-    - Also in Settings (normal mode, to change network): scanning while connected as a station is fine.
-    - `WiFi.scanNetworks()` (WiFiS3, core 1.6.0) sends `AT+WIFISCAN` and returns SSID, RSSI and encryption.
+11. [x] **WiFi network picker** (agreed 2026-11-19, built 2026-12-18 in 2.2.0, `docs/plans/wifi-network-picker.md`):
+    `GET /api/v1/networks` and a picker on the setup page and in Settings. Probe, scan numbers and decisions in
+    "WiFi scan (probe, 2026-12-18)". Bench checks (T041, 2026-12-18):
+    - Network switch from the Settings picker: to the mesh's second WPA2 network, `wifi_changed`, same address;
+      back to the home network: `wifi_changed`. Two tries back with a wrong password each ended in
+      `wifi_change_failed` and the board went back to the stored network by itself after 60 s.
+    - Platform polling during scans (dev stack polling every 2 s, push off: `device_base_url_not_ipv4`): in each
+      of three scans the state grew 7.1-8.5 s old (two or three polls missed); never offline; between scans the
+      state was 1.3 s old on average.
+    - **Still to do, with the user's phone** (NEXT_SESSION, "Phone checks of the setup page"): the setup page on
+      a `FORCE_SETUP` build, "Scan again" keeping the phone connected, an open network join, and whether the open
+      setup network stays up after a restart into normal mode (QA, T038).
 
 ## OTA: network updates
 

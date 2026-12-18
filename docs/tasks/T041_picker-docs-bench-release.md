@@ -91,3 +91,59 @@ Ask the user with AskUserQuestion, with these steps; record the answers in NOTES
 | devices/garage-iot-controller/NEXT_SESSION.md | Edit |
 | devices/garage-iot-controller/firmware/config.h | Edit only if the phone check fails (`SCAN_AGAIN`) |
 | docs/tasks/INDEX.md | Edit |
+
+## Execution evidence
+**Date**: 2026-12-18
+**Files**:
+- `README.md` — "First setup" step 3 (list, Scan again, Other network…), Settings paragraph, new "Choosing the WiFi network" (password rules, fallback), blocking paragraph with the polling numbers, `web_picker.h` in the layout.
+- `firmware/web_picker.h` — header comment points to "Choosing the WiFi network" (comment only).
+- `NOTES.md` — To do 11 `[x]` with the bench results and what is still to do with the phone.
+- `NEXT_SESSION.md` — boards' state (garage on 2.1.0, bench on 2.2.0), "Phone checks of the setup page" (pending), "Production update to 2.2.0", Next.
+- `docs/tasks/INDEX.md` — statuses.
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | `make test` | evidence/T041/test.log | PASS (exit 0) |
+| 2 | Network switch from the Settings picker | evidence/T041/switch.log (+ serial lines, names redacted) | PASS: to the mesh's second WPA2 network (`POST /settings` answered `"result":"testing_wifi"`; serial `new network saved`), same IP, `wifi.ssid` the second network; back home `wifi.ssid` the home network; `/log`: 2 × `wifi_changed`. Also 2 × `wifi_change_failed` (two tries back with a wrong password from the user: back to the stored network after 60 s by itself) |
+| 3 | Platform polling during scans | evidence/T041/polling.log | PASS: precondition `push_ready:false`, `device_base_url_not_ipv4`, `poll_interval_s` 2, board `hub_url` ""; three scans (`age_s` 0, 6.8-7.0 s): state 7.5 / 8.5 / 7.1 s old at most, never `online:false` (sampled every 0.5 s); 1.29 s mean between scans. `.env` restored, dev stack stopped |
+| 4 | Phone checks | evidence/T041/phone.md | **NOT DONE**: the user is away; steps in NEXT_SESSION. Bench board back on the release 2.2.0 build (`/info` 2.2.0, mode normal, home network) |
+| 5 | Docs | evidence/T041/docs.log | PASS: "Other network" in README, NOTES 11 `[x]`, NEXT_SESSION 2.2.0 steps, INDEX T038-T040 completed (T041 completed with this commit) |
+
+### Decisions
+- Polls are not logged one by one by the backend, so the polling check samples the device's `state_age_s` and
+  `online` from `GET /api/devices/9` every 0.5 s instead of reading the log.
+- The README's blocking paragraph now gives the measured numbers instead of "one or two failed polls".
+- Phone checks (Step 3) left to the user's next session (NEEDS USER); `SCAN_AGAIN` stays 1 until then.
+- QA observations from T038/T039 that need hardware the user controls (setup network left up after a restart,
+  a real WiFi drop right after a scan) are in the NEXT_SESSION phone checks.
+
+## QA — APPROVED (round 1)
+
+**Date**: 2026-12-18
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | Firmware host tests (`make test`, exit 0) | `docs/tasks/evidence/T041/qa/test.txt` | PASS |
+| 2 | Firmware build (`make build`: tests + compile, `dist/garage-2.2.0.bin` 126056 bytes) | `docs/tasks/evidence/T041/qa/build.txt` | PASS |
+| 3 | Simulator suite, contract against the edited README API section (`make test-simulator`: 158 passed, 99 %) | `docs/tasks/evidence/T041/qa/simulator.txt` | PASS |
+| 4 | Bench board state: `/info` 2.2.0, mode normal; `hub_url` ""; `GET /networks` 200 in 6.85 s, `age_s` 0, 3 networks | `docs/tasks/evidence/T041/qa/bench.txt` | PASS |
+| 5 | Step 1, two `wifi_changed` (DoD 2): the board was reflashed since (FORCE_SETUP, then release), so its RAM log now holds only `boot`/`door_open`/`wifi_up`; QA may not switch the network. Implementer's `switch.log` and serial lines read and consistent (2 × `wifi_changed`, 2 × `wifi_change_failed`, back on the home network) | `docs/tasks/evidence/T041/qa/bench.txt`, `docs/tasks/evidence/T041/switch.log` | NEEDS USER (not re-executable under QA constraints) |
+| 6 | Step 2 polling (DoD 3): precondition and samples read (`push_ready:false`, `device_base_url_not_ipv4`, 2 s sawtooth, peaks 7.5/8.5/7.1 s, always online); README blocking paragraph matches and its "three failed polls" matches `poll_offline_after` default 3 (`platform/backend/app/core/config.py:77`); `platform/.env` has no `DEV_DEVICE_BASE_URL`, no dev stack running | `docs/tasks/evidence/T041/polling.log`, `docs/tasks/evidence/T041/qa/simulator.txt` | PASS |
+| 7 | Step 3 phone checks (DoD 4) | `docs/tasks/evidence/T041/phone.md` | NEEDS USER |
+| 8 | Docs greps (DoD 5) and no real network names: none of the 3 scanned SSIDs appears in the working-tree diff, the branch diff or the evidence | `docs/tasks/evidence/T041/qa/docs.txt` | PASS |
+| 9 | Docs vs code: password rules in "Choosing the WiFi network" match `web_picker.h` (`k.check`, `k.body`) and `http.cpp:276-282`; Settings scan pause matches `web.h:256`; "Scan again" gated by `SCAN_AGAIN` (`web_setup.h:47,89`) | code read | PASS |
+
+### Observations        (non-blocking)
+- Execution evidence row 2 reads "to the mesh's second WPA2 network `testing_wifi`": `testing_wifi` is the
+  `POST /settings` result code, not a network name. Reword it before commit so nobody takes it for an SSID.
+- DoD 4 (phone checks) is still open, so T041 is not fully done: keep the status honest (e.g. "Completed,
+  phone checks pending" or leave the task open) and make sure the PR description lists the pending phone checks.
+  NOTES "To do" 11 is `[x]` but says what is still to do: acceptable.
+- `firmware/web_picker.h` was not in the task's Files list; the change is a comment pointer to the new README
+  section, justified.
+- NEXT_SESSION also updates the light-logger, production-board (2.1.0) and platform deployment lines; hand-off
+  upkeep, not verified against the production board (QA does not touch it).
+- NEXT_SESSION phone step 1 could use `make upload flags=-DFORCE_SETUP=1` (the Makefile supports it) instead
+  of pointing to T038's one-container command, if no serial capture is needed.
+- Platform backend/frontend suites not run: the branch touches nothing under `platform/`; the only coupling
+  (the simulator's README contract) was run.
