@@ -7,6 +7,7 @@ from app.core.config import get_settings
 from app.core.db import get_sessionmaker
 from app.devices import poller
 from app.devices.bus import Rebooted, StateChanged, WentOffline, WentOnline, bus
+from app.devices.client import DeviceError
 from app.devices.crypto import encrypt_token
 from app.devices.models import Device
 from app.devices.poller import DevicePoller, Supervisor
@@ -348,7 +349,7 @@ async def test_a_restart_while_offline_is_noticed_even_if_uptime_grew(db, lan, d
     board.state = garage_state(rev=3, uptime_s=100)
     await p.poll_once()
     row = await reload(db, device)
-    row.last_seen_at -= timedelta(hours=1)  # then an hour offline; it restarted 50 min ago
+    row.state_at -= timedelta(hours=1)  # then an hour offline; it restarted 50 min ago
     await db.commit()
     drain(events)
     board.state = garage_state(rev=1, uptime_s=3000)
@@ -366,7 +367,7 @@ async def test_normal_polls_are_not_restarts(db, lan, device, events):
     board.state = garage_state(rev=3, uptime_s=100)
     await p.poll_once()
     row = await reload(db, device)
-    row.last_seen_at -= timedelta(seconds=60)
+    row.state_at -= timedelta(seconds=60)
     await db.commit()
     drain(events)
     board.state = garage_state(rev=4, uptime_s=158)  # 2 s behind the wall clock: within the slack
@@ -444,3 +445,17 @@ async def test_a_device_removed_during_a_poll_ends_quietly(db, lan, device, monk
 
     assert await DevicePoller(device.id).poll_once() is None
     assert "Traceback" not in caplog.text
+
+
+async def test_a_device_removed_during_a_failed_poll_ends_quietly(db, lan, device, monkeypatch):
+    from app.devices import poller as module
+
+    async def fail_then_remove(snapshot):
+        async with get_sessionmaker()() as other:
+            await other.delete(await other.get(Device, snapshot.id))
+            await other.commit()
+        raise DeviceError(None, "device_unreachable", "timed out")
+
+    monkeypatch.setattr(module, "_ask", fail_then_remove)
+
+    assert await DevicePoller(device.id).poll_once() is None

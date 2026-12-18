@@ -310,3 +310,20 @@ def test_setting_the_door_to_its_own_state_changes_nothing(board: Board):
     rev, logged = g.rev, len(g.log)
     g.set_door("closed", 0, "none")
     assert (g.rev, len(g.log)) == (rev, logged)
+
+
+def test_at_a_higher_speed_the_uptime_still_counts_real_seconds():
+    # The platform dates the log and detects restarts from the uptime, which a board counts in
+    # real seconds; only the door and the light run faster.
+    board = Board(speed=10.0)
+    board.wait(1)
+    board.hook("button")
+    board.wait(3)  # 30 simulated seconds: the 20 s opening is over
+
+    s = board.state()
+    assert s["door"]["state"] == "open"
+    assert s["uptime_s"] == 4
+    # Open for about 1 real second, which the door's own counter shows at the simulator's speed.
+    assert 8 <= s["door"]["since_s"] <= 10
+    assert all(0 <= e["t"] <= 4 for e in board.events())
+    assert [e["t"] for e in board.events() if e["event"] == "door_opening"] == [1]

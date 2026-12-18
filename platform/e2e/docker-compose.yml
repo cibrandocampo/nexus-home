@@ -60,12 +60,17 @@ services:
       SCAN_TIMEOUT_S: "1"
       POLL_INTERVAL_S: "1"
       LOG_READ_EVERY_S: "5"
-      # Firmware updates: the simulators download from the server by its service name.
-      DEVICE_BASE_URL: http://server:8000
+      # The boards download updates from and push their state to the server at its fixed address
+      # (a board cannot resolve names); HEARTBEAT_S at its lower bound keeps the offline specs short.
+      DEVICE_BASE_URL: http://172.31.250.20:8000
+      HEARTBEAT_S: "10"
     read_only: true
     tmpfs:
       - /tmp
       - /data/firmware:uid=10001,gid=10001
+    networks:
+      default:
+        ipv4_address: 172.31.250.20  # outside SCAN_RANGES and the ip_range below
     depends_on:
       db:
         condition: service_healthy
@@ -128,8 +133,9 @@ services:
       sim-garage-new:
         condition: service_healthy
 
-# A fixed subnet: the simulators get known addresses inside SCAN_RANGES (172.31.250.0/28); the
-# other services take theirs from the upper half (ip_range), outside the scanned range.
+# A fixed subnet: the simulators get known addresses inside SCAN_RANGES (172.31.250.0/28), the server
+# a fixed one above it (172.31.250.20, for DEVICE_BASE_URL), and the other services take theirs from
+# the upper half (ip_range); neither is scanned.
 networks:
   default:
     ipam:

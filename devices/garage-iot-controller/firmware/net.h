@@ -17,6 +17,7 @@ void loop();
 Mode        mode();
 bool        connected();     // home network joined, or own network up in setup mode
 int         rssi();
+const char* ssid();          // home network joined (the one on trial during a switch); "" when offline
 const char* ip();            // "0.0.0.0" when offline
 const uint8_t* ipBytes();
 const char* mac();           // "AA:BB:CC:DD:EE:FF"

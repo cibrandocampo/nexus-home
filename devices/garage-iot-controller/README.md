@@ -168,11 +168,17 @@ In setup mode only the setup page and `/info` work.
 | Light time | 120 s (`LIGHT_DEFAULT_S`) | 10 to 600 s (10 min); auto light, and `/light/on` or `/light/toggle` without a duration |
 | Night level | 700 (`NIGHT_LEVEL_DEFAULT`) | 1 to 1023; the web page shows the current level and can copy it |
 | LED matrix | on | switched from the Status block of the web page (`display` in `/settings`); replaces the pin 6 jumper used up to 2.0.2 |
+| Hub URL | empty | where the board pushes its state (`hub_url` in `/settings`, set by the platform): `http://` + IPv4 address + optional `:port` + a path, up to 95 characters; empty = push off. Not on the setup page (`POST /setup` accepts it like `/settings`) |
 
 - Two copies are kept in two flash blocks, each with a CRC; a save writes the older one. A power cut during a
   save keeps the previous settings. They survive firmware uploads over USB (checked on the bench board).
 - Settings saved by 2.0.0-2.0.2 (older format) are read after updating to 2.0.3, with the new fields at their
   defaults (checked on the bench board); the next save writes the new format.
+- Settings saved by 2.0.3-2.0.7 are read by 2.1.0 with the hub URL empty; the next save writes the 2.1.0
+  format (`GAR3`).
+- Going back is not supported: 2.0.x does not read the 2.1.0 format and starts unconfigured (no network;
+  door and light work, defaults apply). It then needs the setup page (setup jumper) or USB. Seen on the
+  bench board (2026-12-15, 2.1.0 → 2.0.6).
 - The web page shows the timings and the night level as sliders with these ranges. A stored value outside a
   range (2.0.0-2.0.2 allowed up to 120 s opening and 180 s close) is brought into range when loaded.
 - After a normal start the settings can be changed from the web page (see below). New timings apply from the
@@ -210,7 +216,7 @@ Base path `/api/v1`. All answers are JSON.
 | POST | `/light/off` | Light off |
 | POST | `/light/toggle` | Toggle the light |
 | GET | `/settings` | Stored settings, without the WiFi password or the token (token required) |
-| POST | `/settings` | Change settings: JSON body with any of `name`, `open_s`, `close_s`, `light_s`, `night_level`, `display` (true/false), `token`, `wifi_ssid`, `wifi_password` |
+| POST | `/settings` | Change settings: JSON body with any of `name`, `open_s`, `close_s`, `light_s`, `night_level`, `display` (true/false), `hub_url`, `token`, `wifi_ssid`, `wifi_password` |
 | POST | `/restart` | Restart the board; 409 `door_busy` while the door moves |
 | POST | `/setup` | Setup mode only, no token: save all settings from the setup page |
 | POST | `/firmware` | Network update: JSON body `{"url": "http://...ota"}` (see "Firmware update over the network") |
@@ -229,7 +235,8 @@ Base path `/api/v1`. All answers are JSON.
   "light_level": 512,
   "button": false,
   "display": true,
-  "wifi": {"ip": "192.168.1.190", "rssi": -58}
+  "wifi": {"ip": "192.168.1.190", "rssi": -58, "ssid": "home"},
+  "push": {"state": "off", "fails": 0}
 }
 ```
 
@@ -242,6 +249,10 @@ Base path `/api/v1`. All answers are JSON.
 - `light_level`: light sensor reading (AO, pin A0), 0-1023, higher = darker, averaged once per second.
   `night` is decided from it (see Behaviour). It does not change `rev`.
 - `rev` increases on every change, so a client can skip unchanged polls.
+- `wifi.ssid`: the network the board is on (empty when offline).
+- `push`: the state push to the platform (see "Push to the platform"): `state` is `off`, `ok` or `failing`,
+  `fails` counts the failed pushes in a row (0 after a success). Like `light_level` and `wifi.rssi`, neither
+  changes `rev`.
 
 ### Event log
 
@@ -342,7 +353,8 @@ open and close are offered.
 `GET /info` returns the device id, name, model, firmware version, WiFi module firmware
 (`modem_fw`), mode (`normal`, `setup` or `unconfigured`), cause of the last start (`reset_reason`: `power`,
 `pin` for the reset button, `software` after a firmware upload or a restart, or `watchdog`), MAC, hostname
-(the device id) and this entity list, which is what a middleware needs to register the device.
+(the device id), `push: true` (the board can push its state, 2.1.0) and this entity list, which is what a
+middleware needs to register the device.
 
 ## Platform
 
@@ -350,8 +362,31 @@ The nexusHome platform (`platform/`) manages this board through the API above: i
 scan of the LAN, keeps its state and event history (with who sent each command), sends commands and
 changes its stored settings and token. A board added without a token gets one from the platform; its
 administrators can show it for this web page. The simulator in `platform/simulator` speaks the same
-API for the platform's tests, and its contract test fails when this README or `firmware/http.cpp`
-change the API: update the simulator with them.
+API for the platform's tests, and its contract test fails when this README, `firmware/http.cpp` or
+`firmware/api.cpp` change the API: update the simulator with them.
+
+### Push to the platform
+
+From 2.1.0 the board pushes its state to the platform on every change, so the platform does not have to
+poll it (plan: `docs/plans/navigation-and-push.md`, phase B). The platform stores its address in the
+`hub_url` setting; `/info` says `push: true` and `/state.push` reports how pushing goes.
+
+- **When**: on every `rev` change, and again after a failure until one push succeeds (the state sent is
+  the current one, built at send time: changes during a back-off or an attempt go out together in the
+  next push). Off (`push.state` `off`, nothing sent) while `hub_url` or the token is empty, in setup
+  mode, or without WiFi. A new `hub_url` or token is pushed to at once.
+- **What**: `POST <hub_url>` with `Authorization: Bearer <token>` (the board's own token) and the body
+  `{"device_id": "garage-ddeeff", "state": {…the GET /state answer…}}`. Any `2xx` answer is a success.
+  Plain HTTP on the LAN, like the rest of the API.
+- **Cost**: one connection and one write per push, from the main loop between web requests. The connect
+  gives up after 0.8 s (the board waits 1.3 s for the WiFi module at most) and the answer's status line
+  must arrive within 1 s of the start, so the web page and the API wait about 1 s at worst. The
+  connection is closed on every path, so failures leave no socket behind in the WiFi module. Measured on
+  the bench board (2026-12-15): a push reaches the platform 0.2-0.6 s after a light command.
+- **Failures**: retried after 5, 10, 20, 40, then every 60 s. `push.fails` counts the failures in a row
+  (0 after a success, at most 65535). The serial log has one line when the push changes state
+  (`[push] ok`, `[push] failing (1)`, `[push] off`), not one per attempt.
+- The door and the light never wait for a push: their logic runs in the timer interrupt.
 
 ## Build and upload
 
@@ -430,8 +465,9 @@ Limits of the WiFi module firmware (checked on the bench with module firmware 0.
 
 ## Tests
 
-- `make test` (`test/run.sh`) compiles the door and light logic, the watchdog, the settings storage and the
-  JSON readers for the PC and runs them against simulated inputs and a simulated flash.
+- `make test` (`test/run.sh`) compiles the door and light logic, the watchdog, the settings storage, the
+  network update's URL check, the state push (against a scripted WiFi client) and the
+  JSON readers for the PC and runs them against simulated inputs, time and flash.
 - `make smoke ip=<ip>` (`test/api_smoke.sh`, token from `$GARAGE_TOKEN`) checks a running device without
   moving the door.
 - Watchdog on the bench: `make upload flags=-DWATCHDOG_SELFTEST=1` (main loop hangs 30 s after boot: reset
@@ -454,11 +490,15 @@ firmware/
   display.h/.cpp      LED matrix
   watchdog.h/.cpp     hardware watchdog fed from the timer interrupt, reset reason
   fwupdate.h/.cpp     network update: URL check, download and reflash through the WiFi module
+  push.h/.cpp         state push to the platform (hub_url): one bounded attempt per change, back-off
 tools/
   build.sh            tests + build -> dist/garage-<version>.bin
   make_ota.py         .bin -> .ota (Arduino's OTA format)
   update.sh           network update from a computer on the LAN
 test/
   garage_test.cpp     host tests for the logic
+  fwupdate_test.cpp   host tests for the update's URL check
+  push_test.cpp       host tests for the state push
+  stubs/              Arduino core, WiFiS3 and OTAUpdate stand-ins for the host tests
   api_smoke.sh        checks against a running device
 ```

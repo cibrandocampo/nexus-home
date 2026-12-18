@@ -49,7 +49,11 @@ function Status({ status }) {
     ['version', status.version],
     ['started', status.started_at ? moment(status.started_at) : null],
     ['devices', t('settings.devicesOnline', { online: devices.online, total: devices.total })],
-    ['tracking', t('settings.polling', { seconds: status.poll_interval_s })],
+    ['push', t('settings.pushCount', { push: devices.push, total: devices.total })],
+    [
+      'tracking',
+      t('settings.tracking', { poll: status.poll_interval_s, heartbeat: status.heartbeat_s }),
+    ],
     ['lastCheck', firmware.checked_at ? moment(firmware.checked_at) : t('settings.check.never')],
     ['checkResult', check],
     ...Object.entries(firmware.latest).map(([type, version]) => [
@@ -75,6 +79,12 @@ function Services({ admin }) {
       admin.scan_ranges.length ? admin.scan_ranges.join(', ') : t('settings.scanRangesNone'),
     ],
     ['deviceBaseUrl', admin.device_base_url ?? t('settings.deviceBaseUrlNone')],
+    [
+      'pushReady',
+      t(admin.push_ready ? 'settings.pushReady.yes' : `settings.pushReady.${admin.push_blocked}`, {
+        defaultValue: t('settings.pushReady.no'),
+      }),
+    ],
   ];
   return (
     <Section title={t('settings.services')}>

@@ -36,18 +36,21 @@ describe('device page', () => {
       ['Night', 'Day'],
       ['Light level', '420'],
     ]);
-    expect(rows(screen.getByRole('region', { name: 'Information' }))).toEqual([
-      ['Last seen', 'Nov 27, 2026, 11:00 AM'],
-      ['Running for', '1 hr, 1 min'],
-      ['Firmware', '2.0.6'],
-      ['WiFi module', '0.6.0'],
-      ['IP address', '10.1.3.103'],
-      ['MAC address', 'B4:3A:45:35:62:D4'],
-      ['WiFi signal', 'Good (-60 dBm)'],
-      ['Model', 'Garage IoT Controller (UNO R4 WiFi)'],
-      ['Device id', 'garage-3562d4'],
-      ['Last restart', 'power'],
-    ]);
+    await waitFor(() =>
+      expect(rows(screen.getByRole('region', { name: 'Information' }))).toEqual([
+        ['Last seen', 'Nov 27, 2026, 11:00 AM'],
+        ['Running for', '1 hr, 1 min'],
+        ['Tracking', 'Polled every 2 s'],
+        ['Firmware', '2.0.6'],
+        ['WiFi module', '0.6.0'],
+        ['IP address', '10.1.3.103'],
+        ['MAC address', 'B4:3A:45:35:62:D4'],
+        ['WiFi signal', 'Good (-60 dBm)'],
+        ['Model', 'Garage IoT Controller (UNO R4 WiFi)'],
+        ['Device id', 'garage-3562d4'],
+        ['Last restart', 'power'],
+      ]),
+    );
   });
 
   it('shows a failed close and the night', async () => {
@@ -104,6 +107,7 @@ describe('device page', () => {
     expect(rows(sensors)).toContainEqual(['Light level', 'Unknown']);
     // No IP, network or signal before the board reports them: the registered address stands in.
     expect(rows(screen.getByRole('region', { name: 'Information' })).map(([k]) => k)).toEqual([
+      'Tracking',
       'Firmware',
       'Registered address',
       'Model',

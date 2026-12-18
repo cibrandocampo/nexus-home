@@ -15,6 +15,7 @@ struct Data {
   uint16_t lightS;        // light timer: auto light and API "on" without a duration
   uint16_t nightLevel;    // light level (0-1023, higher = darker) from which it is night
   uint8_t  display;       // LED matrix: 1 on, 0 off
+  char     hubUrl[96];    // where the state is pushed: http://<IPv4>[:port]/path; empty = push off
 };
 
 // Limits checked by validate().
@@ -32,11 +33,13 @@ Data        defaults();
 bool        configured();    // WiFi network set
 bool        stored();        // false: running on defaults (nothing saved yet)
 const char* validate(const Data& d);  // nullptr if valid, else an error code
+bool        validHubUrl(const char* url);  // empty, or http:// + IPv4 [+ :port] + /path, printable, no spaces
 bool        save(const Data& d);      // validates and writes; false on error
 
 #ifdef HOST_TEST
 uint8_t* testFlash();
 bool     testSaveV1(const Data& d);  // writes d in the 2.0.0-2.0.2 format, as a board before the update has it
+bool     testSaveV2(const Data& d);  // writes d in the 2.0.3-2.0.7 format (no hub URL)
 #endif
 
 }  // namespace settings

@@ -4,7 +4,9 @@ checks (method, origin, token) and error envelope. Test hooks live under /sim/ (
 
 Configuration (environment): SIM_ID (garage-<6 hex>), SIM_TOKEN (empty = no token, as a new board),
 SIM_NAME, SIM_VERSION, SIM_SPEED (simulated seconds per real second), SIM_LIGHT_LEVEL, SIM_IP,
-SIM_RESTART_S, SIM_FLASH_S, SIM_HOOKS.
+SIM_SSID, SIM_RESTART_S, SIM_FLASH_S, SIM_HOOKS.
+
+The background loop runs the clock and the state push (sim/push.py) to the stored hub_url.
 """
 
 import asyncio
@@ -52,7 +54,11 @@ def device_from_env(env: os._Environ | dict = os.environ) -> Device:
     )
     device = Device(
         identity,
-        Settings(name=env.get("SIM_NAME", "Garage"), token=env.get("SIM_TOKEN", "")),
+        Settings(
+            name=env.get("SIM_NAME", "Garage"),
+            token=env.get("SIM_TOKEN", ""),
+            wifi_ssid=env.get("SIM_SSID", "nexus-sim"),
+        ),
         speed=float(env.get("SIM_SPEED", "1")),
         restart_s=float(env.get("SIM_RESTART_S", "2")),
         flash_s=float(env.get("SIM_FLASH_S", "20")),
@@ -77,6 +83,7 @@ def make_app(device: Device, hooks: bool = True, background: bool = True) -> Sta
         if wait := device.down_for():  # restarting or offline: the board does not answer
             await asyncio.sleep(wait)
         device.sync()
+        device.requests[request.url.path] += 1
         try:
             return await dispatch(request)
         except DeviceError as e:
@@ -145,6 +152,8 @@ def make_app(device: Device, hooks: bool = True, background: bool = True) -> Sta
                         "obstructed": o.obstructed,
                         "uptime_s": device.garage.uptime_s,
                         "speed": device.speed,
+                        "push": {"sent": device.pusher.sent, "failed": device.pusher.failed},
+                        "requests": dict(device.requests),
                     }
                 )
             return error(405, "method_not_allowed", "Use POST")
@@ -176,6 +185,10 @@ def make_app(device: Device, hooks: bool = True, background: bool = True) -> Sta
             device.fail_next_firmware = str(body.get("code", "download_failed"))
         elif name == "power_cycle":
             device.power_cycle()
+        elif name == "push_pause":
+            device.pusher.paused = True
+        elif name == "push_resume":
+            device.pusher.paused = False
         else:
             return error(404, "not_found", "Unknown hook")
         return JSONResponse({"result": "ok"})
@@ -189,6 +202,7 @@ def make_app(device: Device, hooks: bool = True, background: bool = True) -> Sta
                 while True:
                     await asyncio.sleep(SYNC_EVERY_S)
                     device.sync()
+                    await device.pusher.step()
 
             task = asyncio.create_task(run())
         yield

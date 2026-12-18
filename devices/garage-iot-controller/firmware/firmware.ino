@@ -5,6 +5,7 @@
 #include "garage.h"
 #include "http.h"
 #include "net.h"
+#include "push.h"
 #include "settings.h"
 #include "watchdog.h"
 
@@ -61,6 +62,7 @@ void loop() {
   garage::loop();
   net::loop();
   http::loop();
+  if (!http::busy()) push::loop();  // between requests: an attempt takes up to about 1 s
   display::loop();
   logChanges();
 }

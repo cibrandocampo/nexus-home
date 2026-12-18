@@ -309,6 +309,14 @@ The browser keeps reading the platform as today (that is browser ↔ platform tr
 
 **Phase B — State push and heartbeat** (`feat/navigation-and-push-b`)
 
+> **Implemented** (2026-12-15, T030–T037). Deviations: a restart is always stored as a new state, even
+> when it keeps the same `rev` (T033); the firmware has no "update running" off condition, since an update
+> runs inside one web-server call and the push loop never runs during it, and it pushes only while the
+> web server is idle; a new `hub_url` or token is pushed to at once, without the back-off (T031); the
+> browser counts each answer from when it arrived (T036); the simulator's uptime counts real seconds
+> whatever `SIM_SPEED`, as a board's does, because the restart rule dates boots from it (found by the
+> push E2E spec, T037).
+
 7. Firmware 2.1.0: `hub_url` setting and migration, `/info.push`, `/state.wifi.ssid` and `/state.push`,
    push loop with bounds and back-off; host tests; README and NOTES.
 8. Simulator: the same contract.

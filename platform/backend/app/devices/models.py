@@ -1,6 +1,6 @@
 """Registered devices."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, String, func
 from sqlalchemy.dialects.postgresql import JSONB
@@ -36,6 +36,17 @@ class Device(Base):
     online: Mapped[bool] = mapped_column(default=True)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     uptime_s: Mapped[int | None]
+    # When the stored `state` (and its `uptime_s`) was read from the board; `last_seen_at` also
+    # moves on answers that were not stored (an older `rev`).
+    state_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Firmware that pushes its state to the platform (2.1.0+): `/info.push`, or a state with `push`.
+    push_capable: Mapped[bool] = mapped_column(default=False, server_default="false")
+    # The board's own view of its pushes (`/state.push`): off, ok or failing, and failures in a row.
+    push_state: Mapped[str | None] = mapped_column(String(16))
+    push_fails: Mapped[int | None]
+    # Where its `hub_url` points, as provisioning last found it: own (this platform), elsewhere
+    # (another platform that receives its pushes) or none (no push here).
+    push_target: Mapped[str] = mapped_column(String(16), default="none", server_default="none")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -44,6 +55,13 @@ class Device(Base):
     @property
     def has_token(self) -> bool:
         return self.token_encrypted is not None
+
+    @property
+    def state_age_s(self) -> float | None:
+        """Seconds since the stored state was read from the board."""
+        if self.state_at is None:
+            return None
+        return max(0.0, (datetime.now(UTC) - self.state_at).total_seconds())
 
 
 class DeviceBoot(Base):
@@ -102,3 +120,13 @@ class DeviceCommand(Base):
     # Attribution (devices/commands.py): events credited so far, and whether the command is used up.
     credited: Mapped[int] = mapped_column(default=0, server_default="0")
     used: Mapped[bool] = mapped_column(default=False, server_default="false")
+
+
+class PlatformInstance(Base):
+    """This platform's instance id (one row): it names the push URL, so a board's `hub_url` is
+    recognised as this platform's even after DEVICE_BASE_URL changes."""
+
+    __tablename__ = "platform_instance"
+
+    id: Mapped[int] = mapped_column(primary_key=True)  # always 1
+    instance_id: Mapped[str] = mapped_column(String(16))

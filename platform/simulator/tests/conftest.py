@@ -23,11 +23,12 @@ class Clock:
 class Board:
     """A simulated board and an HTTP client for it, on a hand-moved clock."""
 
-    def __init__(self, token: str = TOKEN, hooks: bool = True) -> None:
+    def __init__(self, token: str = TOKEN, hooks: bool = True, speed: float = 1.0) -> None:
         self.clock = Clock()
         self.device = Device(
             Identity(id="garage-abc123", ip="10.0.0.9"),
             Settings(token=token),
+            speed=speed,
             restart_s=2.0,
             now=self.clock,
             rng=random.Random(7),

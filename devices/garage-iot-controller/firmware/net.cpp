@@ -190,6 +190,7 @@ Mode        mode() { return curMode; }
 bool        trying() { return trial; }
 bool        connected() { return up; }
 int         rssi() { return up && curMode == Mode::Station ? lastRssi : 0; }
+const char* ssid() { return up && curMode == Mode::Station ? targetSsid() : ""; }
 const char* ip() { return ipStr; }
 const uint8_t* ipBytes() { return ipRaw; }
 const char* mac() { return macStr; }

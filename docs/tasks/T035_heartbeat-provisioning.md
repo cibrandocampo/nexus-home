@@ -122,3 +122,78 @@ push handler.
 | `platform/backend/tests/test_devices_provision.py` (+ poller, status tests) | Create / modify |
 | `platform/dev/docker-compose.yml`, `platform/e2e/docker-compose.yml`, `platform/.env.example` | Modify |
 | `platform/docs/{configuration,deployment}.md` | Modify |
+
+## Execution evidence
+
+**Date**: 2026-12-15
+
+**Files**:
+- `platform/backend/app/devices/provision.py` — new: the provisioning table, take-over, `push_provision` /
+  `push_take_over` audit rows (`user_id` NULL for provisioning), `push_unavailable`.
+- `platform/backend/app/devices/poller.py` — `interval()` (heartbeat for `own` + `ok` + capable),
+  `_provision_due()` (first read after start, restart, `elsewhere` with `fails ≥ 5`, heartbeat with a missed
+  `rev`), provisioning after the read is committed.
+- `platform/backend/app/devices/push.py` — `push_blocked()` / `push_ready()`, `is_own()`.
+- `platform/backend/app/devices/{models.py,schemas.py,router.py}` — `push_target` column and field;
+  `POST /api/devices/{id}/push/take-over`.
+- `platform/backend/app/system.py` — `devices.push`, `heartbeat_s`, admin `push_ready` / `push_blocked`.
+- `platform/backend/app/core/config.py`, `platform/.env.example`, `platform/docs/{configuration,deployment}.md`
+  — `HEARTBEAT_S`, push needs an IPv4 `DEVICE_BASE_URL`, the `DEV_*` variables.
+- `platform/backend/alembic/versions/20261216_c41f6a8d2e57_device_push_target.py` — the column.
+- `platform/backend/tests/test_devices_provision.py` — new (39 tests); `tests/fakeboard.py` (`push`,
+  `hub_url`); `tests/test_system_status.py`.
+- `platform/dev/docker-compose.yml` — fixed network, backend at `172.31.251.10`, `DEVICE_BASE_URL`, ports as
+  `DEV_*` variables. `platform/e2e/docker-compose.yml` — server at `172.31.250.20`, `DEVICE_BASE_URL` on it,
+  `HEARTBEAT_S` 10.
+- `.claude/skills/{platform-api,dev-workflow}/SKILL.md` — `push_unavailable`, the dev network.
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | `make lint-backend coverage-backend` | `docs/tasks/evidence/T035/backend.txt` | PASS: 853 passed, 99 % |
+| 2 | Dev stack on push | `docs/tasks/evidence/T035/dev-push.txt` | PASS: both simulators provisioned at start (`hub_url` on 172.31.251.10, `own`, `ok`); 2 `/state` reads each in 150 s; sim-garage-b button seen in 0.16 s |
+| 3 | E2E and networks | `docs/tasks/evidence/T035/e2e-networks.txt` | PASS: 28 passed; while it ran, dev on 172.31.251.0/24 (backend .10) and E2E on 172.31.250.0/24 (server .20) |
+
+### Decisions
+
+- The dev network also has an `ip_range` (`172.31.251.128/25`, `DEV_IP_RANGE`) so no other container can
+  take the backend's fixed address.
+- The take-over audit row uses command `push_take_over` (provisioning: `push_provision`), entity
+  `settings`, `used = true` (never credited to history events).
+- A "heartbeat read" for the missed-`rev` trigger is a read of a device whose interval was the heartbeat
+  before it (capable, `ok`, `own`); a polled read of an `own` device whose pushes fail does not provision.
+- `provision` returns None (target unchanged) when the board cannot be asked; the next trigger retries.
+- The bench board in the dev database runs 2.0.7 (no push): provisioning left it alone (`none`).
+
+## QA — APPROVED (round 1)
+
+**Date**: 2026-12-15
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | `make lint-backend` (ruff check + format) | `docs/tasks/evidence/T035/qa/lint-backend.txt` | PASS |
+| 2 | Backend suite with coverage (`coverage run -m pytest`, `coverage report -m`) | `docs/tasks/evidence/T035/qa/coverage-backend.txt` | PASS: 853 passed, 99 % (fail_under 95); `provision.py`, `poller.py`, `push.py`, `router.py`, `system.py` fully covered (only `config.py` 123-124 missing, pre-existing lines) |
+| 3 | Migration: single head `c41f6a8d2e57`, applied, `alembic check` finds no drift | `docs/tasks/evidence/T035/qa/alembic.txt` | PASS |
+| 4 | Other stacks: lint frontend/simulator/e2e, frontend tests (293), simulator tests (155) | `docs/tasks/evidence/T035/qa/other-suites.txt` | PASS |
+| 5 | Firmware host tests (garage; not touched) | `docs/tasks/evidence/T035/qa/firmware-host-tests.txt` | PASS |
+| 6 | DoD 2: `make dev-down dev-up` → both simulators provisioned at start (`hub_url` on 172.31.251.10, audit rows `push_provision` with `user_id` NULL), `push_target` `own`, `push_state` `ok`; bench board (2.0.7) left `none`, never written | `docs/tasks/evidence/T035/qa/dev-push.txt` | PASS |
+| 7 | DoD 2: heartbeat — `/api/v1/state` 2 → 4 between 20:17:51 and 20:20:23 (2 reads in 152 s) on both simulators; `/settings` only the provisioning GET+POST and QA's own reads | `docs/tasks/evidence/T035/qa/dev-push.txt` | PASS |
+| 8 | DoD 2: `sim-garage-b` `/sim/button` seen in `GET /api/devices/8` after 0.089 s; `/api/system/status` `devices.push` 2, `heartbeat_s` 60, admin `push_ready` true | `docs/tasks/evidence/T035/qa/dev-push.txt` | PASS |
+| 9 | Take-over live: sim-a `hub_url` set to another platform → `POST /push/take-over` 200, `push_target` `own`, `hub_url` back to this platform, audit row `push_take_over` with the admin's id; bench device → 409 `push_unavailable` with no board request | `docs/tasks/evidence/T035/qa/dev-takeover.txt` | PASS |
+| 10 | DoD 3: `make e2e` with the dev stack up | `docs/tasks/evidence/T035/qa/e2e.txt` | PASS: 28 passed |
+| 11 | DoD 3: networks while both stacks ran — dev 172.31.251.0/24 (backend .10), E2E 172.31.250.0/24 (server .20, sims .10/.11), server `DEVICE_BASE_URL=http://172.31.250.20:8000`, `HEARTBEAT_S=10`; both E2E sims provisioned and pushing | `docs/tasks/evidence/T035/qa/e2e-networks.txt` | PASS |
+
+Scope: every step and listed file done; the skill updates (`platform-api` error table, `dev-workflow` dev network)
+keep the docs in step. Simulator state restored after the checks (sim-a `hub_url` back via take-over, sim-b door
+closed again); temporary scripts removed from the containers.
+
+### Observations        (non-blocking)
+- `provision._apply` decides from a `GET /settings` and commits afterwards: a take-over that runs between a
+  poller provisioning's read and its commit can be overwritten with `elsewhere` while the board pushes here (the
+  device then stays polled until the next trigger). Narrow window; worth a row lock or re-check if T036 exposes
+  take-over prominently.
+- `_provision_due` recognises a heartbeat read as `interval(before) == heartbeat_s`; with `HEARTBEAT_S` equal to
+  `POLL_INTERVAL_S` (both accept 10–60) every rev change of a polled `own` device would provision (an extra
+  `GET /settings`, nothing written). Harmless config edge.
+- A failed first provisioning (board busy or unreachable) is retried only at the next trigger (restart, process
+  start), as the task specifies.
+- After QA: a heartbeat read is decided by the device's push state (`pushes_here`), not by comparing intervals (QA observation 2: equal `HEARTBEAT_S` and `POLL_INTERVAL_S`); test added, provisioning and poller tests 65 passed.

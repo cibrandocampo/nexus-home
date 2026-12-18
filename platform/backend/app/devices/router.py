@@ -11,7 +11,7 @@ from app.auth.deps import RequireAdmin, RequireUser
 from app.core import ratelimit
 from app.core.db import get_session
 from app.core.types import MAX_DB_INT, NO_NUL, IdPath
-from app.devices import commands, events, poller, scan, service
+from app.devices import commands, events, poller, provision, scan, service
 from app.devices import settings as device_settings
 from app.devices.client import DeviceError
 from app.devices.schemas import (
@@ -206,4 +206,15 @@ async def update_device(
     if body.host is not None:
         ratelimit.DEVICE_ADD_USER.hit(str(admin.id))  # it probes an address, like an add
     device = await device_settings.update_device(db, device_pk, body.host, body.token, admin)
+    return DeviceOut.model_validate(device)
+
+
+@router.post("/{device_pk}/push/take-over")
+async def take_over_push(device_pk: IdPath, admin: RequireAdmin, db: Db) -> DeviceOut:
+    """Point the board's pushes at this platform even if another platform receives them."""
+    ratelimit.DEVICE_TOKEN_USER.hit(str(admin.id))
+    try:
+        device = await provision.take_over(db, device_pk, admin.id)
+    except DeviceError as exc:
+        raise service.device_error(exc) from None
     return DeviceOut.model_validate(device)

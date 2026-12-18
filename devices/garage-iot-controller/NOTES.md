@@ -17,7 +17,7 @@ Rewrite the garage controller from scratch (Arduino UNO R4 WiFi, door + light bu
 
 | What | Status |
 |------|--------|
-| New firmware in `firmware/` | 2.0.7. Builds for `arduino:renesas_uno:unor4wifi` (43 % flash, 61 % RAM) |
+| New firmware in `firmware/` | 2.1.0: pushes its state to the platform (`hub_url`, phase B). Builds for `arduino:renesas_uno:unor4wifi` (44 % flash, 64 % RAM). Checked on the bench board (2026-12-15), see "State push" |
 | Host test of the logic (`test/run.sh`) | **Passes** |
 | Garage board | In production since 2026-11-17 (`garage-3562d4`, 10.1.3.103, modem_fw 0.6.0, RSSI -77 to -83 dBm); runs 2.0.6 since 2026-11-27 (network update with `make update`). Installation checks done on 2026-11-19, see below |
 | Web page | Works in the browser (reviewed 2026-11-19) |
@@ -170,6 +170,41 @@ the firmware misbehaves, stay on v2 and fix it: the wiring is already the new on
   and reports the WiFi module firmware (`modem_fw`).
 - `rev` in the state: counter that increases on every change.
 - The old endpoints (`/status`, `/set`) are gone.
+
+### State push (2.1.0)
+
+- The push runs in the main loop, only between web requests (`http::busy()`): an attempt blocks the loop
+  for about 1 s at worst, and a request half read would otherwise hit its own 1.5 s timeout.
+- One static `WiFiClient`, `setConnectionTimeout(800)` and `modem.timeout(1300)` around `connect()` only
+  (the module's `ERROR` is not recognised by WiFiS3 1.6.0: see "OTA: network updates"), the whole request
+  in one buffer and one `write()`, `stop()` on every path. 1 KB of RAM for the request (64 % in all).
+- The state is built when it is sent, so changes during a back-off or an attempt are folded into one push;
+  a failure is retried with the current state even when `rev` did not move, until one push succeeds.
+- A new target (`hub_url` or token) resets the back-off and is pushed to at once: the platform that just
+  provisioned or took over the board gets its state without waiting up to 60 s.
+- Off in setup mode explicitly: `net::connected()` is true there too (the board's own network).
+- No check for "a firmware update running": the update runs inside one `http::loop()` call (download,
+  answer, reflash), so the push loop never runs during one.
+- Bench board (2026-12-15, evidence in `docs/tasks/evidence/T031/bench/`): 2.0.6 over USB, then `make update`
+  to 2.1.0: same settings, `hub_url` empty, push `off`. With `hub_url` at a listener on the LAN, 10 light
+  commands each reached it 0.22-0.60 s after the command. Then 4 min each with the listener stopped
+  (refused), `hub_url` at an address that does not answer (connect timeout) and a listener answering after
+  5 s: 447 `GET /state` and 45 page loads, all 200 (state p95 0.77 s, max 2.3 s; push off: p95 0.82 s,
+  max 1.1 s; the 21 KB page 2.0-3.4 s, one 5.7 s, push off 2.0-3.6 s), `push.fails` up to 8, no reset in
+  12 min (uptime 856 s). Then a `make update` (2.1.0 → 2.1.0) after those 21 failed pushes worked: no
+  socket left behind.
+- With the platform (2026-12-15/16, T037, dev stack with `DEV_DEVICE_BASE_URL` at this computer, evidence in
+  `docs/tasks/evidence/T037/bench/`): installed from the platform's firmware page (2.1.0 → 2.1.0, 32 s,
+  settings kept); provisioned by itself (`hub_url` written, push `ok`, target `own`), read every 60 s; a light
+  command reaches the platform 0.1-0.45 s after the board answers it (3 of about 30 first attempts failed
+  and arrived with the 5 s retry, 5.4 s at most: cause not found, not reproduced with a packet capture);
+  backend stopped 5 min: page and `/state` all 200, `fails` up to 8, no reset, `ok` again 31 s after the
+  backend came back; a second platform saw it `elsewhere`, polled it every 2.2 s, took it over, and the
+  first one saw `elsewhere` at its next heartbeat; when the second one went away the first took it back
+  by itself once `fails` reached 5 (77 s). Not checked on the bench: offline after a power cut.
+- A push that times out at the board can still reach the platform (the slow listener logged 8 of them):
+  the board counts a failure and retries with the current state, the same `rev` or a newer one, which
+  the platform's `rev` rule takes as a repeat or a change.
 
 ### Event log
 

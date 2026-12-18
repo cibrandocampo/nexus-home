@@ -19,6 +19,7 @@ from app.core.db import get_session
 from app.devices import scan
 from app.devices.drivers import DRIVERS
 from app.devices.models import Device
+from app.devices.push import push_blocked
 from app.firmware import service as firmware
 from app.firmware.updates import latest_release
 from app.users.models import Role
@@ -39,9 +40,7 @@ def mark_started() -> None:
 class DevicesStatus(BaseModel):
     total: int
     online: int
-    push: (
-        int  # boards that push their state (phase B of the navigation-and-push plan); 0 until then
-    )
+    push: int  # boards that push their state to this platform without failing
 
 
 class FirmwareStatus(BaseModel):
@@ -55,6 +54,8 @@ class AdminStatus(BaseModel):
     email_configured: bool
     scan_ranges: list[str]
     device_base_url: str | None
+    push_ready: bool  # boards can push here: DEVICE_BASE_URL set, with an IPv4 address
+    push_blocked: str | None  # why not: device_base_url_missing, device_base_url_not_ipv4
 
 
 class SystemStatus(BaseModel):
@@ -62,6 +63,7 @@ class SystemStatus(BaseModel):
     started_at: datetime | None
     devices: DevicesStatus
     poll_interval_s: float
+    heartbeat_s: float
     firmware: FirmwareStatus
     admin: AdminStatus | None = None
 
@@ -69,9 +71,14 @@ class SystemStatus(BaseModel):
 @router.get("/status")
 async def status(user: RequireUser, db: Db) -> SystemStatus:
     settings = get_settings()
-    total, online = (
+    pushes_here = (Device.push_target == "own") & (Device.push_state == "ok")
+    total, online, pushing = (
         await db.execute(
-            select(func.count(), func.count().filter(Device.online.is_(True))).select_from(Device)
+            select(
+                func.count(),
+                func.count().filter(Device.online.is_(True)),
+                func.count().filter(pushes_here),
+            ).select_from(Device)
         )
     ).one()
     last = await firmware.last_sync(db)
@@ -79,8 +86,9 @@ async def status(user: RequireUser, db: Db) -> SystemStatus:
     answer = SystemStatus(
         version=settings.app_version,
         started_at=_started_at,
-        devices=DevicesStatus(total=total, online=online, push=0),
+        devices=DevicesStatus(total=total, online=online, push=pushing),
         poll_interval_s=settings.poll_interval_s,
+        heartbeat_s=settings.heartbeat_s,
         firmware=FirmwareStatus(
             checked_at=last.checked_at if last else None,
             ok=last.ok if last else None,
@@ -94,5 +102,7 @@ async def status(user: RequireUser, db: Db) -> SystemStatus:
             email_configured=bool(host) and host != "localhost",
             scan_ranges=scan.configured_ranges(),
             device_base_url=settings.device_base_url or None,
+            push_ready=push_blocked() is None,
+            push_blocked=push_blocked(),
         )
     return answer

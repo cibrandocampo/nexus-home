@@ -78,6 +78,7 @@ async def test_a_user_sees_the_platform_without_its_configuration(client, db, us
     assert datetime.fromisoformat(body["started_at"]) <= datetime.now(UTC)
     assert body["devices"] == {"total": 3, "online": 2, "push": 0}
     assert body["poll_interval_s"] == get_settings().poll_interval_s
+    assert body["heartbeat_s"] == get_settings().heartbeat_s
     assert body["admin"] is None
 
 
@@ -131,6 +132,8 @@ async def test_an_admin_also_sees_the_configuration(client, admin_headers, monke
         "email_configured": True,
         "scan_ranges": ["10.1.2.0/23", "192.168.1.0/24"],
         "device_base_url": "http://10.1.1.20:8000",
+        "push_ready": True,
+        "push_blocked": None,
     }
 
 

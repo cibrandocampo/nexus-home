@@ -32,13 +32,15 @@ export function useCommand(device) {
   return useMutation({
     mutationFn: ({ entity, command, body }) =>
       api(`/devices/${device.id}/entities/${entity}/${command}`, { method: 'POST', body }),
+    // The board just answered: its state is fresh (state_age_s 0) in both caches.
     onSuccess: ({ state }) => {
+      const fresh = { state, state_age_s: 0 };
       queryClient.setQueryData(['devices', 'detail', String(device.id)], (old) =>
-        old ? { ...old, state } : old,
+        old ? { ...old, ...fresh } : old,
       );
       queryClient.setQueryData(['devices', 'list'], (old) =>
         old
-          ? { ...old, items: old.items.map((d) => (d.id === device.id ? { ...d, state } : d)) }
+          ? { ...old, items: old.items.map((d) => (d.id === device.id ? { ...d, ...fresh } : d)) }
           : old,
       );
     },
@@ -74,5 +76,16 @@ export function useRefreshAll(devices) {
       fresh.forEach((device) => store(queryClient, device));
       return { updated: fresh.length, total: devices.length };
     },
+  });
+}
+
+// Admins: point a board's pushes at this platform although another one receives them
+// (POST /devices/{id}/push/take-over answers the device).
+export function useTakeOver(device) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api(`/devices/${device.id}/push/take-over`, { method: 'POST' }),
+    onSuccess: (fresh) => store(queryClient, fresh),
+    onError: () => {}, // the dialog shows it (no toast)
   });
 }

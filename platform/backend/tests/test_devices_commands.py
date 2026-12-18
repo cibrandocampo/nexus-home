@@ -14,7 +14,6 @@ from app.devices.commands import attribute
 from app.devices.crypto import encrypt_token
 from app.devices.history import Log, collect, store_log
 from app.devices.models import Device, DeviceCommand, DeviceEvent
-from app.devices.poller import apply_state
 from app.users.models import Role
 from tests.fakeboard import ENTITIES, error, garage_state
 from tests.helpers import auth
@@ -140,15 +139,7 @@ async def test_an_answer_without_a_state_keeps_the_stored_one(client, lan, devic
 
     body = (await send(client, headers, "light/off")).json()
 
-    assert body == {"result": "ok", "state": garage_state(rev=1)}
-
-
-async def test_an_older_state_never_replaces_a_newer_one():
-    device = Device(rev=5, state=garage_state(rev=5, door="open"))
-
-    assert apply_state(device, garage_state(rev=4, door="closed"), datetime.now(UTC)) is False
-
-    assert device.state["door"]["state"] == "open"
+    assert body == {"result": "ok", "state": garage_state(rev=1), "state_age_s": 0}
 
 
 # ---- refusals ----
