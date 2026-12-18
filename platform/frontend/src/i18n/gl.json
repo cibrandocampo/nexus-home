@@ -30,16 +30,19 @@
       "started": "En marcha dende",
       "devices": "Dispositivos",
       "tracking": "Seguimento",
+      "push": "Push",
       "lastCheck": "Última comprobación de firmware",
       "checkResult": "Resultado",
       "email": "Correo",
       "scanRanges": "Redes que se buscan",
-      "deviceBaseUrl": "Enderezo de descarga do firmware"
+      "deviceBaseUrl": "Enderezo de descarga do firmware",
+      "pushReady": "Push desde as placas"
     },
     "latest": "Última versión, {{type}}",
     "noRelease": "Ningunha aínda",
     "devicesOnline": "{{online}} de {{total}} en liña",
-    "polling": "Consulta cada dispositivo cada {{seconds}} s",
+    "pushCount": "{{push}} de {{total}} dispositivos envían o seu estado",
+    "tracking": "Push con latexo cada {{heartbeat}} s; o resto cada {{poll}} s",
     "check": {
       "never": "Nunca comprobado",
       "ok": "Correcto",
@@ -53,6 +56,12 @@
     },
     "scanRangesNone": "Ningunha",
     "deviceBaseUrlNone": "Sen configurar — non se pode actualizar o firmware",
+    "pushReady": {
+      "yes": "Dispoñible",
+      "device_base_url_missing": "Non dispoñible: configura DEVICE_BASE_URL",
+      "device_base_url_not_ipv4": "Non dispoñible: DEVICE_BASE_URL precisa unha IP, non un nome",
+      "no": "Non dispoñible"
+    },
     "usersText": "Quen pode entrar e que pode facer cada conta.",
     "manageUsers": "Xestionar usuarios"
   },
@@ -103,7 +112,8 @@
     "sync_in_progress": "Xa se está a consultar GitHub. Agarda un momento.",
     "github_unreachable": "GitHub non responde. Téntao máis tarde.",
     "update_in_progress": "O dispositivo está a actualizar o seu firmware. Téntao cando remate.",
-    "device_base_url_missing": "As actualizacións precisan DEVICE_BASE_URL: o enderezo polo que os dispositivos chegan a esta aplicación."
+    "device_base_url_missing": "As actualizacións precisan DEVICE_BASE_URL: o enderezo polo que os dispositivos chegan a esta aplicación.",
+    "push_unavailable": "O push non está dispoñible para este dispositivo: precisa firmware 2.1.0 ou posterior e DEVICE_BASE_URL cunha IP."
   },
   "language": {
     "label": "Idioma"
@@ -329,6 +339,7 @@
       "address": "Enderezo rexistrado",
       "id": "Identificador",
       "uptime": "Aceso dende hai",
+      "tracking": "Seguimento",
       "lastSeen": "Visto por última vez",
       "ip": "Enderezo IP",
       "mac": "Enderezo MAC",
@@ -338,6 +349,23 @@
     },
     "history": "Ver o seu historial",
     "refresh": "Actualizar",
+    "tracking": {
+      "push": "Push (latexo cada {{seconds}} s)",
+      "pushShort": "Push",
+      "poll": "Consulta cada {{seconds}} s",
+      "pollShort": "Consulta periódica",
+      "reasons": {
+        "oldFirmware": "O seu firmware non envía o estado (faino dende a 2.1.0)",
+        "notReady": "O push non está configurado aquí: DEVICE_BASE_URL precisa unha IP",
+        "elsewhere": "Envía a outra plataforma",
+        "failing": "Os seus envíos están a fallar",
+        "starting": "Agardando o seu primeiro envío"
+      },
+      "takeOver": "Tomar o control",
+      "takeOverTitle": "Tomar o control de {{name}}?",
+      "takeOverText": "A placa enviará o seu estado a esta plataforma. A outra plataforma deixa de recibilo e volve consultar a placa periodicamente.",
+      "takeOverAction": "Tomar o control"
+    },
     "refreshAll": "Actualizar todo",
     "refreshed": "Dispositivos actualizados.",
     "refreshedSome": "{{updated}} de {{total}} dispositivos actualizados.",

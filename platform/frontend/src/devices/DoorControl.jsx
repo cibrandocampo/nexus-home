@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useCommand } from './devicesApi';
+import { useTicking } from './useTicking';
 import classes from './DoorControl.module.css';
 import { formatSeconds, valueAt } from './format';
 
@@ -30,6 +31,7 @@ function available(state, door) {
 export function DoorControl({ device, entity }) {
   const { t, i18n } = useTranslation();
   const command = useCommand(device);
+  const { sinceS } = useTicking(device);
   const [asking, setAsking] = useState(null);
   const { state, door, label } = doorView(device, entity);
   const can = available(state, door);
@@ -50,7 +52,7 @@ export function DoorControl({ device, entity }) {
         {door && (
           <Text c="dimmed" size="sm">
             {t('door.since', {
-              time: formatSeconds(door.since_s, i18n.language),
+              time: formatSeconds(sinceS, i18n.language),
               source: t(`door.sources.${door.last_source}`, { defaultValue: door.last_source }),
               context: door.last_source === 'none' ? 'nobody' : undefined,
             })}

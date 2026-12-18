@@ -6,6 +6,26 @@ a published GitHub release `platform-vX.Y.Z` publishes the image tags `X.Y.Z` an
 ## Unreleased
 
 ### Added
+- State push (phase B of `docs/plans/navigation-and-push.md`): boards on firmware 2.1.0+ push their
+  state to `POST /api/devices/push/<instance id>` (their own token, rate limited, size bounded), the
+  platform sets that address on each board (`hub_url`, from `DEVICE_BASE_URL`, which must be an IPv4
+  address) and reads pushing boards only every `HEARTBEAT_S` (60 s, 10–600) to repair a lost push and
+  see restarts; other boards keep `POLL_INTERVAL_S`. One locked, conditional write for every source of
+  a board's state (polls, pushes, command answers), with the time it was read (`state_age_s`).
+  Admins can take over a board that pushes to another platform. The device page says how each board
+  is followed (and admins why it is polled), Settings counts the devices that push and says whether
+  push is available; the door's "for …", the light's countdown and the uptime advance in the browser
+  between reads. The simulator pushes like a board (`/sim/push_pause`, `/sim/push_resume`), and its
+  uptime counts real seconds whatever `SIM_SPEED`.
+
+### Changed
+- The Docker Hub page is published from `platform/README.md` with download and version badges, and the
+  weekly disposable email domains sync gets what it needs to open its pull request (#41).
+- The disposable email domain list is refreshed from upstream (#40).
+
+## 1.0.0 — 2026-12-15
+
+### Added
 - Platform created from [fastapi-react-template](https://github.com/cibrandocampo/fastapi-react-template)
   `af8fea9`: sign-in with an emailed code or a password, users and roles, profile (language, colour
   scheme, time zone), one production image with PostgreSQL 19, end-to-end tests (see `TEMPLATE.md`).
@@ -13,6 +33,11 @@ a published GitHub release `platform-vX.Y.Z` publishes the image tags `X.Y.Z` an
   token gets one), state polling with online/offline and restarts, event history collected from the
   boards with who sent each command, commands with an audit trail, the boards' settings, restart and
   token rotation; dashboard, device pages, history and device administration (en, es, gl).
+- Navigation and device pages (phase A of `docs/plans/navigation-and-push.md`): a bottom bar of fixed
+  slots (Overview, Devices, History, Profile, Settings), one page per device for everyone with its admin
+  sections for admins, a refresh button that reads the boards at once (`POST /api/devices/{id}/refresh`),
+  the devices list and the firmware catalogue under Devices, and a Settings page with the platform's
+  status (`/api/system/status`) and the users.
 - Garage board simulator (`simulator/`) for the dev stack, the tests and the end-to-end suite.
 - Firmware (phase 3): a catalogue of GitHub releases (`garage-v<version>`, SHA256SUMS and the .ota
   header checked) and uploaded builds (a `.bin` is converted like the board tool), kept in

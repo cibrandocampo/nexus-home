@@ -81,3 +81,75 @@ something else still needs it; otherwise remove it and its tests move to the new
 | `platform/backend/alembic/versions/<date>_device_state_at.py` | Create |
 | `platform/backend/tests/test_devices_state_store.py`, poller/commands/refresh tests | Create / modify |
 | `platform/frontend/src/devices/devicesApi.js` (+ test) | Modify |
+
+## Execution evidence
+
+**Date**: 2026-12-15
+
+**Files**:
+- `platform/backend/app/devices/state.py` — new: `store_state` (row locked with `FOR UPDATE` +
+  `populate_existing`), `accepts`, `Stored`, `REBOOT_SLACK_S` (moved from the poller).
+- `platform/backend/app/devices/poller.py` — `apply_state` removed; `_answered` is async and stores
+  through `store_state`; `Answer.read_at` (the time the board answered); `restarted()` measures from
+  `state_at`; a device removed during a failed poll ends quietly.
+- `platform/backend/app/devices/commands.py` — stores the answer through `store_state` after the board
+  answered; answers `state_age_s: 0`.
+- `platform/backend/app/devices/{models.py,schemas.py}` — `Device.state_at`, `Device.state_age_s`;
+  `DeviceOut.state_age_s`, `CommandOut.state_age_s`.
+- `platform/backend/alembic/versions/20261215_5d2c8e41a7b3_device_state_at.py` — adds `state_at`, filled
+  from `last_seen_at` where a state is stored.
+- `platform/backend/tests/test_devices_state_store.py` — new (rev rules, restarts, a push during a
+  command, events, `state_age_s`, the migration); poller, refresh and command tests updated.
+- `platform/frontend/src/devices/devicesApi.js` — `useCommand` writes `state_age_s: 0` into both
+  caches; `devicesApi.test.jsx` new; `test/devices.js` device has `state_age_s`.
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | `make lint-backend coverage-backend` | `docs/tasks/evidence/T033/backend.txt` | PASS: 769 passed, coverage 99 % |
+| 2 | `make lint-frontend test-frontend` | `docs/tasks/evidence/T033/frontend.txt` | PASS: 293 passed |
+| 3 | `make db-migrate` + dev stack | `docs/tasks/evidence/T033/dev.txt` | PASS: migration ran; every device's uptime moves over 6 s with `state_age_s` ≤ 2.2 s; a command answers `state_age_s: 0` and the detail shows it at once |
+
+### Decisions
+
+- **A restart is always a new state** (`changed_rev` true when `restart`): `rev` starts again at boot, so an
+  equal `rev` after a restart says nothing (the existing poller test "after a restart the same rev is
+  still a new state" keeps passing). The task's wording ("previous `rev` differs") would have dropped it.
+- `last_seen_at` never goes backwards (a slow answer stored after a newer one keeps the later time).
+- `restarted()` measures from `state_at` instead of `last_seen_at`: the stored `uptime_s` was read at
+  `state_at`, and a rejected answer moves `last_seen_at` without `uptime_s`.
+- The migration fills `state_at` only for rows with a stored state; a registered device that never answered
+  keeps it null (first restart accepted, test covers both).
+- The dev check's command went to the first listed device, which was the bench board `garage-33ad84`
+  (allowed by CLAUDE.md): its light was switched on and back off.
+
+## QA — APPROVED (round 1)
+
+**Date**: 2026-12-15
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | `make lint-backend` | `docs/tasks/evidence/T033/qa/lint-backend.txt` | PASS |
+| 2 | `make lint-frontend` | `docs/tasks/evidence/T033/qa/lint-frontend.txt` | PASS |
+| 3 | Targeted backend tests (state store, poller, refresh, commands) | `docs/tasks/evidence/T033/qa/targeted-backend.txt` | PASS: 109 passed |
+| 4 | Same tests, 3 runs in a row | `docs/tasks/evidence/T033/qa/repeat-3x.txt` | PASS: 109 ×3 |
+| 5 | Full backend suite with coverage | `docs/tasks/evidence/T033/qa/coverage-backend.txt` | PASS: 769 passed, 99 %, `state.py`/`poller.py`/`commands.py`/`models.py`/`schemas.py` fully covered (only `core/config.py` 121-122 missed, untouched) |
+| 6 | `make test-frontend` | `docs/tasks/evidence/T033/qa/test-frontend.txt` | PASS: 293 passed, `devicesApi.js` 100 % |
+| 7 | `make test-simulator` | `docs/tasks/evidence/T033/qa/test-simulator.txt` | PASS: 155 passed |
+| 8 | Garage firmware host tests | `docs/tasks/evidence/T033/qa/firmware-host-tests.txt` | PASS |
+| 9 | `make build-frontend` | `docs/tasks/evidence/T033/qa/build-frontend.txt` | PASS |
+| 10 | `make db-migrate` on dev, `alembic current` | `docs/tasks/evidence/T033/qa/db-migrate.txt` | PASS: head `5d2c8e41a7b3` |
+| 11 | Dev stack: every device's uptime moves over 6 s, `state_age_s` < 2 s; command to simulator `garage-5e1a0a` answers `state_age_s: 0`, detail shows it at once (light put back) | `docs/tasks/evidence/T033/qa/dev-stack.txt` | PASS |
+| 12 | Review: scope, spec rules (lock + `populate_existing`, accept rules, nothing but `last_seen_at` on reject, events only on `changed_rev`/`restarted`), tests per Step 5, plan consistency | code review | PASS |
+
+### Observations (non-blocking)
+- `changed_rev` is true on any accepted restart (even an equal `rev`), a documented deviation from the
+  task's wording that keeps the old `force` behaviour; it matches the plan's intent.
+- Inherent to the spec's non-restart rule: a command (or refresh without restart detection) answer from
+  a board that rebooted and whose new `rev` is already >= the stored one is accepted as a normal state,
+  writing the low `uptime_s` and a fresh `state_at`, so `restarted()` will not report that restart. Rare
+  (`rev` would have to climb past the old value before the first poll); worth keeping in mind for T034's
+  push path, which must not store a restart state itself.
+- When a command's answer is rejected (a newer push stored meanwhile), the response carries that newer
+  state with `state_age_s: 0` although it was read slightly earlier; harmless for the ticking values.
+- `test_events_only_for_what_really_changed` walks five cases in one test; they all check one rule
+  (publish only on a real change), so acceptable.

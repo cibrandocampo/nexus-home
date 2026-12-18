@@ -49,6 +49,10 @@ class DeviceOut(BaseModel):
     online: bool
     last_seen_at: datetime | None
     uptime_s: int | None
+    state_age_s: float | None  # seconds since `state` was read from the board
+    push_capable: bool  # firmware that pushes its state (2.1.0+)
+    push_state: str | None  # the board's view of its pushes: off, ok, failing
+    push_target: str  # where its hub_url points: own (this platform), elsewhere, none
     created_at: datetime
 
 
@@ -131,6 +135,7 @@ class CommandIn(BaseModel):
 class CommandOut(BaseModel):
     result: str  # ok, noop
     state: dict[str, Any] | None
+    state_age_s: float = 0  # the board just answered
 
 
 class DeviceUpdate(BaseModel):

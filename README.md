@@ -119,6 +119,7 @@ nexus-home/
 - [x] Platform: sign-in, users and roles
 - [x] Platform: devices (LAN scan, state, history, commands, settings, dashboard)
 - [x] Platform: firmware releases and updates over the network
+- [x] Platform: navigation and device pages; boards push their state (garage firmware 2.1.0)
 - [ ] Home Assistant integration ([plan](docs/plans/platform-middleware.md))
 - [ ] Device scheduling and automation rules
 

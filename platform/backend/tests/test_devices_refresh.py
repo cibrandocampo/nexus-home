@@ -38,6 +38,7 @@ async def device(db, lan):
         online=True,
         # Read long enough ago that a refresh asks the board.
         last_seen_at=datetime.now(UTC) - timedelta(seconds=5),
+        state_at=datetime.now(UTC) - timedelta(seconds=5),
     )
     db.add(row)
     await db.commit()

@@ -11,6 +11,8 @@ const ADMIN = {
   email_configured: true,
   scan_ranges: ['10.1.2.0/23'],
   device_base_url: 'http://10.1.2.5:8000',
+  push_ready: true,
+  push_blocked: null,
 };
 
 // The rows of a section's list, as [term, value].
@@ -44,7 +46,8 @@ describe('settings page', () => {
       ['Version', '1.4.0'],
       ['Running since', 'Dec 14, 2026, 10:00 AM (3 hours ago)'],
       ['Devices', '2 of 2 online'],
-      ['Tracking', 'Asks each device every 2 s'],
+      ['Push', '0 of 2 devices push their state'],
+      ['Tracking', 'Push with a heartbeat every 60 s; other devices every 2 s'],
       ['Last firmware check', 'Dec 14, 2026, 12:55 PM (5 minutes ago)'],
       ['Result', 'OK'],
       ['Latest release, Garage controller', '2.0.6'],
@@ -65,6 +68,7 @@ describe('settings page', () => {
       ['Email', 'Configured'],
       ['Scanned networks', '10.1.2.0/23'],
       ['Firmware download address', 'http://10.1.2.5:8000'],
+      ['Push from the boards', 'Ready'],
     ]);
     expect(
       within(screen.getByRole('region', { name: 'Users' })).getByText(/who can sign in/i),
@@ -82,7 +86,13 @@ describe('settings page', () => {
     show(
       makeUser({ role: 'admin' }),
       systemStatus({
-        admin: { email_configured: false, scan_ranges: [], device_base_url: null },
+        admin: {
+          email_configured: false,
+          scan_ranges: [],
+          device_base_url: null,
+          push_ready: false,
+          push_blocked: 'device_base_url_missing',
+        },
       }),
     );
 
@@ -91,6 +101,7 @@ describe('settings page', () => {
       ['Email', 'Not configured'],
       ['Scanned networks', 'None'],
       ['Firmware download address', 'Not set — firmware updates unavailable'],
+      ['Push from the boards', 'Not available: set DEVICE_BASE_URL'],
     ]);
   });
 
@@ -108,7 +119,8 @@ describe('settings page', () => {
     expect(rows('Platform status')).toEqual([
       ['Version', '1.4.0'],
       ['Devices', '1 of 3 online'],
-      ['Tracking', 'Asks each device every 2 s'],
+      ['Push', '0 of 3 devices push their state'],
+      ['Tracking', 'Push with a heartbeat every 60 s; other devices every 2 s'],
       ['Last firmware check', 'Never checked'],
       ['Latest release, Garage controller', 'None yet'],
     ]);
@@ -198,5 +210,31 @@ describe('users page', () => {
 
     await userEvent.click(await screen.findByRole('link', { name: 'Back to settings' }));
     expect(router.location.pathname).toBe('/settings');
+  });
+});
+
+describe('settings page, push', () => {
+  it.each([
+    ['device_base_url_not_ipv4', 'Not available: DEVICE_BASE_URL needs an IP address, not a name'],
+    ['something_new', 'Not available'],
+  ])('tells an admin why push is not available (%s)', async (blocked, text) => {
+    show(
+      makeUser({ role: 'admin' }),
+      systemStatus({ admin: { ...ADMIN, push_ready: false, push_blocked: blocked } }),
+    );
+
+    await screen.findByRole('region', { name: 'Services' });
+    expect(rows('Services')).toContainEqual(['Push from the boards', text]);
+  });
+
+  it('counts the devices that push', async () => {
+    show(makeUser(), systemStatus({ devices: { total: 3, online: 3, push: 2 }, heartbeat_s: 30 }));
+
+    await screen.findByRole('region', { name: 'Platform status' });
+    expect(rows('Platform status')).toContainEqual(['Push', '2 of 3 devices push their state']);
+    expect(rows('Platform status')).toContainEqual([
+      'Tracking',
+      'Push with a heartbeat every 30 s; other devices every 2 s',
+    ]);
   });
 });

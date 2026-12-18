@@ -63,6 +63,10 @@ export function makeDevice({ state, ...overrides } = {}) {
     online: true,
     last_seen_at: '2026-11-27T10:00:00Z',
     uptime_s: 3700,
+    state_age_s: 0,
+    push_capable: false,
+    push_state: null,
+    push_target: 'none',
     created_at: '2026-11-27T09:00:00Z',
     ...overrides,
   };

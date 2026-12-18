@@ -14,6 +14,7 @@ from app.core.errors import UnhandledErrorMiddleware, register_error_handlers
 from app.core.headers import SecurityHeadersMiddleware
 from app.core.logging import configure_logging
 from app.devices import history, poller
+from app.devices import push as device_push
 from app.devices.router import events_router
 from app.devices.router import router as devices_router
 from app.firmware import updates as firmware_updates
@@ -30,6 +31,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     async with get_sessionmaker()() as db:
         await ensure_admin(db)
     system.mark_started()
+    await device_push.instance_id()  # created on the first start, then kept in memory
     await firmware_updates.recover()
     cleanup = scheduler.start()
     collecting = history.start()  # subscribes before the poller publishes
@@ -69,6 +71,7 @@ def create_app() -> FastAPI:
     app.include_router(system.router, prefix="/api")
     app.include_router(auth_router, prefix="/api")
     app.include_router(users_router, prefix="/api")
+    app.include_router(device_push.router, prefix="/api")  # before /devices/{device_pk}
     app.include_router(devices_router, prefix="/api")
     app.include_router(events_router, prefix="/api")
     app.include_router(firmware_router, prefix="/api")

@@ -2,7 +2,8 @@
 
 Two sources, mounted read-only at $CONTRACT_DIR (devices/garage-iot-controller):
 - README.md "API" section: the JSON examples, the event and reason names, the error table;
-- firmware/http.cpp: the keys of every JSON answer, read from its format strings.
+- firmware/http.cpp and firmware/api.cpp (the JSON builders): the keys of every JSON answer, read
+  from their format strings.
 When the firmware's API changes, these tests fail until the simulator follows.
 """
 
@@ -18,7 +19,8 @@ from sim import firmware
 
 CONTRACT = Path(os.environ.get("CONTRACT_DIR", "/contract"))
 README = (CONTRACT / "README.md").read_text()
-HTTP_CPP = (CONTRACT / "firmware" / "http.cpp").read_text()
+# http.cpp handles the requests; api.cpp writes the state and info answers. Searched as one text.
+HTTP_CPP = "\n".join((CONTRACT / "firmware" / f).read_text() for f in ("http.cpp", "api.cpp"))
 API = README[README.index("## API") : README.index("### Home Assistant mapping")]
 
 # Codes the README's error table lists that a test cannot produce, and why.
@@ -44,7 +46,7 @@ def example(heading: str):
 
 
 def cpp_keys(function: str) -> set[str]:
-    """JSON keys written by a function of http.cpp (`\"key\":` in its format strings)."""
+    """JSON keys written by a function of http.cpp or api.cpp (`\"key\":` in its format strings)."""
     start = HTTP_CPP.index(function)
     body = HTTP_CPP[start : HTTP_CPP.index("\n}\n", start)]
     return set(re.findall(r'\\"(\w+)\\":', body))
@@ -82,7 +84,7 @@ def test_error_envelope_matches_the_readme(board: Board):
 
 
 def test_answers_carry_the_keys_http_cpp_writes(board: Board):
-    assert all_keys(board.get("info").json()) == cpp_keys("void respondInfo()")
+    assert all_keys(board.get("info").json()) == cpp_keys("size_t infoJson(")
     assert all_keys(board.state()) == cpp_keys("size_t stateJson(")
     # settingsJson adds "token" only in setup mode, which the simulator does not have.
     settings = board.get("settings", headers=board.auth).json()

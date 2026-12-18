@@ -58,6 +58,9 @@ COMMAND_USER = RateLimit("command_user", 30, 60)  # a door or light command reac
 DEVICE_TOKEN_USER = RateLimit("device_token_user", 20, 3600)  # rotate, reveal or re-enter a token
 FIRMWARE_USER = RateLimit("firmware_user", 30, 3600)  # GitHub syncs and uploads
 FIRMWARE_UPDATE_USER = RateLimit("firmware_update_user", 20, 3600)  # updates started
+# Boards pushing their state: per address before anything else, per device once authenticated.
+PUSH_IP = RateLimit("push_ip", 120, 60)
+PUSH_DEVICE = RateLimit("push_device", 60, 60)
 ALL = (
     LOGIN_START_IP,
     LOGIN_EMAIL,
@@ -70,6 +73,8 @@ ALL = (
     DEVICE_TOKEN_USER,
     FIRMWARE_USER,
     FIRMWARE_UPDATE_USER,
+    PUSH_IP,
+    PUSH_DEVICE,
 )
 
 
