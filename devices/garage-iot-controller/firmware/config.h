@@ -3,7 +3,14 @@
 #include <Arduino.h>
 
 #ifndef FW_VERSION  // can be overridden from the build command (bench tests of the update)
-#define FW_VERSION "2.1.0"
+#define FW_VERSION "2.2.0"
+#endif
+
+// "Scan again" on the setup page (GET /api/v1/networks?scan=1 with the setup network up): the bench probe
+// showed a scan works then and the network survives it (NOTES, "WiFi scan"). A macro: web_setup.h tests it
+// with #if to leave the button out.
+#ifndef SCAN_AGAIN
+#define SCAN_AGAIN 1
 #endif
 
 namespace cfg {

@@ -58,6 +58,20 @@ size_t infoJson(char* out, size_t n, const Info& i) {
                   i.id, name, i.mode, FW_VERSION, i.modemFw, i.resetReason, i.mac, i.id, b(i.auth));
 }
 
+size_t networksJson(char* out, size_t n, const scan::Table& t, uint32_t now) {
+  size_t k = snprintf(out, n, "{\"networks\":[");
+  for (uint8_t i = 0; i < t.count && k < n; ++i) {
+    char ssid[6 * sizeof t.nets[i].ssid + 8];  // every byte may become \u00XX
+    esc(ssid, sizeof ssid, t.nets[i].ssid);
+    k += snprintf(out + k, n - k, "%s{\"ssid\":\"%s\",\"rssi\":%d,\"secure\":%s}", i ? "," : "", ssid,
+                  t.nets[i].rssi, b(t.nets[i].secure));
+  }
+  if (k >= n) return n ? n - 1 : 0;
+  if (t.valid) k += snprintf(out + k, n - k, "],\"age_s\":%lu}", (unsigned long)((now - t.at) / 1000));
+  else k += snprintf(out + k, n - k, "],\"age_s\":null}");
+  return k < n ? k : n - 1;
+}
+
 bool settingsDiff(const settings::Data& a, const settings::Data& b) {
   return strcmp(a.ssid, b.ssid) || strcmp(a.password, b.password) || strcmp(a.name, b.name) ||
          strcmp(a.token, b.token) || a.openS != b.openS || a.closeS != b.closeS || a.lightS != b.lightS ||

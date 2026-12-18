@@ -100,3 +100,18 @@ T033 ───────────┘
 ```
 
 Status: `Pending` → `In progress` → `Completed`. QA: `—` → `Approved` / `Returned (B1…)`.
+
+## Series T038–T041 — WiFi network picker
+Plan: [docs/plans/wifi-network-picker.md](../plans/wifi-network-picker.md) · Branch: `feat/wifi-network-picker`
+(after PR #43, firmware 2.1.0, is merged: `main` merged into the branch first)
+
+| ID | Title | Depends on | Status | QA |
+|----|-------|------------|--------|----|
+| T038 | `FORCE_SETUP` test flag and the WiFi scan probe | — | Completed | Approved |
+| T039 | Firmware: the scan module and `GET /api/v1/networks` (2.2.0) | T038 | Completed | Approved |
+| T040 | The network picker on the setup page and in Settings | T039 | Completed | Approved |
+| T041 | Docs, bench checks and release prep for 2.2.0 | T040 | In progress | Approved |
+
+```
+T038 ─► T039 ─► T040 ─► T041
+```

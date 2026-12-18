@@ -17,9 +17,9 @@ Rewrite the garage controller from scratch (Arduino UNO R4 WiFi, door + light bu
 
 | What | Status |
 |------|--------|
-| New firmware in `firmware/` | 2.1.0: pushes its state to the platform (`hub_url`, phase B). Builds for `arduino:renesas_uno:unor4wifi` (44 % flash, 64 % RAM). Checked on the bench board (2026-12-15), see "State push" |
+| New firmware in `firmware/` | 2.2.0: lists the WiFi networks it sees (`GET /api/v1/networks`, for the network pickers). Builds for `arduino:renesas_uno:unor4wifi` (48 % flash, 69 % RAM). 2.1.0 (state push) checked on the bench board on 2026-12-15, see "State push"; 2.2.0 on 2026-12-18, see "WiFi scan" |
 | Host test of the logic (`test/run.sh`) | **Passes** |
-| Garage board | In production since 2026-11-17 (`garage-3562d4`, 10.1.3.103, modem_fw 0.6.0, RSSI -77 to -83 dBm); runs 2.0.6 since 2026-11-27 (network update with `make update`). Installation checks done on 2026-11-19, see below |
+| Garage board | In production since 2026-11-17 (`garage-3562d4`, 10.1.3.103, modem_fw 0.6.0, RSSI -77 to -83 dBm); runs 2.1.0 since 2026-12-18 (network update with `make update`; 2.0.6 from 2026-11-27). Installation checks done on 2026-11-19, see below |
 | Web page | Works in the browser (reviewed 2026-11-19) |
 | Commit | Branch `garage-v2`, pushed; PR to `main` |
 | Old code (`src/`, Postman collection) | Deleted; recoverable from git |
@@ -206,6 +206,52 @@ the firmware misbehaves, stay on v2 and fix it: the wiring is already the new on
   the board counts a failure and retries with the current state, the same `rev` or a newer one, which
   the platform's `rev` rule takes as a repeat or a change.
 
+### WiFi scan (probe, 2026-12-18)
+
+Bench board, `test/bench/scan_probe/scan_probe.ino` (T038, raw log in `docs/tasks/evidence/T038/probe.log`),
+module firmware **0.6.0**, scans **not connected** to any network (connected-station numbers: T039).
+
+- **Reply format confirmed**: `+WIFISCAN: <len>|` + exactly `<len>` bytes of `SSID | BSSID | RSSI | CHANNEL |
+  SECURITY\r\n` lines + `OK\r\n`, in the module's order (strongest first). Security strings seen: `WPA2`, `WPA3`,
+  `WPA+WPA2`. Anonymised replies: `test/fixtures/wifiscan_station.txt`, `wifiscan_ap.txt`.
+- In range: 5 distinct networks as 9-12 access points (a mesh repeats the same 3 SSIDs on 3 channels), replies of
+  457-606 bytes. Not stable between scans: one access point of -92 dBm comes and goes.
+- **Duration**: 6257-6266 ms per station scan (9 scans), 6681-6691 ms with the access point up (4 scans, one in QA). The
+  module says nothing until the scan ends. The 12 s guard stands (the module's own wait is 10 s).
+- Empty (`OK\r\n`) or failed (`+WIFISCAN: 0|OK\r\n`) replies: not seen (there are always networks here); they
+  come from the bridge's `cmds_wifi_station.h` (`arduino/uno-r4-wifi-usb-bridge`) and stay host-tested only.
+- **Mode across a reset of the main chip** (`NVIC_SystemReset()` with the access point up, and the upload's reset):
+  the module keeps its mode, `AT+WIFIMODE?` = 2 before `modem.begin()`; `modem.begin()` (`AT+SOFTRESETWIFI`, sent
+  by the first library call) turns it into **3** (AP + station). After a station firmware it stays 1. A power cut
+  was not tried (the upload's reset only). So after the setup page's Restart the module is not in station mode:
+  the boot scan's `AT+WIFIMODE=1` is needed (`readMac()` only sets it when the MAC reads as zeros).
+- **Scan with the access point up works**: `WiFi.beginAP()` → 7 (listening), the module reports mode 3, the scan
+  returns the full list; `AT+WIFIMODE=2` after it answers `OK`, mode 2, and `AT+GETSOFTAPSSID?` still names the
+  access point. `WiFi.status()` reads 255 in mode 2 (the bridge reports the station side): the firmware never
+  reads it in setup mode (255 is also `WL_NO_MODULE`, which `net::begin()` checks: only at boot, never after a
+  "Scan again").
+- After a reset with the setup network up, the module still reports it listening (status 7, mode 3 after
+  `modem.begin()`). This happens today too (2.1.0), after every setup page Restart: **to check in T041** that a
+  board restarting in station mode does not leave the open setup network up.
+- `WiFi.firmwareVersion()` and `WiFi.status()` right after the scans: fine (no stale bytes).
+- **Decisions for T039**: "Scan again" in setup mode: **yes** (`?scan=1`, then `AT+WIFIMODE=2`); a phone staying
+  connected through it is T041's check. Reader guard: 12 s, confirmed.
+- **Connected station (2.2.0, T039)**: `[scan] … in 6683-6701 ms` (6 scans; the same before the fix below), the request answered in 6.8 s;
+  cached answers in 0.1-0.2 s. Ping every 0.2 s during three scans: about 2.6 s lost per scan, the rest late (up
+  to 4 s); `/state` right after each scan answered in 0.1 s; a 30 s light timer kept counting through them.
+- **After a scan the module reports `WL_SCAN_COMPLETED` (2), not `WL_CONNECTED`**, until the next connection
+  event, while the link stays up (the bridge's ESP32 core sets that status when a scan ends). The first 2.2.0
+  build took it for a lost connection after every scan: `[net] connection lost`, a reconnection of about 3 s,
+  push off meanwhile. `net.cpp` now keeps an existing connection on status 2 (never makes one from it) and logs
+  the status number on a real loss; 6 scans after the fix: no `connection lost`.
+- `.noinit` RAM is not kept across `NVIC_SystemReset()` on this board (the bootloader overwrites it): the
+  probe keeps its boot marker in the VBATT backup registers (`R_SYSTEM->VBTBKR`).
+- **Pickers (T040)**: one script for both pages, `web_picker.h` (`PICKER_JS`), one raw literal per line (the
+  ARM compiler rejects a raw string spanning lines inside a `#define`; the host g++ accepts it). Page sizes:
+  `SETUP_PAGE` 5582 → 9266 bytes, `WEB_PAGE` 21003 → 24934 bytes; flash 45 → 48 % (RAM unchanged, 69 %). Signal
+  as text glyphs in the option (`▂▃▅▇`, `▁` for a missing bar): an `<option>` holds text only, and `█` renders as
+  a white square.
+
 ### Event log
 
 - Ring buffer with the last 64 events in RAM (`LOG_SIZE`), served by `GET /api/v1/log` and shown on the
@@ -273,17 +319,18 @@ the firmware misbehaves, stay on v2 and fix it: the wiring is already the new on
     later the Home Assistant gateway.
 9. [x] Commit on the branch `garage-v2` (2026-11-17), pushed and PR opened (2026-11-19).
 10. [ ] Home Assistant middleware.
-11. [ ] **WiFi network picker** (agreed with the user on 2026-11-19, for after 2.0.3): a list of the networks
-    found instead of typing the SSID.
-    - Setup mode: scan at boot *before* `WiFi.beginAP()` (the AP is started in mode 2, AP only, and it is not
-      known whether the module firmware can scan with the AP up). Keep up to ~20 networks, one per SSID with the
-      best RSSI, sorted by signal; serve them on a setup-only endpoint (e.g. `GET /api/v1/setup/networks`).
-    - Setup page: a select with the signal bars of the status block, a lock for protected networks, and
-      "Other network…" to type a hidden SSID; an open network hides the password field.
-    - "Scan again" button only if a scan with the AP up works on the bench board (try it there); otherwise
-      restarting in setup mode refreshes the list.
-    - Also in Settings (normal mode, to change network): scanning while connected as a station is fine.
-    - `WiFi.scanNetworks()` (WiFiS3, core 1.6.0) sends `AT+WIFISCAN` and returns SSID, RSSI and encryption.
+11. [x] **WiFi network picker** (agreed 2026-11-19, built 2026-12-18 in 2.2.0, `docs/plans/wifi-network-picker.md`):
+    `GET /api/v1/networks` and a picker on the setup page and in Settings. Probe, scan numbers and decisions in
+    "WiFi scan (probe, 2026-12-18)". Bench checks (T041, 2026-12-18):
+    - Network switch from the Settings picker: to the mesh's second WPA2 network, `wifi_changed`, same address;
+      back to the home network: `wifi_changed`. Two tries back with a wrong password each ended in
+      `wifi_change_failed` and the board went back to the stored network by itself after 60 s.
+    - Platform polling during scans (dev stack polling every 2 s, push off: `device_base_url_not_ipv4`): in each
+      of three scans the state grew 7.1-8.5 s old (two or three polls missed); never offline; between scans the
+      state was 1.3 s old on average.
+    - **Still to do, with the user's phone** (NEXT_SESSION, "Phone checks of the setup page"): the setup page on
+      a `FORCE_SETUP` build, "Scan again" keeping the phone connected, an open network join, and whether the open
+      setup network stays up after a restart into normal mode (QA, T038).
 
 ## OTA: network updates
 
