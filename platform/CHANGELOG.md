@@ -5,6 +5,8 @@ a published GitHub release `platform-vX.Y.Z` publishes the image tags `X.Y.Z` an
 
 ## Unreleased
 
+## 1.1.0 — 2026-12-18
+
 ### Added
 - State push (phase B of `docs/plans/navigation-and-push.md`): boards on firmware 2.1.0+ push their
   state to `POST /api/devices/push/<instance id>` (their own token, rate limited, size bounded), the
@@ -22,6 +24,7 @@ a published GitHub release `platform-vX.Y.Z` publishes the image tags `X.Y.Z` an
 - The Docker Hub page is published from `platform/README.md` with download and version badges, and the
   weekly disposable email domains sync gets what it needs to open its pull request (#41).
 - The disposable email domain list is refreshed from upstream (#40).
+- Dependency updates: Mantine, react-router, Playwright, httpx2, ruff (#44–#54).
 
 ## 1.0.0 — 2026-12-15
 
