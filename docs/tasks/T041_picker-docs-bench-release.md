@@ -106,14 +106,14 @@ Ask the user with AskUserQuestion, with these steps; record the answers in NOTES
 | 1 | `make test` | evidence/T041/test.log | PASS (exit 0) |
 | 2 | Network switch from the Settings picker | evidence/T041/switch.log (+ serial lines, names redacted) | PASS: to the mesh's second WPA2 network (`POST /settings` answered `"result":"testing_wifi"`; serial `new network saved`), same IP, `wifi.ssid` the second network; back home `wifi.ssid` the home network; `/log`: 2 × `wifi_changed`. Also 2 × `wifi_change_failed` (two tries back with a wrong password from the user: back to the stored network after 60 s by itself) |
 | 3 | Platform polling during scans | evidence/T041/polling.log | PASS: precondition `push_ready:false`, `device_base_url_not_ipv4`, `poll_interval_s` 2, board `hub_url` ""; three scans (`age_s` 0, 6.8-7.0 s): state 7.5 / 8.5 / 7.1 s old at most, never `online:false` (sampled every 0.5 s); 1.29 s mean between scans. `.env` restored, dev stack stopped |
-| 4 | Phone checks | evidence/T041/phone.md | **NOT DONE**: the user is away; steps in NEXT_SESSION. Bench board back on the release 2.2.0 build (`/info` 2.2.0, mode normal, home network) |
+| 4 | Phone checks | evidence/T041/phone.md | PASS on 2026-12-19 with the user: list, "Other network…", "Scan again" with the phone staying connected, Save + Restart keeping the settings and token, setup network gone in normal mode. Not checked by the user's choice: open network join, real WiFi drop after a scan |
 | 5 | Docs | evidence/T041/docs.log | PASS: "Other network" in README, NOTES 11 `[x]`, NEXT_SESSION 2.2.0 steps, INDEX T038-T040 completed (T041 completed with this commit) |
 
 ### Decisions
 - Polls are not logged one by one by the backend, so the polling check samples the device's `state_age_s` and
   `online` from `GET /api/devices/9` every 0.5 s instead of reading the log.
 - The README's blocking paragraph now gives the measured numbers instead of "one or two failed polls".
-- Phone checks (Step 3) left to the user's next session (NEEDS USER); `SCAN_AGAIN` stays 1 until then.
+- Phone checks (Step 3) done with the user on 2026-12-19: `SCAN_AGAIN` stays 1. Open networks stay selectable (user decision: the user will not use one, and chose not to block them in the firmware).
 - QA observations from T038/T039 that need hardware the user controls (setup network left up after a restart,
   a real WiFi drop right after a scan) are in the NEXT_SESSION phone checks.
 

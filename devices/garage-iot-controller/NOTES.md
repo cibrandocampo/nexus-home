@@ -328,9 +328,15 @@ module firmware **0.6.0**, scans **not connected** to any network (connected-sta
     - Platform polling during scans (dev stack polling every 2 s, push off: `device_base_url_not_ipv4`): in each
       of three scans the state grew 7.1-8.5 s old (two or three polls missed); never offline; between scans the
       state was 1.3 s old on average.
-    - **Still to do, with the user's phone** (NEXT_SESSION, "Phone checks of the setup page"): the setup page on
-      a `FORCE_SETUP` build, "Scan again" keeping the phone connected, an open network join, and whether the open
-      setup network stays up after a restart into normal mode (QA, T038).
+    - Phone checks with the user (2026-12-19, `FORCE_SETUP` build on the bench board): the setup page lists the
+      networks with bars and locks, the home network preselected; "Other network…" shows the name field; **"Scan
+      again" refreshes the list and the phone stays connected** (`SCAN_AGAIN` stays 1). Save with the password
+      empty, then Restart; back on the release build the board rejoined the home network with the same name,
+      timings, night level and token. **The open setup network was gone** from the phone's list once the board ran
+      in normal mode (QA, T038).
+    - Not checked: joining an open network (the user will not put a door controller on an open network, and chose
+      to keep open networks selectable rather than block them), and a real WiFi drop right after a scan (the user
+      chose to skip it: it needs the router off).
 
 ## OTA: network updates
 
