@@ -48,8 +48,10 @@ updates:
     directories: ["/platform", "/platform/dev", "/platform/e2e", "/platform/simulator"]
     schedule:
       interval: weekly
-    # Bumped by hand with @playwright/test (npm entry above): a PR of its own would always fail.
+    # Bumped by hand with @playwright/test (npm entry above): a PR of its own would always fail. Dependabot
+    # names it "playwright" (PR #59 got through with only the registry-qualified name), so both are listed.
     ignore:
+      - dependency-name: "playwright"
       - dependency-name: "mcr.microsoft.com/playwright"
     groups:
       images:
