@@ -1,78 +1,67 @@
-# Weekly dependency update PRs: the platform (platform/) and the garage toolchain image. Backend
-# and simulator requirements are pip-compiled with hashes: when Dependabot bumps a requirements.in
-# package, regenerate the lock files with
-# `make lock` (in platform/) on that branch. Images used in several directories come in one PR (a
-# group spans the directories), so a version never lands in production without dev and the
-# end-to-end stack. A major Postgres bump needs the dump and restore in platform/docs/configuration.md
-# on existing deployments.
+# One weekly dependency update PR for the whole repository (user decision 2026-12-21: twelve separate
+# PRs in a week was too many). Every entry joins the multi-ecosystem group `weekly` with all its
+# dependencies (`patterns: ["*"]`), so the PR carries every update at once and CI checks them together.
+#
+# - Backend and simulator requirements are pip-compiled with hashes: if Dependabot leaves a lock file out
+#   of step, run `make lock` (in platform/) on the PR's branch.
+# - The Playwright runner image (platform/e2e/Dockerfile) and @playwright/test (platform/e2e) now come in
+#   the same PR, so they stay in step; check both moved when either does.
+# - A major Postgres bump needs the dump and restore in platform/docs/configuration.md on existing
+#   deployments.
+# - If one update breaks CI, fix it on the PR's branch or add an `ignore` for it here.
 version: 2
+
+multi-ecosystem-groups:
+  weekly:
+    schedule:
+      interval: weekly
+    labels: ["dependencies"]
+
 updates:
   - package-ecosystem: pip
     directory: /platform/backend
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
 
   - package-ecosystem: pip
     directory: /platform/simulator
-    schedule:
-      interval: weekly
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
 
   - package-ecosystem: npm
     directory: /platform/frontend
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
     ignore:
       # eslint-plugin-jsx-a11y 6.x accepts ESLint ≤ 9; drop this once it supports 10.
       - dependency-name: "eslint"
         update-types: ["version-update:semver-major"]
       - dependency-name: "@eslint/js"
         update-types: ["version-update:semver-major"]
-    groups:
-      mantine:
-        patterns: ["@mantine/*"]
-      react:
-        patterns: ["react", "react-dom", "react-router"]
-      lint-and-test:
-        patterns: ["eslint*", "@eslint/*", "prettier", "vitest", "@vitest/*", "@testing-library/*"]
 
-  # The Playwright runner image (e2e/Dockerfile) must match @playwright/test: its PR from this entry
-  # fails end-to-end until the image tag in e2e/Dockerfile is bumped on the same branch.
   - package-ecosystem: npm
     directory: /platform/e2e
-    schedule:
-      interval: weekly
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
 
   - package-ecosystem: docker
     directories: ["/platform", "/platform/dev", "/platform/e2e", "/platform/simulator"]
-    schedule:
-      interval: weekly
-    # Bumped by hand with @playwright/test (npm entry above): a PR of its own would always fail. Dependabot
-    # names it "playwright" (PR #59 got through with only the registry-qualified name), so both are listed.
-    ignore:
-      - dependency-name: "playwright"
-      - dependency-name: "mcr.microsoft.com/playwright"
-    groups:
-      images:
-        patterns: ["*"]
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
 
   - package-ecosystem: docker-compose
     directories: ["/platform", "/platform/dev", "/platform/e2e"]
-    schedule:
-      interval: weekly
-    groups:
-      services:
-        patterns: ["*"]
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
 
   - package-ecosystem: github-actions
     directory: /
-    schedule:
-      interval: weekly
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
 
   # The garage firmware toolchain image (Debian base). arduino-cli and the board core are pinned in
   # the Dockerfile's build arguments and are bumped by hand with the firmware.
   - package-ecosystem: docker
     directory: /devices/garage-iot-controller/docker
-    schedule:
-      interval: weekly
+    patterns: ["*"]
+    multi-ecosystem-group: weekly

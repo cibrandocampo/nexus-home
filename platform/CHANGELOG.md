@@ -24,7 +24,9 @@ a published GitHub release `platform-vX.Y.Z` publishes the image tags `X.Y.Z` an
 - The Docker Hub page is published from `platform/README.md` with download and version badges, and the
   weekly disposable email domains sync gets what it needs to open its pull request (#41).
 - The disposable email domain list is refreshed from upstream (#40).
-- Dependency updates: Mantine, react-router, Playwright, httpx2, ruff (#44–#54).
+- Dependency updates: Mantine, react-router, Playwright, httpx2, ruff (#44–#54); FastAPI, uvicorn, Starlette,
+  python-multipart, ruff, Vite, i18next, lucide-react, jsdom, react-router, the Playwright runner (#59, #63,
+  #68–#79, in #67).
 
 ## 1.0.0 — 2026-12-15
 
