@@ -16,11 +16,9 @@ The user wants answers in Spanish (code and repository text in English).
   network (token from `$GARAGE_TOKEN` or asked), or USB for the bench. The platform's update was checked
   on the bench board on 2026-12-03 (2.0.6 → test build → 2.0.6), after a fix: the WiFi module needs the
   download's `Content-Length` header spelled exactly so (README, "Limits of the WiFi module firmware").
-- **Light level logger**: `build/lightlog/log_light.sh` (every 30 s) writes `build/lightlog/light.csv`, in the
-  container `garage-lightlog` (`--restart unless-stopped`), but only while this computer is on: on 2026-12-18 it
-  had no midday data; on 2026-12-19 it has a full day (numbers in "Next"). Decide the night level with the
-  user (700 now; higher = darker) and set it from the web, or use the platform's history once deployed.
-  Then `docker rm -f garage-lightlog`.
+- **Night level**: 950 since 2026-12-21, chosen by the user from a day of logged data (2026-12-19, door closed,
+  light off: 1023 at night, about 900 at 11 h, 550-720 from 12 to 15 h, 826 at 16 h, 930-950 at 17-18 h). The
+  logger container was removed; `build/lightlog/light.csv` keeps the data.
 - `firmware/secrets.h` is no longer used; the git-ignored file may still exist with old credentials: do not
   print it.
 
@@ -30,11 +28,9 @@ The user wants answers in Spanish (code and repository text in English).
 
 ## Next
 
-1. Night threshold from the logged data (above): on 2026-12-19 the logger has a full day (door closed, light
-   off): 1023 at night, about 900 at 11 h, 550-720 from 12 to 15 h, 826 at 16 h, 930-950 at 17-18 h.
-2. Deploy the platform on the user's server: image `platform-v1.1.0` (its release is redone on the commit that
-   fixes the end-to-end suite, see the platform's fix PR); the package for the NAS is in `~/nexus-deploy/` (the
-   user fills `SITE_URL`, `DEVICE_BASE_URL`, SMTP). Later the Home Assistant gateway.
+1. Deploy the platform on the user's NAS: image `platform-v1.1.0` (its release is redone on the commit that
+   fixes the end-to-end suite, see the platform's fix PR); the package is in `~/nexus-deploy/`, `.env` filled in
+   on 2026-12-21 (LAN only over plain HTTP, no email yet). Later the Home Assistant gateway.
 
 ## Bench tests with jumpers (still open: WiFi loss, one event per touch with a real button)
 
