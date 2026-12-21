@@ -84,6 +84,7 @@ Checks on the real door (the user and Claude through the API, 2026-11-19):
 | Closed sensor at opening start | bounces for under 1 s: ignored for 3 s since 2.0.2 (`DOOR_SETTLE_MS`) |
 | Light sensor DO (potentiometer) | badly set: "night" at midday, "day" at 982 at night. Replaced by AO + threshold in 2.0.3 |
 | Light level, 2026-11-19 evening | ~700 at dusk (user: "dark, the light is welcome"), ~980 at night with the door open, ~850 with it closed |
+| Light level, 2026-12-19 (door closed, light off) | 1023 at night, ~900 at 11 h, 550-720 from 12 to 15 h, 826 at 16 h, 930-950 at 17-18 h; the user set the night level to **950** on 2026-12-21 |
 
 **Going back to the old firmware** (branch `main`, `devices/garage-iot-controller/src/`): it expects the old
 wiring (contacts to 5V, 4.7 kΩ to GND, 10 kΩ in series on the sensor wire), and the real WiFi credentials in
