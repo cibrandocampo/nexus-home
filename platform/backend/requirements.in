@@ -18,4 +18,4 @@ tzdata
 httpx~=0.29.0
 cryptography~=51.0
 # Firmware uploads (multipart forms).
-python-multipart~=0.0.34
+python-multipart~=0.0.37
