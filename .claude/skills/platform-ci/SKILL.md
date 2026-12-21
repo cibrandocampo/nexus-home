@@ -69,12 +69,13 @@ Pushes only when **all** hold: secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN
 - `platform-dockerhub-description.yml` (README changes on main, manual too): copies the root
   `README.md` to the image's Docker Hub page, relative links completed to GitHub's (as nudge does). The
   README's first badges (Docker pulls, image size, platform release) read from Docker Hub and GitHub.
-- `.github/dependabot.yml`: weekly PRs for pip (`/platform/backend`, `/platform/simulator`; then run `make lock` on the branch:
-  requirements are hashed), npm (`/platform/frontend`, `/platform/e2e`), Docker and compose images (one
-  grouped PR across `/platform`, `/platform/dev`, `/platform/e2e`; Dockerfiles also `/platform/simulator`) and actions; ESLint majors are held
-  until eslint-plugin-jsx-a11y supports them. The Playwright image is ignored by the Docker entry: on the
-  `@playwright/test` PR (red end-to-end until then), bump the image tag in `e2e/Dockerfile` to the same
-  version on its branch.
+- `.github/dependabot.yml`: **one weekly PR** for the whole repository (user decision 2026-12-21): every
+  entry (pip `/platform/backend` and `/platform/simulator`, npm `/platform/frontend` and `/platform/e2e`,
+  Docker and compose images, actions, the garage toolchain image) joins the multi-ecosystem group `weekly`
+  with `patterns: ["*"]`. Requirements are hashed: if a lock file is left out of step, run `make lock` on
+  the PR's branch. The Playwright image and `@playwright/test` arrive in the same PR (check both moved).
+  ESLint majors are held until eslint-plugin-jsx-a11y supports them. A failing update is fixed on the PR's
+  branch or ignored in the file; the whole PR waits for it.
 
 - `garage-release.yml` (tags `garage-v*`): checks the tag equals `FW_VERSION`, runs the garage host
   tests and build in the toolchain image, makes the `.ota` and `SHA256SUMS`, and publishes a GitHub
