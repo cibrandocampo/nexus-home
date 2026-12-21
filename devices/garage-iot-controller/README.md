@@ -149,7 +149,9 @@ and automatic light work as usual, and the WiFi bar of the LED matrix stays off.
 2. Join the open WiFi network named after the board (`garage-xxxxxx`, the end of its MAC address) and
    open `http://192.168.4.1/`.
 3. Fill in the device name, the WiFi network and password, the access token (the page can generate one;
-   write it down) and the door timings. Save.
+   write it down) and the door timings. Save. The network is picked from a list of the networks the board
+   found at start-up (strongest first, with its signal and a lock for a protected one; "Scan again" looks
+   again); **Other network…** is for a hidden network, typed by name. See "Choosing the WiFi network".
 4. Remove the jumper and press **Restart**. The board joins the WiFi network.
 
 Only the jumper opens setup mode: no WiFi loss and no API call can. The setup network is open and plain
@@ -197,7 +199,23 @@ A "Recent activity" list shows the event log: events from the last
 hour with a relative time ("5 min ago"), older ones with the clock time of the browser.
 
 A folded "Settings" section changes the name, the door timings, the WiFi network and the token, and
-has a "Restart controller" button. It needs the token, like the action buttons.
+has a "Restart controller" button. It needs the token, like the action buttons. Opening it makes the board
+look for WiFi networks (about 7 s, the page waits without showing the board offline) for the network picker.
+
+### Choosing the WiFi network
+
+Both the setup page and Settings pick the network from a list (`GET /networks`, see "Networks"):
+
+- Each entry shows the signal as bars and a word, a lock and "protected" or "open". An open network hides
+  the password field.
+- **Other network…** shows a name field, for a hidden network or one out of range now.
+- The current network is preselected; if it is not in the list, "Other network…" is, with its name filled in,
+  so saving without touching the picker keeps the network and its password.
+- The password is always sent. Left empty, it **keeps the saved password** for the current network, and means
+  an **open network** for any other one. A protected network from the list other than the current one needs
+  its password: the page says so and sends nothing.
+- In Settings a new network is tried first: if it does not connect within 60 s, the board goes back to the
+  one it had (checked on the bench, also with a wrong password).
 
 ## API
 
@@ -216,6 +234,7 @@ Base path `/api/v1`. All answers are JSON.
 | POST | `/light/off` | Light off |
 | POST | `/light/toggle` | Toggle the light |
 | GET | `/settings` | Stored settings, without the WiFi password or the token (token required) |
+| GET | `/networks` | WiFi networks the board can see, for the network pickers (token required in normal mode; see "Networks") |
 | POST | `/settings` | Change settings: JSON body with any of `name`, `open_s`, `close_s`, `light_s`, `night_level`, `display` (true/false), `hub_url`, `token`, `wifi_ssid`, `wifi_password` |
 | POST | `/restart` | Restart the board; 409 `door_busy` while the door moves |
 | POST | `/setup` | Setup mode only, no token: save all settings from the setup page |
@@ -253,6 +272,34 @@ Base path `/api/v1`. All answers are JSON.
 - `push`: the state push to the platform (see "Push to the platform"): `state` is `off`, `ok` or `failing`,
   `fails` counts the failed pushes in a row (0 after a success). Like `light_level` and `wifi.rssi`, neither
   changes `rev`.
+
+### Networks
+
+```json
+{
+  "networks": [
+    {"ssid": "home", "rssi": -58, "secure": true},
+    {"ssid": "guests", "rssi": -71, "secure": false}
+  ],
+  "age_s": 3
+}
+```
+
+- Up to 20 networks, one per name (the best signal of its access points), strongest first. Hidden networks
+  are not listed. `secure` is `false` only for an open network. `age_s` is how old the list is; `null` with an
+  empty list when no scan has succeeded yet.
+- **Normal mode** (token required, 401 otherwise): a request scans unless the last scan is less than 10 s old,
+  then it gets that list.
+- **Setup mode** (no token): the board scans once at start-up, before its setup network starts, and a plain
+  request gets that list. `?scan=1` scans again (at most once every 10 s) with the setup network up: the setup
+  page's "Scan again".
+- Other methods: 405.
+- **A scan blocks the board for about 6.8 s** (6.7 s on the bench, connected or not): it answers no request
+  meanwhile, and its network link pauses (on the bench, ping lost about 2.6 s per scan and the rest of the
+  replies came up to 4 s late; the connection stays up). The door and light logic keeps running from its
+  timer. A board the platform polls (one not pushing to it) misses its polls during a scan: on the bench, with
+  the platform polling every 2 s, its state grew 7-8.5 s old in each of three scans and it never showed as
+  offline (that takes three failed polls in a row); a slower network could still make it, for a moment.
 
 ### Event log
 
@@ -466,7 +513,8 @@ Limits of the WiFi module firmware (checked on the bench with module firmware 0.
 ## Tests
 
 - `make test` (`test/run.sh`) compiles the door and light logic, the watchdog, the settings storage, the
-  network update's URL check, the state push (against a scripted WiFi client) and the
+  network update's URL check, the state push (against a scripted WiFi client), the WiFi network list
+  (against the module's recorded scan replies) and the
   JSON readers for the PC and runs them against simulated inputs, time and flash.
 - `make smoke ip=<ip>` (`test/api_smoke.sh`, token from `$GARAGE_TOKEN`) checks a running device without
   moving the door.
@@ -487,10 +535,12 @@ firmware/
   http.h/.cpp         HTTP server and API
   web.h               web page
   web_setup.h         setup page (setup mode)
+  web_picker.h        WiFi network picker script shared by both pages
   display.h/.cpp      LED matrix
   watchdog.h/.cpp     hardware watchdog fed from the timer interrupt, reset reason
   fwupdate.h/.cpp     network update: URL check, download and reflash through the WiFi module
   push.h/.cpp         state push to the platform (hub_url): one bounded attempt per change, back-off
+  scan.h/.cpp         WiFi network list (GET /networks): own reader of the module's scan reply, 10 s cache
 tools/
   build.sh            tests + build -> dist/garage-<version>.bin
   make_ota.py         .bin -> .ota (Arduino's OTA format)
@@ -499,6 +549,9 @@ test/
   garage_test.cpp     host tests for the logic
   fwupdate_test.cpp   host tests for the update's URL check
   push_test.cpp       host tests for the state push
+  scan_test.cpp       host tests for the network list (parser, reader, cache, JSON)
+  fixtures/           anonymised raw replies of the WiFi module (network scan)
+  bench/scan_probe/   bench sketch that probes the WiFi module's scan (raw AT replies, timing)
   stubs/              Arduino core, WiFiS3 and OTAUpdate stand-ins for the host tests
   api_smoke.sh        checks against a running device
 ```

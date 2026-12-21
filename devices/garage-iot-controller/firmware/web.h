@@ -1,5 +1,6 @@
 // Web UI served on "/". Single self-contained page that talks to /api/v1.
 #pragma once
+#include "web_picker.h"
 
 static const char WEB_PAGE[] = R"HTML(<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -38,6 +39,9 @@ details[open] summary{margin-bottom:10px}
 label{display:block;font-size:14px;color:var(--mut);margin:12px 0 4px}
 input{width:100%;font:inherit;color:var(--fg);background:#253041;border:1px solid var(--line);border-radius:10px;padding:11px 12px}
 .hint{font-size:13px;color:var(--mut);margin-top:4px}
+.err{font-size:13px;color:var(--bad);margin-top:4px}
+[hidden],label:has(+select[hidden]){display:none!important}
+#s_net{width:100%}
 input[type=range]{padding:0;border:0;background:none;accent-color:var(--acc);height:32px}
 label b{color:var(--fg);font-weight:600;float:right}
 dd svg{vertical-align:-3px;margin-right:6px}
@@ -108,8 +112,12 @@ dd.fx{display:flex;justify-content:flex-end;align-items:center}
 <label for="s_night">Night from <b id="v_night"></b></label><input id="s_night" type="range" min="1" max="1023" step="1">
 <div class="row"><button type="button" id="s_now">Use current light: <span id="s_lvl">—</span></button></div>
 <div class="hint">Night from this level, or darker. It must hold for a minute, and the sensor is not read while the garage light is on.</div>
-<label for="s_ssid">WiFi network</label><input id="s_ssid" maxlength="32" required autocapitalize="none" autocomplete="off">
-<label for="s_pass">WiFi password</label><input id="s_pass" type="password" maxlength="63" placeholder="(unchanged)" autocomplete="new-password">
+<label for="s_net">WiFi network</label><select id="s_net" hidden></select>
+<div class="hint" id="s_nethint"></div>
+<div class="row" style="margin-top:8px"><button type="button" id="s_rescan">Search again</button></div>
+<div id="s_other"><label for="s_ssid">Network name</label><input id="s_ssid" maxlength="32" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false"></div>
+<div id="s_pwrow"><label for="s_pass">WiFi password</label><input id="s_pass" type="password" maxlength="63" autocomplete="new-password" aria-describedby="s_passhint">
+<div class="hint" id="s_passhint"></div><div class="err" id="s_passerr" hidden></div></div>
 <div class="hint">A new network is tried first: if it does not connect within 60 s, the controller goes back to the current one.</div>
 <label for="s_token">New access token</label><input id="s_token" minlength="8" maxlength="64" placeholder="(unchanged)" autocapitalize="none" autocomplete="off" spellcheck="false">
 <div class="row" style="margin-top:14px"><button class="p" id="s_save">Save settings</button></div>
@@ -127,6 +135,8 @@ dd.fx{display:flex;justify-content:flex-end;align-items:center}
 <div id="msg" hidden></div>
 </main><script>
 const $=id=>document.getElementById(id),API='/api/v1/';
+)HTML" PICKER_JS R"HTML(
+const pk=Picker('s_',a=>a==null?'':'Found '+a+' s ago');
 const DOOR={closed:['Closed','--ok'],open:['Open','--warn'],opening:['Opening…','--acc'],closing:['Closing…','--acc']};
 // Who moved the door last, under its state. "sensor": the board sent no pulse, only the sensor saw it.
 const BY={button:'push button or remote',api:'from the web / API',sensor:'not from this controller (by hand or another remote)'};
@@ -174,7 +184,7 @@ function describe(e){
 const RR={power:'power on',pin:'reset button',software:'firmware update or restart',watchdog:'watchdog (hang)',unknown:'—'};
 let log=null,logRev=-1;
 const ERR={door_busy:'The door is moving, please wait',unauthorized:'Wrong token',forbidden:'Request rejected'};
-let last=null,lastAt=0,fails=0,busy=false,mt;
+let last=null,lastAt=0,fails=0,busy=false,scanning=false,mt;
 // Light level (0 bright - 1023 dark) as five icons, suns giving way to moons.
 const moons=l=>Math.round(l*5/1023);
 const sky=l=>{const m=moons(l);return '<span class="sky">'+'<i class="s">\u2600\uFE0E</i>'.repeat(5-m)+'<i>\u263E\uFE0E</i>'.repeat(m)+'</span>'};
@@ -243,7 +253,7 @@ async function loadLog(rev){
 }
 function got(s){last=s;lastAt=Date.now();fails=0;online(true);render();if(s.rev!==logRev)loadLog(s.rev)}
 async function poll(){
-  if(document.hidden||busy)return;
+  if(document.hidden||busy||scanning)return;  // paused while the board scans: it answers nothing meanwhile
   try{const r=await fetch(API+'state',{cache:'no-store'});got(await r.json())}
   catch(e){if(++fails>1)online(false)}
 }
@@ -272,11 +282,22 @@ async function loadSettings(){
   try{
     const{r,j}=await api('GET','settings');
     if(!r.ok){msg(errText(r,j));$('set').open=false;return}
-    $('s_name').value=j.name;$('s_open').value=j.open_s;$('s_close').value=j.close_s;$('s_ssid').value=j.wifi_ssid;
+    $('s_name').value=j.name;$('s_open').value=j.open_s;$('s_close').value=j.close_s;pk.start(j.wifi_ssid,j.wifi_password_set);
     $('s_light').value=j.light_s;$('s_night').value=j.night_level;showRanges();
     $('s_pass').value='';$('s_token').value='';
-  }catch(e){msg('Cannot reach the garage controller')}
+  }catch(e){msg('Cannot reach the garage controller');return}
+  loadNets();
 }
+// The networks the board sees: it scans for about 7 s unless its last scan is less than 10 s old.
+async function loadNets(){
+  if(scanning)return;
+  scanning=true;$('s_rescan').disabled=true;$('s_nethint').textContent='Searching networks\u2026';
+  let j=null;
+  try{const a=await api('GET','networks');if(a.r.ok)j=a.j}catch(e){}
+  pk.fill(j);
+  scanning=false;$('s_rescan').disabled=false;
+}
+$('s_rescan').onclick=loadNets;
 $('set').ontoggle=()=>{if($('set').open)loadSettings()};
 // The LED matrix switch is a stored setting: kept after a restart.
 $('dm').onchange=async()=>{
@@ -293,9 +314,10 @@ function showRanges(){
 for(const k of['s_open','s_close','s_light','s_night'])$(k).oninput=showRanges;
 $('s_now').onclick=()=>{if(last){$('s_night').value=last.light_level;showRanges()}};
 $('sf').onsubmit=async ev=>{
-  ev.preventDefault();$('s_save').disabled=true;
-  const b={name:$('s_name').value.trim(),open_s:+$('s_open').value,close_s:+$('s_close').value,light_s:+$('s_light').value,night_level:+$('s_night').value,wifi_ssid:$('s_ssid').value};
-  if($('s_pass').value)b.wifi_password=$('s_pass').value;
+  ev.preventDefault();
+  if(!pk.check())return;
+  $('s_save').disabled=true;
+  const b=pk.body({name:$('s_name').value.trim(),open_s:+$('s_open').value,close_s:+$('s_close').value,light_s:+$('s_light').value,night_level:+$('s_night').value});
   const nt=$('s_token').value.trim();if(nt)b.token=nt;
   try{
     const{r,j}=await api('POST','settings',b);

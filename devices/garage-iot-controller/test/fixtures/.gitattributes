@@ -1,0 +1,2 @@
+# Raw WiFi module replies: exact bytes, \r\n kept (no line-ending conversion, no diff as text).
+*.txt -text
