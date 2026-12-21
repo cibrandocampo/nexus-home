@@ -5,6 +5,12 @@ a published GitHub release `platform-vX.Y.Z` publishes the image tags `X.Y.Z` an
 
 ## Unreleased
 
+### Changed
+- Deployment: `docker-compose.yml` fixes the image (`cibrandocampo/nexus-home`) and `.env` chooses only its
+  version, `DOCKER_NEXUS_VERSION` (was `DOCKER_IMAGE` and `APP_TAG`: rename it in an existing `.env`). Containers
+  get fixed names (`nexus-app`, `nexus-db`). `.env.example` is regrouped: what a deployment sets first, one
+  short comment each, tuning variables commented out with their defaults.
+
 ## 1.1.0 — 2026-12-18
 
 ### Added

@@ -1,6 +1,7 @@
 # Configuration and deployment
 
-The app is configured through environment variables, read from `.env` (copy `.env.example`). Both the
+The app is configured through environment variables, read from `.env` (copy `.env.example`: what a deployment
+must set comes first; tuning variables are commented out with their defaults). Both the
 production stack (`docker-compose.yml`) and the development stack (`dev/docker-compose.yml`) use it; the
 development stack overrides a few values itself (database URL, Mailpit, `SITE_URL`, sign-up on, rate
 limits off).
@@ -9,13 +10,13 @@ limits off).
 
 1. Copy `docker-compose.yml` and `.env.example` (as `.env`) to the server, for example a folder on a
    Synology NAS used as a Container Manager project.
-2. Fill in `.env`: at least `DOCKER_IMAGE`, `POSTGRES_PASSWORD`, `SECRET_KEY`, `DEVICE_TOKEN_KEY`, `SITE_URL`, the SMTP
+2. Fill in `.env`: at least `POSTGRES_PASSWORD`, `SECRET_KEY`, `DEVICE_TOKEN_KEY`, `SITE_URL`, the SMTP
    settings, `ADMIN_EMAIL` and `ADMIN_PASSWORD`.
 3. Start it: `docker compose up -d` (or create the project in Container Manager). The app migrates the
    database on start and creates the first administrator from `ADMIN_EMAIL`.
 4. Point the reverse proxy at `APP_PORT` (see [HTTPS](#https-behind-a-reverse-proxy)).
 
-Updating: change `APP_TAG` if needed, then `docker compose pull && docker compose up -d`.
+Updating: change `DOCKER_NEXUS_VERSION` if needed, then `docker compose pull && docker compose up -d`.
 
 The app container runs as a non-root user with a read-only filesystem; it writes only firmware files, in
 `$DATA_PATH/firmware`; the database writes in `$DATA_PATH/postgres`. Step by step on a Synology:
@@ -30,8 +31,7 @@ The app container runs as a non-root user with a read-only filesystem; it writes
 | `PROJECT_NAME` | `nexus` | Compose project name (container and network names). |
 | `APP_NAME` | `nexusHome` | Name shown in emails and the API title. |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR`. App messages carry ids, never emails, names, codes or tokens; the access log records client address, method, path (without the query string) and status. |
-| `DOCKER_IMAGE` | — (required) | Image repository, e.g. `cibrandocampo/nexus-home`. |
-| `APP_TAG` | `stable` | Image tag: `stable`, `latest`, a version (`1.2.0`) or `local` (`make build`). |
+| `DOCKER_NEXUS_VERSION` | `stable` | Version of the image `cibrandocampo/nexus-home` (fixed in `docker-compose.yml`): `stable`, `latest`, a version (`1.2.0`) or `local` (`make build`). |
 | `APP_PORT` | `8000` | Host port the app is published on. |
 | `DATA_PATH` | `./data` | Folder for persistent data (`postgres/` and `firmware/` inside). |
 | `ENV` | `production` | Set by the compose files; production enforces the secret check below and hides the API docs. |
