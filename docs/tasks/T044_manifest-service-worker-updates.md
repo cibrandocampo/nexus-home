@@ -108,3 +108,67 @@ at build. No inline script (CSP `script-src 'self'`).
 | `platform/frontend/src/pwa/{navigationPlugins.js,navigationPlugins.test.js,updates.js,updates.test.js}` | Create |
 | `platform/frontend/src/main.jsx` | Modify |
 | `platform/frontend/index.html` | Modify |
+
+## Execution evidence
+
+**Date**: 2026-12-22
+
+**Files**:
+- `platform/frontend/package.json`, `package-lock.json` — dev: `vite-plugin-pwa` ^2.0.0, `workbox-build`,
+  `workbox-window`, `workbox-core`, `-precaching`, `-routing`, `-strategies` ^7.4.1; `npm audit fix`
+  (non-breaking) moved `cross-spawn` off its critical advisory.
+- `platform/frontend/vite.config.js` — `VitePWA` (injectManifest, `src/sw.js`, autoUpdate, no injected
+  register, dev off, png/ico/svg precached, the manifest); coverage excludes `src/sw.js`.
+- `platform/frontend/src/sw.js` — new: skipWaiting + clientsClaim, outdated caches cleaned, precache with
+  `directoryIndex: null`, navigation route `NetworkOnly` (3 s) with the plugins, `/api/` denied.
+- `platform/frontend/src/pwa/navigationPlugins.js` (+ test) — 502/503/504 → error, `handlerDidError` → the
+  precached `index.html`.
+- `platform/frontend/src/pwa/updates.js` (+ test) — `registration.update()` on visibility and hourly, failures
+  ignored, cleanup.
+- `platform/frontend/src/main.jsx` — `registerSW` with `onRegisteredSW` → `watchForUpdates`.
+- `platform/frontend/index.html` — favicon, SVG icon, apple-touch-icon, theme-color light/dark, iOS metas.
+- `platform/frontend/eslint.config.js` — service-worker globals for `src/sw.js`.
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | `make lint-frontend test-frontend build-frontend` | `docs/tasks/evidence/T044/frontend.txt` | PASS: 330 tests, statements 99.91 %, build ok, precache 43 entries (1179 KiB) |
+| 2 | Build artefacts (in the frontend container) | `docs/tasks/evidence/T044/dist.txt` | PASS: manifest fields and icons, manifest link injected, icons + index.html precached, `denylist:[/^\/api\//]`, timeout 3, `directoryIndex:null` |
+| 3 | `make e2e` | `docs/tasks/evidence/T044/e2e.txt` | PASS: 33 passed |
+| 4 | Worker on the production image | `docs/tasks/evidence/T044/worker.txt`, `worker-online.png`, `worker-offline.png` | PASS: manifest and 4 icons `image/png`; worker controls the page after a reload; app container stopped → reload 200 from the worker, the app's root and script (today's sign-in page and toast: T045/T046 replace them with the layer) |
+
+### Decisions
+- DoD 4 ran on a throwaway compose (the local image + a tmpfs Postgres, test values, `127.0.0.1:18900`) instead
+  of `DOCKER_NEXUS_VERSION=local make up`, which reads the developer's `.env` and writes `./data`: same image, no
+  local files touched.
+- `npm audit` keeps 4 moderate advisories in `glob` 11 / `minimatch` 10 under `workbox-build` (dev only, used at
+  build time to list our own `dist/`; the only fix downgrades workbox-build). CI's `npm audit --omit=dev
+  --audit-level=high` finds 0.
+
+## QA — APPROVED (round 1)
+
+**Date**: 2026-12-22
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | `make lint-frontend test-frontend build-frontend` (eslint 0 warnings, 330 tests, statements 99.91 %, `src/pwa` 100 %, build + `sw.js` 43 entries / 1179 KiB, largest chunk 402 KB) | `docs/tasks/evidence/T044/qa/frontend.txt` | PASS |
+| 2 | Build artefacts: manifest fields and 4 icons, manifest link injected, favicon/Apple/theme metas, no inline script; precache holds `index.html`, the icons, `boot.css` once; `/api` only in `denylist:[/^\/api\//]`; `networkTimeoutSeconds:3`, `directoryIndex:null`, `skipWaiting()`, `clients.claim()` | `docs/tasks/evidence/T044/qa/dist.txt` | PASS |
+| 3 | `make e2e`: 33 passed | `docs/tasks/evidence/T044/qa/e2e.txt` | PASS |
+| 4 | `make build`, then the local image on a throwaway compose (tmpfs Postgres, 127.0.0.1:18901) with Playwright 1.66.1 on the host network: manifest `application/manifest+json` with every field, icons 200 `image/png`, `sw.js` `no-cache`; worker ready and controlling after a reload; one `workbox-precache-v2` cache and 0 `/api` entries; app container stopped → reload 200 `fromServiceWorker`, `#root` rendered with the app's script, no Chromium error page; deep link `/devices` offline also served the shell | `docs/tasks/evidence/T044/qa/build.txt`, `worker.txt`, `worker-online.png`, `worker-offline.png` | PASS |
+| 5 | Full platform suites (`make qa`): all linters, backend 871 passed (99 %), frontend 330, simulator 158 | `docs/tasks/evidence/T044/qa/qa-full.txt` | PASS |
+| 6 | Firmware host tests (`make test`, garage) | `docs/tasks/evidence/T044/qa/firmware-test.txt` | PASS |
+| 7 | Review: every step done and every listed file touched; `sw.js` matches the plan (skipWaiting + clientsClaim, cleanup, precache, navigation route after it, no `/api` route, no runtime caching, push comment); only `main.jsx` imports the virtual module; ESLint override and coverage exclusion as specified; tests one concept each, no skips | `git diff` | PASS |
+
+### Observations (non-blocking)
+- The four manifest icons appear twice in the precache list (`globPatterns` plus the plugin's default
+  `includeManifestIcons`), with the same revision, so Workbox accepts them and fetches each once; the build
+  log's "43 entries" counts them twice. `injectManifest`-side `includeManifestIcons: false` would tidy it.
+- The `sw.js` sub-build prints vite-plugin-pwa 2.0.0's own `inlineDynamicImports` deprecation warning
+  (upstream, harmless).
+- `npm audit fix` (cross-spawn) is outside the listed steps but recorded in the execution evidence and
+  dev-only.
+- Docs (README / configuration) are not updated here; T047 owns them.
+
+### After QA
+- QA's observation applied: `includeManifestIcons: false` (the glob already precaches the icons). Rebuilt:
+  precache 39 entries (was 43, the four manifest icons listed twice), `icons/pwa-192x192.png` once in
+  `dist/sw.js`; `make lint-frontend build-frontend` pass.
