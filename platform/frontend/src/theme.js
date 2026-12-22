@@ -72,9 +72,6 @@ const teal = [
   '#134e4a',
 ];
 
-// Amber: the brand mark only. Never used for actions or text on the page background.
-export const BRAND = { background: '#fcd34d', text: '#78350f' };
-
 export const theme = createTheme({
   colors: { slate, dark, gray, red, teal },
   primaryColor: 'slate',

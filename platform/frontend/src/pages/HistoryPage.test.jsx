@@ -6,7 +6,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
 import { makeDevice, page } from '../test/devices';
 import { renderWithProviders } from '../test/render';
-import { apiError, makeUser, server, withSession } from '../test/server';
+import { apiError, makeUser, server, slowHealth, withSession } from '../test/server';
+import { ever } from '../test/watch';
 
 function event(id, at, fields = {}) {
   return {
@@ -190,5 +191,30 @@ describe('history', () => {
     expect(await screen.findByText('There are no events on this page.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Go to the first page' }));
     await vi.waitFor(() => expect(asked.at(-1).get('page')).toBe('1'));
+  });
+});
+
+describe('history, connection problems', () => {
+  it('never says a device does not exist because its load hit a connection problem', async () => {
+    let asked = 0;
+    server.use(
+      withSession(),
+      http.get('/api/devices/1', () => {
+        asked += 1;
+        return asked === 1
+          ? new HttpResponse('<h1>502 Bad Gateway</h1>', { status: 502 })
+          : HttpResponse.json(makeDevice());
+      }),
+      slowHealth(),
+      http.get('/api/devices/1/events', () =>
+        HttpResponse.json({ items: EVENTS.slice(0, 1), total: 1, page: 1, size: 50 }),
+      ),
+    );
+    const notFound = ever.text('Device not found');
+    renderWithProviders(<AppRoutes />, { route: '/devices/1/history' });
+
+    expect(await screen.findByRole('heading', { name: 'History of Garage' })).toBeInTheDocument();
+    expect(notFound.stop()).toBe(false);
+    expect(asked).toBe(2);
   });
 });

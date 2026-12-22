@@ -27,7 +27,7 @@ Paths are relative to `platform/`; run `make` targets from there.
 | Errors | Envelope only; unhandled errors → `internal_error`, traceback in the log | `core/errors.py` |
 | Logs | Ids only; no emails, names, codes, tokens; access log without query strings. A 500's traceback ends with the exception message, so exceptions raised on purpose never carry user input | `core/logging.py`, `core/errors.py` |
 | Secrets | `SECRET_KEY` default or < 32 bytes refused in production; `.env` git-ignored | `core/config.py`, `app/preflight.py` |
-| Static files | Only direct children of the build dir; NUL and traversal refused | `app/spa.py` |
+| Static files | Only direct children of the build dir and of its `icons/`; NUL and traversal refused; an `/icons/` miss is a 404, never `index.html` | `app/spa.py` |
 | Container | Non-root (uid 10001), read-only root fs, no capabilities, `no-new-privileges` | `Dockerfile`, `docker-compose.yml` |
 
 ## Checklist for every change

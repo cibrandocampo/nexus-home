@@ -70,9 +70,15 @@
     "text": "The page you are looking for does not exist.",
     "back": "Go to the home page"
   },
+  "connection": {
+    "title": "No connection to nexusHome",
+    "hint": "Check this device's network, or whether the NAS is on. It will come back by itself.",
+    "retrying": "Trying again…"
+  },
   "errors": {
     "title": "Something went wrong",
     "generic": "Unexpected error. Please try again.",
+    "connection_problem": "Connection lost. Please try again.",
     "rate_limited": "Too many attempts. Please wait a moment and try again.",
     "door_busy": "The door is moving or was just triggered. Try again in a moment.",
     "device_offline": "The device is offline. Check that it is powered and on the network.",

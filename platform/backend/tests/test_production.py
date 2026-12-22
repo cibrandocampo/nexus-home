@@ -240,6 +240,94 @@ async def test_files_outside_the_build_are_never_served(spa_client, path):
     assert "private" not in response.text
 
 
+@pytest.fixture
+def pwa_built(built):
+    (built / "icons").mkdir()
+    (built / "sw.js").write_text("self.skipWaiting()")
+    (built / "manifest.webmanifest").write_text('{"name": "nexusHome"}')
+    (built / "favicon.ico").write_bytes(b"\x00\x00\x01\x00")
+    (built / "icons" / "pwa-192x192.png").write_bytes(b"\x89PNG\r\n\x1a\nicon")
+    (built / "icons" / "source.svg").write_text("<svg/>")
+    (built / "icons" / "nested").mkdir()
+    (built / "icons" / "nested" / "b.png").write_bytes(b"\x89PNG nested")
+    return built
+
+
+@pytest.fixture
+async def pwa_client(pwa_built):
+    app = create_app()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        yield c
+
+
+@pytest.mark.parametrize(
+    ("path", "content_type"),
+    [
+        # Starlette adds the charset to text types: compare the type itself.
+        ("/sw.js", "text/javascript"),
+        ("/manifest.webmanifest", "application/manifest+json"),
+        ("/favicon.ico", "image/vnd.microsoft.icon"),
+        ("/icons/pwa-192x192.png", "image/png"),
+        ("/icons/source.svg", "image/svg+xml"),
+    ],
+)
+async def test_pwa_files_are_served_with_their_type_and_revalidated(pwa_client, path, content_type):
+    response = await pwa_client.get(path)
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].split(";")[0] == content_type
+    assert response.headers["cache-control"] == "no-cache"
+    assert "<title>SPA</title>" not in response.text
+
+
+async def test_an_icon_is_served_as_is(pwa_client):
+    response = await pwa_client.get("/icons/pwa-192x192.png")
+
+    assert response.content == b"\x89PNG\r\n\x1a\nicon"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/icons/missing.png",
+        "/icons/nested/b.png",
+        "/icons/nested",
+        "/icons/",
+        "/icons/..%2Findex.html",
+        "/icons/%2e%2e/outside.txt",
+        "/icons/..%2F..%2Foutside.txt",
+        "/icons/%00",
+        "/icons/a%00.png",
+    ],
+)
+async def test_icon_misses_are_json_404_never_the_spa(pwa_client, path):
+    # The worker precaches /icons/*: an HTML page answering for an icon would be cached as one.
+    response = await pwa_client.get(path)
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "not_found"
+    assert "private" not in response.text
+
+
+async def test_pages_still_get_the_spa_next_to_the_pwa_files(pwa_client):
+    response = await pwa_client.get("/devices/3")
+
+    assert response.status_code == 200
+    assert "<title>SPA</title>" in response.text
+
+
+async def test_the_csp_lets_the_worker_and_the_manifest_load_from_the_app(pwa_client):
+    # No manifest-src or worker-src: both fall back to default-src / script-src, which are 'self'.
+    policy = (await pwa_client.get("/")).headers["content-security-policy"]
+    directives = dict(d.strip().split(" ", 1) for d in policy.split(";") if d.strip())
+
+    assert policy == CONTENT_SECURITY_POLICY
+    assert directives["default-src"] == "'self'"
+    assert directives["script-src"] == "'self'"
+    assert "manifest-src" not in directives
+    assert "worker-src" not in directives
+
+
 async def test_without_a_build_pages_are_json_404(client):
     response = await client.get("/profile")
 

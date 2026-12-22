@@ -5,6 +5,7 @@ import { cleanup, configure } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll } from 'vitest';
 
 import { setAccessToken } from '../api/client';
+import { resetConnectionForTests } from '../api/connection';
 import i18n from '../i18n';
 import { server } from './server';
 
@@ -29,6 +30,16 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 };
 Element.prototype.scrollIntoView ??= () => {};
+// jsdom has the <dialog> element but not its methods (the connection layer): open and close only.
+// The top layer, inertness and focus containment are a browser's, checked end to end.
+HTMLDialogElement.prototype.showModal ??= function showModal() {
+  this.setAttribute('open', '');
+};
+HTMLDialogElement.prototype.close ??= function close() {
+  if (!this.hasAttribute('open')) return;
+  this.removeAttribute('open');
+  this.dispatchEvent(new Event('close'));
+};
 // Web Animations (BottomNav's sliding pill).
 Element.prototype.getAnimations ??= () => [];
 Element.prototype.animate ??= () => ({ cancel() {}, finish() {} });
@@ -57,6 +68,9 @@ afterEach(async () => {
   notifications.clean();
   server.resetHandlers();
   setAccessToken(null);
+  // The connection store is module-level: each test starts with the platform reachable, no check
+  // running and no recovery callback left from an earlier render.
+  resetConnectionForTests();
   localStorage.clear();
   await i18n.changeLanguage('en');
   failOnActWarnings();

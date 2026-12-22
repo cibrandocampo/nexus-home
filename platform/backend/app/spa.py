@@ -1,7 +1,8 @@
 """Serves the built frontend: hashed assets cached forever, other non-API pages get index.html.
 
-Unknown `/api/...` and `/assets/...` paths keep the JSON 404 envelope: only page navigations fall
-back to the single-page app.
+Top-level build files (favicon, `sw.js`, `manifest.webmanifest`…) and the app's icons in `/icons/`
+are served as they are, revalidated on every use. Unknown `/api/...`, `/assets/...` and
+`/icons/...` paths keep the JSON 404 envelope: only page navigations fall back to the SPA.
 """
 
 from pathlib import Path
@@ -14,6 +15,7 @@ from starlette.types import Scope
 IMMUTABLE = "public, max-age=31536000, immutable"
 NO_CACHE = "no-cache"
 NOT_SPA = ("/api/", "/assets/")
+ICONS = "/icons/"
 
 
 class ImmutableStaticFiles(StaticFiles):
@@ -27,20 +29,34 @@ class ImmutableStaticFiles(StaticFiles):
         return response
 
 
+def _file_in(folder: Path, name: str) -> Path | None:
+    """`folder/name` when it is a file directly inside `folder`, never anywhere else."""
+    if not name or "/" in name:
+        return None
+    candidate = (folder / name).resolve()
+    if candidate.parent == folder.resolve() and candidate.is_file():
+        return candidate
+    return None
+
+
 def spa_response(request: Request, static_dir: Path) -> Response | None:
     """The SPA's answer for a path no route matched, or None when it must stay a 404."""
     path = request.url.path
     if request.method not in ("GET", "HEAD") or path == "/api" or path.startswith(NOT_SPA):
         return None
-    # Top-level files from frontend/public (favicon, robots.txt…), never outside the directory.
-    name = path.lstrip("/")
     # A NUL byte (`/%00`) makes every filesystem call raise: such a path is not a page.
     if "\x00" in path:
         return None
-    if name and "/" not in name:
-        candidate = (static_dir / name).resolve()
-        if candidate.parent == static_dir.resolve() and candidate.is_file():
-            return FileResponse(candidate, headers={"Cache-Control": NO_CACHE})
+    # The app's icons (the installed app's, precached by the service worker): the exact file or a
+    # 404, never index.html, which the worker would otherwise cache as an icon.
+    if path.startswith(ICONS):
+        icon = _file_in(static_dir / "icons", path.removeprefix(ICONS))
+        return FileResponse(icon, headers={"Cache-Control": NO_CACHE}) if icon else None
+    # Top-level files from frontend/public and the build (favicon, sw.js, manifest.webmanifest…),
+    # never outside the directory.
+    public = _file_in(static_dir, path.lstrip("/"))
+    if public:
+        return FileResponse(public, headers={"Cache-Control": NO_CACHE})
     return FileResponse(static_dir / "index.html", headers={"Cache-Control": NO_CACHE})
 
 

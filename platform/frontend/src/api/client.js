@@ -1,4 +1,6 @@
-// API client: JSON over fetch, access token in memory, one shared refresh on 401.
+// API client: JSON over fetch, access token in memory, one shared refresh on 401; network failures go
+// to the connection store (connection.js).
+import { suspect } from './connection';
 
 const REFRESH_PATH = '/auth/refresh';
 // Answers that must not trigger a refresh: they are the login and refresh calls themselves.
@@ -30,6 +32,18 @@ export const onSessionEnd = (handler) => {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// A failure that is not the platform's answer: the network failed, or the reverse proxy answered for a
+// platform it cannot reach (502/503/504 with its own error page, not the app's JSON envelope).
+export const CONNECTION_PROBLEM = 'connection_problem';
+export const isConnectionProblem = (error) => error?.code === CONNECTION_PROBLEM;
+
+// A request still pending after this long makes the connection store check (it is not aborted).
+export const SLOW_REQUEST_MS = 5000;
+const PROXY_DOWN = new Set([502, 503, 504]);
+// The platform's own 500/503 (a database outage answers internal_error on ordinary endpoints): health
+// decides whether the app is usable; the error itself is kept.
+const APP_DOWN = new Set([500, 503]);
+
 async function toError(response) {
   let body = null;
   try {
@@ -38,6 +52,12 @@ async function toError(response) {
     // not JSON (proxy error page, empty body)
   }
   const error = body?.error;
+  const envelope = typeof error?.code === 'string';
+  if (!envelope && PROXY_DOWN.has(response.status)) {
+    suspect();
+    return new ApiError(response.status, CONNECTION_PROBLEM, response.statusText);
+  }
+  if (envelope && APP_DOWN.has(response.status)) suspect();
   return new ApiError(
     response.status,
     error?.code ?? 'http_error',
@@ -46,8 +66,23 @@ async function toError(response) {
   );
 }
 
-function send(path, { method = 'GET', body, headers } = {}) {
-  const init = { method, credentials: 'same-origin', headers: { ...headers } };
+// Every request of the app goes through here: a rejected or slow fetch asks for a check. A request
+// cancelled by its own signal (TanStack Query cancelling a query) is not a connection problem.
+async function request(url, init) {
+  const slow = setTimeout(suspect, SLOW_REQUEST_MS);
+  try {
+    return await fetch(url, init);
+  } catch (error) {
+    if (init.signal?.aborted) throw error;
+    suspect();
+    throw new ApiError(0, CONNECTION_PROBLEM, error?.message ?? 'Network error');
+  } finally {
+    clearTimeout(slow);
+  }
+}
+
+function send(path, { method = 'GET', body, headers, signal } = {}) {
+  const init = { method, credentials: 'same-origin', headers: { ...headers }, signal };
   if (body instanceof FormData) {
     init.body = body; // multipart: the browser sets the Content-Type with its boundary
   } else if (body !== undefined) {
@@ -55,12 +90,13 @@ function send(path, { method = 'GET', body, headers } = {}) {
     init.body = JSON.stringify(body);
   }
   if (accessToken) init.headers.Authorization = `Bearer ${accessToken}`;
-  return fetch(`/api${path}`, init);
+  return request(`/api${path}`, init);
 }
 
+// Shared by every request waiting on it: never takes one request's signal.
 async function refreshOnce() {
   for (let attempt = 1; ; attempt += 1) {
-    const response = await fetch(`/api${REFRESH_PATH}`, {
+    const response = await request(`/api${REFRESH_PATH}`, {
       method: 'POST',
       credentials: 'same-origin',
     });

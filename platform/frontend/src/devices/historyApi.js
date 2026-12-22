@@ -14,7 +14,7 @@ export function useEvents({ deviceId, device, events, from, to, page }) {
   const path = deviceId ? `/devices/${deviceId}/events` : '/events';
   return useQuery({
     queryKey: ['events', deviceId ?? 'all', params.toString()],
-    queryFn: () => api(`${path}?${params}`),
+    queryFn: ({ signal }) => api(`${path}?${params}`, { signal }),
     placeholderData: (previous) => previous,
     // One device's history shows "Device not found" itself.
     meta: { handlesErrors: Boolean(deviceId) },

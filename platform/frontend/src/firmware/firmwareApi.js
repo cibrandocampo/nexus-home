@@ -9,7 +9,7 @@ import { REFRESH_MS } from '../devices/devicesApi';
 export function useDeviceFirmware(id, { enabled = true } = {}) {
   return useQuery({
     queryKey: ['firmware', 'device', String(id)],
-    queryFn: () => api(`/devices/${id}/firmware`),
+    queryFn: ({ signal }) => api(`/devices/${id}/firmware`, { signal }),
     enabled,
     staleTime: 30_000,
     refetchInterval: (query) =>
@@ -21,7 +21,8 @@ export function useDeviceFirmware(id, { enabled = true } = {}) {
 export function useCatalogue(type) {
   return useQuery({
     queryKey: ['firmware', 'catalogue', type ?? 'all'],
-    queryFn: () => api(type ? `/firmware?type=${encodeURIComponent(type)}` : '/firmware'),
+    queryFn: ({ signal }) =>
+      api(type ? `/firmware?type=${encodeURIComponent(type)}` : '/firmware', { signal }),
   });
 }
 

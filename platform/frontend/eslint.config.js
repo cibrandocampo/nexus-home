@@ -25,6 +25,11 @@ export default [
     },
   },
   {
+    // The service worker runs in its own global scope (self, clients, caches…).
+    files: ['src/sw.js'],
+    languageOptions: { globals: { ...globals.serviceworker } },
+  },
+  {
     files: ['src/**/*.test.{js,jsx}', 'src/test/**'],
     languageOptions: { globals: { ...globals.vitest } },
     rules: { 'react-refresh/only-export-components': 'off' },

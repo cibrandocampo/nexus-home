@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
@@ -51,7 +51,8 @@ describe('App', () => {
     // Wait for the page itself, not just the address: a test that ends while the page still
     // loads leaves React updates running outside act().
     expect(await screen.findByRole('heading', { name: heading, level: 1 })).toBeInTheDocument();
-    expect(router.location.pathname).toBe(now);
+    // The location spy records the address in an effect, which may land just after the page.
+    await waitFor(() => expect(router.location.pathname).toBe(now));
   });
 
   it('opens the firmware catalogue at /devices/firmware, not a device called "firmware"', async () => {

@@ -1,12 +1,13 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppRoutes } from '../App';
 import { makeDevice, page } from '../test/devices';
 import { renderWithProviders } from '../test/render';
-import { apiError, makeUser, noUpdate, server, withSession } from '../test/server';
+import { ever } from '../test/watch';
+import { apiError, makeUser, noUpdate, server, slowHealth, withSession } from '../test/server';
 
 function showDevice(device = makeDevice()) {
   server.use(http.get(`/api/devices/${device.id}`, () => HttpResponse.json(device)));
@@ -241,5 +242,59 @@ describe('device page firmware notice', () => {
     await screen.findByRole('region', { name: 'Information' });
     expect(screen.queryByText('Update available: 2.0.7')).not.toBeInTheDocument();
     expect(asked).toEqual([]);
+  });
+});
+
+describe('device page, connection problems', () => {
+  beforeEach(() => {
+    server.use(slowHealth());
+  });
+
+  it('keeps the device on screen through one failed poll and goes on polling', async () => {
+    const device = makeDevice();
+    let asked = 0;
+    server.use(
+      withSession(),
+      http.get('/api/devices/1', () => {
+        asked += 1;
+        if (asked === 2) return HttpResponse.error(); // the phone switching networks
+        return HttpResponse.json(
+          asked >= 3 ? makeDevice({ state: { ...device.state, door: { state: 'open' } } }) : device,
+        );
+      }),
+    );
+    renderWithProviders(<AppRoutes />, { route: '/devices/1' });
+    await screen.findByRole('heading', { name: 'Garage', level: 1 });
+    const notFound = ever.text('Device not found');
+
+    // The failed poll, the health check (200 from the test server), the recovery and a fresh answer.
+    await waitFor(
+      () =>
+        expect(
+          within(screen.getByRole('region', { name: 'Door' })).getByText('Open'),
+        ).toBeInTheDocument(),
+      { timeout: 10_000 },
+    );
+    await waitFor(() => expect(asked).toBeGreaterThanOrEqual(4), { timeout: 10_000 }); // polling goes on
+    expect(notFound.stop()).toBe(false);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument(); // no toast
+  });
+
+  it('waits on a first load that hit a connection problem instead of saying not found', async () => {
+    let asked = 0;
+    server.use(
+      withSession(),
+      http.get('/api/devices/1', () => {
+        asked += 1;
+        return asked === 1
+          ? new HttpResponse('<h1>502 Bad Gateway</h1>', { status: 502 })
+          : HttpResponse.json(makeDevice());
+      }),
+    );
+    const notFound = ever.text('Device not found');
+    renderWithProviders(<AppRoutes />, { route: '/devices/1' });
+
+    expect(await screen.findByRole('heading', { name: 'Garage', level: 1 })).toBeInTheDocument();
+    expect(notFound.stop()).toBe(false);
   });
 });

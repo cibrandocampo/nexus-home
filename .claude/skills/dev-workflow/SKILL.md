@@ -93,10 +93,11 @@ or a LAN-reachable `DEV_DEVICE_BASE_URL` for a bench board is a `.env` change.
 | `make test-backend` / `coverage-backend` | pytest / with coverage (fails under 95 %) |
 | `make lint-backend` / `format-backend` | ruff check + format check / ruff format + safe fixes |
 | `make test-frontend` / `lint-frontend` / `format-frontend` / `build-frontend` | vitest with coverage / eslint + prettier check / prettier write / Vite build |
+| `make icons` | regenerate the app icons and favicon from `frontend/public/icons/source.svg` (`@vite-pwa/assets-generator` by `npx` in a throwaway Node container; commit the result) |
 | `make lint-e2e` | Prettier check of `e2e/` |
 | `make test-simulator` / `lint-simulator` / `format-simulator` | simulator tests with coverage (contract against the garage README and `http.cpp` included) / ruff / ruff format |
 | `make test` / `lint` / `qa` | all unit tests / all linters / both (what CI checks before e2e) |
-| `make e2e` | end-to-end suite against the production image; report in `e2e/artifacts/report` |
+| `make e2e` | end-to-end suite against the production image; report in `e2e/artifacts/report`. Two Playwright projects: `chromium` (service workers blocked) and `pwa` (`tests/pwa/`, full Chromium treating `http://server:8000` as secure so the worker runs; depends on `chromium`, which adds the simulator boards; writes `artifacts/installability.json`) |
 | `make db-migrate` / `db-revision m="…"` | apply migrations / autogenerate one (read and fix it before committing) |
 | `make lock` | recompile `requirements*.txt` with hashes from the `.in` files |
 | `make build` / `up` / `down` / `logs` / `pull` | production image `cibrandocampo/nexus-home:local` / the production compose (`DOCKER_NEXUS_VERSION=local make up`) |

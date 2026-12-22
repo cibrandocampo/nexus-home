@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../../App';
 import { makeDevice } from '../../test/devices';
 import { renderWithProviders } from '../../test/render';
-import { apiError, makeUser, server, withSession } from '../../test/server';
+import { apiError, makeUser, server, slowHealth, withSession } from '../../test/server';
+import { ever } from '../../test/watch';
 
 const SETTINGS = {
   name: 'Garage',
@@ -337,5 +338,24 @@ describe('device page administration, by role', () => {
     } finally {
       Element.prototype.scrollIntoView = original;
     }
+  });
+});
+
+describe('device page administration, connection problems', () => {
+  it('waits on stored settings that hit a connection problem, never shows it as an error', async () => {
+    let asked = 0;
+    const alert = ever.alert();
+    setup({
+      settings: () => {
+        asked += 1;
+        return asked === 1 ? HttpResponse.error() : HttpResponse.json(SETTINGS);
+      },
+    });
+    server.use(slowHealth());
+
+    // The failed load, the health check (200), the recovery and the settings.
+    await loaded();
+    expect(alert.stop()).toBe(false);
+    expect(asked).toBe(2);
   });
 });
