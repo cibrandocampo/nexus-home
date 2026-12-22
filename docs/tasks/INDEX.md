@@ -115,3 +115,21 @@ Plan: [docs/plans/wifi-network-picker.md](../plans/wifi-network-picker.md) · Br
 ```
 T038 ─► T039 ─► T040 ─► T041
 ```
+
+## Series T042–T047 — Installable platform (PWA)
+Plan: [docs/plans/pwa.md](../plans/pwa.md) · Branch: `feat/pwa`
+
+| ID | Title | Depends on | Status | QA |
+|----|-------|------------|--------|----|
+| T042 | Logo, icons and the new brand mark | — | Pending | — |
+| T043 | Backend: serve `/icons/*` and the PWA files with the right types and caching | T042 | Pending | — |
+| T044 | Manifest, service worker, registration and immediate updates | T042, T043 | Pending | — |
+| T045 | Connection detection: suspicion, health check, recovery and toasts | — | Pending | — |
+| T046 | The connection layer and the cold start | T042, T045 | Pending | — |
+| T047 | PWA end-to-end specs, installability, docs and the user's check | T044, T046 | Pending | — |
+
+```
+T042 ─► T043 ─► T044 ──────────┐
+  │                            ├─► T047
+  └──────────► T046 ◄── T045 ──┘
+```
