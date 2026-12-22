@@ -59,3 +59,51 @@ and `favicon.ico`, then:
 | `platform/backend/tests/test_production.py` | Modify |
 | `.claude/skills/platform-architecture/SKILL.md` (the SPA fallback: `/icons/` is now served from its folder) | Modify |
 | `.claude/skills/platform-security/SKILL.md` (static files: direct children of the build dir **and** of `icons/`) | Modify |
+
+## Execution evidence
+
+**Date**: 2026-12-22
+
+**Files**:
+- `platform/backend/app/spa.py` — `/icons/<name>` serves the exact file from the build's `icons/` folder
+  (`no-cache`) or returns `None` (JSON 404), never `index.html`; the "file directly inside this folder" check is
+  one helper `_file_in`, shared with the top-level files; NUL guard first; docstring updated.
+- `platform/backend/tests/test_production.py` — PWA fixture (`sw.js`, `manifest.webmanifest`, `favicon.ico`,
+  `icons/*`, a nested icon), types and caching, exact bytes, misses and traversal under `/icons/` (404 JSON),
+  pages still fall back, CSP pinned with its directives.
+- `.claude/skills/platform-architecture/SKILL.md`, `.claude/skills/platform-security/SKILL.md` — SPA serving
+  and static files rule.
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | Red before the change | `docs/tasks/evidence/T043/red.txt` | PASS: 10 failed (the `/icons/` tests got `index.html`), 50 passed |
+| 2 | `make lint-backend coverage-backend` | `docs/tasks/evidence/T043/backend.txt` | PASS: ruff clean, 871 passed, total 99 % |
+
+### Decisions
+- No `mimetypes.add_type`: the image's Python maps every type right (tests pin them, `favicon.ico` →
+  `image/vnd.microsoft.icon`).
+- `/icons` without the slash stays a page (falls back to `index.html`): only `/icons/...` is the icons folder.
+
+## QA — APPROVED (round 1)
+
+**Date**: 2026-12-22
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | `make lint-backend` (ruff check + format) | `docs/tasks/evidence/T043/qa/lint-backend.txt` | PASS |
+| 2 | Targeted: `pytest tests/test_production.py` | `docs/tasks/evidence/T043/qa/targeted.txt` | PASS: 60 passed |
+| 3 | Red: new tests on `spa.py` from HEAD (temporarily swapped, then restored byte-identical) | `docs/tasks/evidence/T043/qa/red.txt` | PASS: 10 failed (`/icons/*` answered by `index.html`), 50 passed |
+| 4 | `make coverage-backend` (full suite) | `docs/tasks/evidence/T043/qa/coverage-backend.txt` | PASS: 871 passed, total 99 %, `spa.py` fully covered |
+| 5 | `make test-frontend` | `docs/tasks/evidence/T043/qa/test-frontend.txt` | PASS |
+| 6 | `make test-simulator` | `docs/tasks/evidence/T043/qa/test-simulator.txt` | PASS: 99 % |
+| 7 | Firmware host tests (garage) | `docs/tasks/evidence/T043/qa/firmware-garage.txt` | PASS |
+| 8 | `make build` (production image) | `docs/tasks/evidence/T043/qa/build-image.txt` | PASS |
+| 9 | Functional, inside the built image with the real build: `/icons/pwa-192x192.png` → file, `image/png`, `no-cache`; `/icons/missing.png` and `/icons/..%2Findex.html` → None (404); `/favicon.ico` → `image/vnd.microsoft.icon`; `/devices/3` → `index.html` | `docs/tasks/evidence/T043/qa/image-functional.txt` | PASS |
+
+### Observations
+- Scope matches the task: the four listed files plus the task file and INDEX. CSP is unchanged and pinned
+  (`test_the_csp_lets_the_worker_and_the_manifest_load_from_the_app`).
+- The traversal case `/icons/..%2F..%2Foutside.txt` reaches the fixture's real `outside.txt`
+  (`tmp_path.parent`), so the "private" assertion means something; symlinks out of `icons/` are refused
+  too, because `resolve()` runs before the parent check.
+- The `sw.js` / `manifest.webmanifest` cases test fixture files; the real ones arrive with T044.

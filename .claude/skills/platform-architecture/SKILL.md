@@ -16,7 +16,8 @@ Browser ── React SPA (frontend/) ──fetch /api──► FastAPI app (back
 ```
 
 - **One process, one image.** In production the FastAPI app also serves the built SPA (`app/spa.py`):
-  `/api/*` is the API, `/assets/*` the hashed bundle, every other GET falls back to `index.html`.
+  `/api/*` is the API, `/assets/*` the hashed bundle, top-level build files (`sw.js`, `manifest.webmanifest`,
+  favicon) and `/icons/*` the exact file (a miss is a JSON 404), every other GET falls back to `index.html`.
   In development Vite serves the SPA on :15173 and proxies `/api` to the backend on :18000.
 - **One instance.** Rate limits (`core/ratelimit.py`), the clean-up task (`core/scheduler.py`), the device
   poller and its event bus (`devices/poller.py`, `devices/bus.py`) live
