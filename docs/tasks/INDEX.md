@@ -133,3 +133,16 @@ T042 ─► T043 ─► T044 ──────────┐
   │                            ├─► T047
   └──────────► T046 ◄── T045 ──┘
 ```
+
+## Series T048–T050 — Install banner
+Plan: [docs/plans/install-banner.md](../plans/install-banner.md) · Branch: `feat/install-banner`
+
+| ID | Title | Depends on | Status | QA |
+|----|-------|------------|--------|----|
+| T048 | Install detection and dismissal | — | Pending | — |
+| T049 | The install banner and the instructions sheet | T048 | Pending | — |
+| T050 | Install banner end to end, docs and the user's check | T049 | Pending | — |
+
+```
+T048 ─► T049 ─► T050
+```
