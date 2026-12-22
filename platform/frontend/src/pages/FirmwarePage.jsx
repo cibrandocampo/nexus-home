@@ -22,6 +22,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
+import { isConnectionProblem } from '../api/client';
 import { useAuth } from '../auth/useAuth';
 import { DeviceErrorAlert } from '../devices/DeviceErrorAlert';
 import { formatDateTime } from '../devices/format';
@@ -154,8 +155,12 @@ function Files({ type, onDelete }) {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
   const catalogue = useCatalogue(type);
-  if (catalogue.isPending) return <Loader aria-label={t('common.loading')} />;
-  if (catalogue.error) return null; // the toast says why; "no firmware yet" would be wrong
+  // A connection problem is not the catalogue's answer: the list stays, or it waits.
+  if (catalogue.isPending || (!catalogue.data && isConnectionProblem(catalogue.error))) {
+    return <Loader aria-label={t('common.loading')} />;
+  }
+  // The toast says why; "no firmware yet" would be wrong.
+  if (catalogue.error && !isConnectionProblem(catalogue.error)) return null;
   const files = catalogue.data?.items ?? [];
   if (files.length === 0) return <Text c="dimmed">{t('firmware.none')}</Text>;
   return (

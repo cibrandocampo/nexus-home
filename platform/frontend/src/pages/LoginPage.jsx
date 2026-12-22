@@ -46,7 +46,10 @@ function useCountdown() {
 export function LoginPage() {
   const { t } = useTranslation();
   const { loginStart, loginVerify } = useAuth();
-  const config = useQuery({ queryKey: ['auth-config'], queryFn: () => api('/auth/config') });
+  const config = useQuery({
+    queryKey: ['auth-config'],
+    queryFn: ({ signal }) => api('/auth/config', { signal }),
+  });
 
   const [step, setStep] = useState('email'); // email | otp | password
   const [email, setEmail] = useState('');

@@ -5,6 +5,7 @@ import { cleanup, configure } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll } from 'vitest';
 
 import { setAccessToken } from '../api/client';
+import { resetConnectionForTests } from '../api/connection';
 import i18n from '../i18n';
 import { server } from './server';
 
@@ -57,6 +58,9 @@ afterEach(async () => {
   notifications.clean();
   server.resetHandlers();
   setAccessToken(null);
+  // The connection store is module-level: each test starts with the platform reachable, no check
+  // running and no recovery callback left from an earlier render.
+  resetConnectionForTests();
   localStorage.clear();
   await i18n.changeLanguage('en');
   failOnActWarnings();

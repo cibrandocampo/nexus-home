@@ -18,6 +18,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
 
+import { isConnectionProblem } from '../../api/client';
 import { useAuth } from '../../auth/useAuth';
 import { DeviceErrorAlert } from '../../devices/DeviceErrorAlert';
 import { Section } from '../../devices/Section';
@@ -374,8 +375,13 @@ export function DeviceAdmin({ device }) {
   return (
     <>
       <Section title={t('adminDevices.stored')} id="settings">
-        {settings.isPending && <Loader aria-label={t('common.loading')} />}
-        {settings.error && <DeviceErrorAlert error={settings.error} />}
+        {/* A connection problem is not this section's answer: its data stays, or it waits. */}
+        {(settings.isPending || (!settings.data && isConnectionProblem(settings.error))) && (
+          <Loader aria-label={t('common.loading')} />
+        )}
+        {settings.error && !isConnectionProblem(settings.error) && (
+          <DeviceErrorAlert error={settings.error} />
+        )}
         {settings.data && <SettingsForm device={device} settings={settings.data} />}
       </Section>
       <FirmwareSection device={device} />

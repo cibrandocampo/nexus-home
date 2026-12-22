@@ -13,6 +13,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router';
 
+import { isConnectionProblem } from '../api/client';
 import { useAuth } from '../auth/useAuth';
 import { dayOf, formatDay, formatTime, startOfDay } from '../devices/days';
 import { useDevice, useDevices } from '../devices/devicesApi';
@@ -147,7 +148,7 @@ export function HistoryPage() {
   const pastTheEnd = filters.page > 1 && events.data?.items.length === 0 && events.data.total > 0;
   const pages = events.data ? Math.ceil(events.data.total / HISTORY_SIZE) : 0;
 
-  if (id && device.error) {
+  if (id && device.error && !isConnectionProblem(device.error)) {
     return (
       <Stack>
         <Title order={1}>{t('device.notFound')}</Title>

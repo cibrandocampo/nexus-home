@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppRoutes } from '../App';
 import { renderWithProviders } from '../test/render';
-import { apiError, makeUser, server, systemStatus, withSession } from '../test/server';
+import { apiError, makeUser, server, slowHealth, systemStatus, withSession } from '../test/server';
+import { ever } from '../test/watch';
 
 const ADMIN = {
   email_configured: true,
@@ -236,5 +237,25 @@ describe('settings page, push', () => {
       'Tracking',
       'Push with a heartbeat every 30 s; other devices every 2 s',
     ]);
+  });
+});
+
+describe('settings page, connection problems', () => {
+  it('never shows a connection problem as its own error, and the status comes back', async () => {
+    let asked = 0;
+    const alert = ever.alert();
+    server.use(
+      withSession(makeUser()),
+      http.get('/api/system/status', () => {
+        asked += 1;
+        return asked === 1 ? HttpResponse.error() : HttpResponse.json(systemStatus());
+      }),
+      slowHealth(),
+    );
+    renderWithProviders(<AppRoutes />, { route: '/settings' });
+
+    expect(await screen.findByRole('region', { name: 'Platform status' })).toBeInTheDocument();
+    expect(alert.stop()).toBe(false);
+    expect(asked).toBe(2);
   });
 });

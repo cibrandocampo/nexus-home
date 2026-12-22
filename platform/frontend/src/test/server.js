@@ -1,4 +1,4 @@
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 
 export const unauthorized = () =>
@@ -66,6 +66,8 @@ export function systemStatus(overrides = {}) {
 
 // Defaults: nobody is logged in and sign-up is closed. Tests override with server.use(...).
 export const server = setupServer(
+  // The platform answers its health check: a failed request in a test asks it (api/connection.js).
+  http.get('/api/health', () => HttpResponse.json({ status: 'ok' })),
   http.post('/api/auth/refresh', unauthorized),
   http.get('/api/auth/config', () => HttpResponse.json({ allow_self_signup: false })),
   http.get('/api/devices', () => HttpResponse.json({ items: [], total: 0, page: 1, size: 100 })),
@@ -73,3 +75,24 @@ export const server = setupServer(
   http.get('/api/devices/:id/firmware', () => HttpResponse.json(noUpdate())),
   http.get('/api/system/status', () => HttpResponse.json(systemStatus())),
 );
+
+// A health check that takes a while, as on a phone: the page lives through the check before the
+// recovery (with the instant default, a short-lived error would never even be painted).
+export const slowHealth = (ms = 400) =>
+  http.get('/api/health', async () => {
+    await delay(ms);
+    return HttpResponse.json({ status: 'ok' });
+  });
+
+// A health check that answers only once `ready()` holds (a lazy section is on screen), and records
+// `look()` at that moment: what the page shows while the platform is being checked.
+export function healthWhile(ready, look) {
+  const seen = [];
+  const handler = http.get('/api/health', async () => {
+    for (let waited = 0; !ready() && waited < 5000; waited += 50) await delay(50);
+    await delay(100); // let React paint what the failure would show
+    seen.push(look());
+    return HttpResponse.json({ status: 'ok' });
+  });
+  return { handler, seen };
+}

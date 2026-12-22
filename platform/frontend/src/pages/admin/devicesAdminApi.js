@@ -7,7 +7,7 @@ export function useScanRanges(options = {}) {
   return useQuery({
     ...options,
     queryKey: ['devices', 'scan-ranges'],
-    queryFn: () => api('/devices/scan-ranges'),
+    queryFn: ({ signal }) => api('/devices/scan-ranges', { signal }),
   });
 }
 
@@ -49,7 +49,7 @@ export function useDeviceSettings(id, options = {}) {
   return useQuery({
     ...options,
     queryKey: ['devices', 'settings', String(id)],
-    queryFn: () => api(`/devices/${id}/settings`),
+    queryFn: ({ signal }) => api(`/devices/${id}/settings`, { signal }),
     meta: { handlesErrors: true },
   });
 }

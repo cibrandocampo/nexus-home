@@ -7,7 +7,7 @@ import { api } from '../api/client';
 export function useSystemStatus() {
   return useQuery({
     queryKey: ['system', 'status'],
-    queryFn: () => api('/system/status'),
+    queryFn: ({ signal }) => api('/system/status', { signal }),
     refetchInterval: (query) => (query.state.error ? false : 30_000),
     refetchOnMount: 'always',
     meta: { handlesErrors: true },

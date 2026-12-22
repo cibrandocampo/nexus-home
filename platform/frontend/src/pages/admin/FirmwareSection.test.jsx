@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../../App';
 import { makeDevice } from '../../test/devices';
 import { renderWithProviders } from '../../test/render';
-import { apiError, makeUser, noUpdate, server, withSession } from '../../test/server';
+import { apiError, healthWhile, makeUser, noUpdate, server, withSession } from '../../test/server';
+import { watchPage } from '../../test/watch';
 
 const FILE = {
   device_type: 'garage',
@@ -253,5 +254,43 @@ describe('firmware section, who updated', () => {
 
     const status = await within(await section()).findByRole('status');
     await waitFor(() => expect(status).toHaveTextContent('by an account with no name'));
+  });
+});
+
+describe('firmware section, connection problems', () => {
+  it('keeps the firmware on screen through a poll that hit a connection problem', async () => {
+    let call = 0;
+    const answers = [AVAILABLE, 'lost', AVAILABLE];
+    // Only this section: the stored settings answer a 409 on purpose.
+    const health = healthWhile(
+      () => true,
+      () => ({
+        alert: document.querySelector('#firmware [role="alert"]') !== null,
+        shown: document.getElementById('firmware').textContent.includes('Installed: 2.0.6'),
+      }),
+    );
+    server.use(
+      withSession(makeUser({ role: 'admin' })),
+      http.get('/api/devices/1', () => HttpResponse.json(makeDevice())),
+      http.get('/api/devices/1/settings', () => apiError(409, 'update_in_progress')),
+      http.get('/api/devices/1/firmware', () => {
+        const answer = answers[Math.min(call, answers.length - 1)];
+        call += 1;
+        return answer === 'lost' ? HttpResponse.error() : HttpResponse.json(answer);
+      }),
+      http.get('/api/firmware', () => HttpResponse.json({ items: CATALOGUE })),
+      health.handler,
+    );
+    const { queryClient } = renderWithProviders(<AppRoutes />, { route: '/devices/1' });
+    expect(await within(await section()).findByText('Installed: 2.0.6')).toBeInTheDocument();
+    const alert = watchPage((body) => body.querySelector('#firmware [role="alert"]') !== null);
+
+    // The minute poll, failing on the connection: the check runs, then the recovery asks again.
+    await queryClient.refetchQueries({ queryKey: ['firmware', 'device', '1'] });
+
+    await waitFor(() => expect(health.seen).toEqual([{ alert: false, shown: true }])); // during the check
+    await waitFor(() => expect(call).toBe(3));
+    expect(within(await section()).getByText('Installed: 2.0.6')).toBeInTheDocument();
+    expect(alert.stop()).toBe(false);
   });
 });

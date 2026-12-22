@@ -3,6 +3,7 @@ import { Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
+import { isConnectionProblem } from '../api/client';
 import { useAuth } from '../auth/useAuth';
 import { DeviceErrorAlert } from '../devices/DeviceErrorAlert';
 import { formatAgo, formatDateTime } from '../devices/format';
@@ -126,7 +127,7 @@ export function SettingsPage() {
           <Status status={data} />
           {data.admin && <Services admin={data.admin} />}
         </>
-      ) : error ? (
+      ) : error && !isConnectionProblem(error) ? (
         <DeviceErrorAlert error={error} />
       ) : (
         <Loader aria-label={t('common.loading')} />

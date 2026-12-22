@@ -4,6 +4,7 @@ import { lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 
+import { isConnectionProblem } from '../api/client';
 import { useAuth } from '../auth/useAuth';
 import { useDevice, useRefresh } from '../devices/devicesApi';
 import { DoorControl } from '../devices/DoorControl';
@@ -135,8 +136,12 @@ export function DevicePage() {
   const admin = user.role === 'admin';
   const { data: device, isPending, error } = useDevice(id);
 
-  if (isPending) return <Loader aria-label={t('common.loading')} />;
-  if (error || !device) {
+  // A connection problem is not this page's answer: keep the device on screen, or wait (the connection
+  // store checks and the recovery asks again).
+  if (isPending || (!device && isConnectionProblem(error))) {
+    return <Loader aria-label={t('common.loading')} />;
+  }
+  if ((error && !isConnectionProblem(error)) || !device) {
     return (
       <Stack>
         <Title order={1}>{t('device.notFound')}</Title>

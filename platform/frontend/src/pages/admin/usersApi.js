@@ -11,7 +11,7 @@ export function useUsers({ q, role, active, page }) {
   if (active) params.set('active', active);
   return useQuery({
     queryKey: ['users', q, role, active, page],
-    queryFn: () => api(`/users?${params}`),
+    queryFn: ({ signal }) => api(`/users?${params}`, { signal }),
     placeholderData: (previous) => previous,
   });
 }

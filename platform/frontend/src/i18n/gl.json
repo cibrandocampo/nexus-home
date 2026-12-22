@@ -73,6 +73,7 @@
   "errors": {
     "title": "Algo fallou",
     "generic": "Erro inesperado. Téntao de novo.",
+    "connection_problem": "Perdeuse a conexión. Téntao de novo.",
     "rate_limited": "Demasiados intentos. Agarda un momento e volve tentalo.",
     "door_busy": "A porta estase a mover ou acaba de accionarse. Téntao de novo nun momento.",
     "device_offline": "O dispositivo non ten conexión. Comproba que estea aceso e na rede.",

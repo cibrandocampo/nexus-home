@@ -6,9 +6,11 @@ import {
   ApiError,
   api,
   getAccessToken,
+  isConnectionProblem,
   onSessionEnd,
   refreshSession,
   setAccessToken,
+  SLOW_REQUEST_MS,
 } from './client';
 
 const user = { id: 1, email: 'ana@example.com' };
@@ -69,11 +71,11 @@ describe('api', () => {
   });
 
   it('handles error answers that are not JSON', async () => {
-    server.use(http.get('/api/things', () => new HttpResponse('Bad gateway', { status: 502 })));
+    server.use(http.get('/api/things', () => new HttpResponse('I am a teapot', { status: 418 })));
 
     const error = await api('/things').catch((e) => e);
 
-    expect(error).toMatchObject({ status: 502, code: 'http_error' });
+    expect(error).toMatchObject({ status: 418, code: 'http_error' });
   });
 
   it('refreshes once on 401 and retries with the new token', async () => {
@@ -217,5 +219,143 @@ describe('refreshSession', () => {
     await expect(fresh.api('/things')).rejects.toMatchObject({ status: 401 });
 
     expect(assign).toHaveBeenCalledWith('/login');
+  });
+});
+
+describe('connection problems', () => {
+  let healthChecks;
+
+  beforeEach(() => {
+    healthChecks = 0;
+    server.use(
+      http.get('/api/health', () => {
+        healthChecks += 1;
+        return HttpResponse.json({ status: 'ok' });
+      }),
+    );
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ['a network error', () => HttpResponse.error(), 0],
+    [
+      'a 502 page from the proxy',
+      () => new HttpResponse('<h1>Bad Gateway</h1>', { status: 502 }),
+      502,
+    ],
+    ['an empty 503', () => new HttpResponse(null, { status: 503 }), 503],
+    ['a 504 from the proxy', () => new HttpResponse('Gateway Timeout', { status: 504 }), 504],
+    [
+      'a JSON 502 without the envelope',
+      () => HttpResponse.json({ detail: 'x' }, { status: 502 }),
+      502,
+    ],
+  ])('%s is a connection problem and starts a check', async (_name, answer, status) => {
+    server.use(http.get('/api/things', answer));
+
+    const error = await api('/things').catch((e) => e);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status, code: 'connection_problem' });
+    expect(isConnectionProblem(error)).toBe(true);
+    await vi.waitFor(() => expect(healthChecks).toBe(1));
+  });
+
+  it.each([
+    ['500 internal_error', 500, 'internal_error'],
+    ['503 database_unavailable', 503, 'database_unavailable'],
+  ])('the app own %s keeps its error and starts a check', async (_name, status, code) => {
+    server.use(
+      http.get('/api/things', () =>
+        HttpResponse.json({ error: { code, message: 'x' } }, { status }),
+      ),
+    );
+
+    const error = await api('/things').catch((e) => e);
+
+    expect(error).toMatchObject({ status, code });
+    expect(isConnectionProblem(error)).toBe(false);
+    await vi.waitFor(() => expect(healthChecks).toBe(1));
+  });
+
+  it.each([
+    ['502 device_unreachable', 502, 'device_unreachable'],
+    ['502 github_unreachable', 502, 'github_unreachable'],
+    ['404 not_found', 404, 'not_found'],
+    ['422 validation_error', 422, 'validation_error'],
+  ])('the app own %s is a normal error and starts no check', async (_name, status, code) => {
+    server.use(
+      http.get('/api/things', () =>
+        HttpResponse.json({ error: { code, message: 'x' } }, { status }),
+      ),
+    );
+
+    const error = await api('/things').catch((e) => e);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(error).toMatchObject({ status, code });
+    expect(healthChecks).toBe(0);
+  });
+
+  it('the shared refresh classifies its failures the same way', async () => {
+    server.use(http.post('/api/auth/refresh', () => HttpResponse.error()));
+
+    const error = await refreshSession().catch((e) => e);
+
+    expect(error).toMatchObject({ code: 'connection_problem' });
+    await vi.waitFor(() => expect(healthChecks).toBe(1));
+  });
+
+  it('a request cancelled by its own signal is rethrown as is and starts no check', async () => {
+    server.use(http.get('/api/things', () => new Promise(() => {})));
+    const controller = new AbortController();
+
+    const pending = api('/things', { signal: controller.signal }).catch((e) => e);
+    controller.abort();
+    const error = await pending;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(error).not.toBeInstanceOf(ApiError);
+    expect(error.name).toBe('AbortError');
+    expect(healthChecks).toBe(0);
+  });
+
+  describe('a slow request', () => {
+    function stubFetch() {
+      const fetchMock = vi.fn((url) =>
+        url === '/api/health'
+          ? Promise.resolve(new Response('{}', { status: 200 }))
+          : new Promise(() => {}),
+      );
+      vi.stubGlobal('fetch', fetchMock);
+      return fetchMock;
+    }
+
+    it('starts a check after 5 s and keeps waiting for its answer', async () => {
+      vi.useFakeTimers();
+      const fetchMock = stubFetch();
+
+      api('/things');
+      await vi.advanceTimersByTimeAsync(SLOW_REQUEST_MS - 1);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock).toHaveBeenLastCalledWith('/api/health', expect.anything());
+    });
+
+    it('that answers in time starts no check', async () => {
+      vi.useFakeTimers();
+      const fetchMock = vi.fn(() => Promise.resolve(Response.json({ ok: true })));
+      vi.stubGlobal('fetch', fetchMock);
+
+      await api('/things');
+      await vi.advanceTimersByTimeAsync(SLOW_REQUEST_MS * 2);
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
   });
 });

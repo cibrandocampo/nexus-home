@@ -9,7 +9,7 @@ export const REFRESH_MS = 2000;
 export function useDevices() {
   return useQuery({
     queryKey: ['devices', 'list'],
-    queryFn: () => api('/devices?size=100'),
+    queryFn: ({ signal }) => api('/devices?size=100', { signal }),
     refetchInterval: REFRESH_MS,
   });
 }
@@ -18,7 +18,7 @@ export function useDevice(id, options = {}) {
   return useQuery({
     ...options,
     queryKey: ['devices', 'detail', String(id)],
-    queryFn: () => api(`/devices/${id}`),
+    queryFn: ({ signal }) => api(`/devices/${id}`, { signal }),
     // The page says "Device not found" itself, and stops asking.
     refetchInterval: (query) => (query.state.error ? false : REFRESH_MS),
     meta: { handlesErrors: true },

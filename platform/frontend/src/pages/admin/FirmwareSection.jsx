@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
+import { isConnectionProblem } from '../../api/client';
 import { useAuth } from '../../auth/useAuth';
 import { DeviceErrorAlert } from '../../devices/DeviceErrorAlert';
 import { formatDateTime } from '../../devices/format';
@@ -156,8 +157,13 @@ export function FirmwareSection({ device }) {
   const data = firmware.data;
   return (
     <Section title={t('firmware.title')} id="firmware">
-      {firmware.isPending && <Loader aria-label={t('common.loading')} />}
-      {firmware.error && <DeviceErrorAlert error={firmware.error} />}
+      {/* A connection problem is not this section's answer: its data stays, or it waits. */}
+      {(firmware.isPending || (!data && isConnectionProblem(firmware.error))) && (
+        <Loader aria-label={t('common.loading')} />
+      )}
+      {firmware.error && !isConnectionProblem(firmware.error) && (
+        <DeviceErrorAlert error={firmware.error} />
+      )}
       {data && (
         <>
           <Group gap="xs">

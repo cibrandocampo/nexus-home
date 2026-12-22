@@ -152,14 +152,18 @@ same in the sign-in layout. The amber stays reserved to the mark (the dot), as t
 - **Check**: the store asks `GET /api/health` with a plain `fetch` (outside the suspicion path, so the check
   never raises a suspicion of its own) and a 3 s timeout; one check at a time, suspicions during a check join
   it. A `200` → `ok`; anything else (rejected, timeout, 503 `database_unavailable`, any other status) → `down`.
-- **Recovery runs on every check that ends `ok`**, not only on `down → ok`: queries whose error is
-  `connection_problem` are **reset** (`queryClient.resetQueries` with a predicate on that code), so pages that
-  render on `error` (`DevicePage`'s "Device not found", `SettingsPage`'s status alert) never show a stale
-  error and polls that stop on error (`useDevice`, `useSystemStatus`) start again; when coming back from
-  `down`, every other active query is also refetched. Requests take TanStack's `signal` (passed to `fetch` in
-  `send()` only, never into the shared refresh in `refreshOnce`, which other requests wait on), so the reset
-  cancels a hung first load and really starts it again instead of waiting for the old request. After
-  a short drop with the platform fine, this is the only visible effect: the data reloads.
+- **Recovery runs on every check that ends `ok`**, not only on `down → ok`, on the queries whose error is
+  `connection_problem`: one on screen that still has data is **refetched** (the data stays, no loader flash);
+  one without data, or not on screen, is **reset** (started again when on screen). Polls that stop on error
+  (`useDevice`, `useSystemStatus`, the firmware's) start again. Coming back from `down`, every other active
+  query is refetched, and a first load still hanging from before is reset too: requests take TanStack's
+  `signal` (passed to `fetch` in `send()` only, never into the shared refresh in `refreshOnce`, which other
+  requests wait on), so the reset cancels it and really starts it again instead of waiting for the old
+  request. After a short drop with the platform fine a slow request is left alone (the network scan takes
+  ~12 s). Pages and sections never show a `connection_problem` as their own error: they keep their data, or
+  their loader, until the recovery answers (`DevicePage`, `HistoryPage`, `SettingsPage`, the device's stored
+  settings and firmware sections, the firmware catalogue). After a short drop with the platform fine, the
+  only visible effect is that the data reloads.
 - **Layer**: while the store is `down`, a grey layer covers the whole app with a clear message: "No connection
   to nexusHome", a short hint (the network, the NAS), the logo. It renders in **its own portal at the top
   z-index** (`getDefaultZIndex('max')`), above Mantine's modals, menus and dropdowns (which live in portals at

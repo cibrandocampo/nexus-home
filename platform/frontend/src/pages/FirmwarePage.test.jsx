@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AppRoutes } from '../App';
 import { renderWithProviders } from '../test/render';
-import { apiError, makeUser, server, withSession } from '../test/server';
+import { apiError, healthWhile, makeUser, server, withSession } from '../test/server';
+import { ever } from '../test/watch';
 
 const FILE = {
   device_type: 'garage',
@@ -229,5 +230,34 @@ describe('firmware catalogue page', () => {
     await garage();
 
     expect(screen.getByRole('link', { name: 'Devices', current: 'page' })).toBeInTheDocument();
+  });
+});
+
+describe('firmware catalogue page, connection problems', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('waits on a catalogue that hit a connection problem, then lists it', async () => {
+    setup();
+    const garageSection = () => document.querySelector('section[aria-label="Garage controller"]');
+    const health = healthWhile(
+      () => garageSection() !== null,
+      () => garageSection().querySelector('[aria-label="Loading"]') !== null,
+    );
+    let asked = 0;
+    server.use(
+      http.get('/api/firmware', () => {
+        asked += 1;
+        return asked === 1 ? HttpResponse.error() : HttpResponse.json({ items: ITEMS });
+      }),
+      health.handler,
+    );
+    const empty = ever.text('No firmware yet');
+    const alert = ever.alert();
+
+    expect(await within(await garage()).findAllByRole('row')).toHaveLength(4);
+    // During the check the list waits (a loader), never an empty section.
+    expect(health.seen).toEqual([true]);
+    expect(empty.stop()).toBe(false);
+    expect(alert.stop()).toBe(false);
   });
 });
