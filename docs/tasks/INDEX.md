@@ -126,7 +126,7 @@ Plan: [docs/plans/pwa.md](../plans/pwa.md) · Branch: `feat/pwa`
 | T044 | Manifest, service worker, registration and immediate updates | T042, T043 | Completed | Approved |
 | T045 | Connection detection: suspicion, health check, recovery and toasts | — | Completed | Approved |
 | T046 | The connection layer and the cold start | T042, T045 | Completed | Approved |
-| T047 | PWA end-to-end specs, installability, docs and the user's check | T044, T046 | Pending | — |
+| T047 | PWA end-to-end specs, installability, docs and the user's check | T044, T046 | Completed | Approved |
 
 ```
 T042 ─► T043 ─► T044 ──────────┐

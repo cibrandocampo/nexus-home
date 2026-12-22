@@ -5,7 +5,21 @@ a published GitHub release `platform-vX.Y.Z` publishes the image tags `X.Y.Z` an
 
 ## Unreleased
 
+### Added
+- Installable app (PWA, `docs/plans/pwa.md`, `docs/install-app.md`): a web app manifest, app icons for Android,
+  iOS and desktop (`make icons` from one SVG), and a service worker that keeps the app itself (never `/api`)
+  so it opens without the network and takes a new release at once (the open app reloads; checked every hour
+  and when it comes back to the screen). `/icons/*` and the PWA files are served with their types, never
+  cached.
+- Connection handling: a failed or slow request asks `/api/health` whether the platform is there. While it is
+  not, a grey layer covers the app (nothing usable underneath, the page kept as it was) and the app checks
+  every 2 s and when the network comes back; the data reloads as soon as it answers. A short drop only
+  reloads the data; a command cut by it says "Connection lost" and is never resent. Opening the app with the
+  platform out of reach shows the layer, not the sign-in page.
+- A new logo: a house with an amber light, for the icons, the favicon and the header.
+
 ### Changed
+- The header mark is the new logo.
 - Deployment: `docker-compose.yml` fixes the image (`cibrandocampo/nexus-home`) and `.env` chooses only its
   version, `DOCKER_NEXUS_VERSION` (was `DOCKER_IMAGE` and `APP_TAG`: rename it in an existing `.env`). Containers
   get fixed names (`nexus-app`, `nexus-db`). `.env.example` is regrouped: what a deployment sets first, one

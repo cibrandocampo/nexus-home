@@ -51,6 +51,11 @@ See the platform-architecture skill for the folders. Rules:
 - While `down`, `components/ConnectionLayer.jsx` (a native modal `<dialog>`, top layer) covers the app, the
   rest is inert and no key reaches the app; the page stays mounted. A cold start that cannot reach the
   platform stays `loading` under the layer (`AuthContext`), never the sign-in page.
+- The installed app (`docs/plans/pwa.md`): `vite-plugin-pwa` with `injectManifest` and our own `src/sw.js`
+  (Workbox): precaches the built app, navigations go to the network (3 s) and fall back to the cached
+  `index.html` (`pwa/navigationPlugins.js`), never for `/api/`; `skipWaiting` + `clientsClaim`, so a new
+  release reloads the open app (`registerSW` in `main.jsx`, `pwa/updates.js` checks every hour and when
+  visible). The manifest lives in `vite.config.js`; icons from `public/icons/source.svg` (`make icons`).
 
 ## i18n
 

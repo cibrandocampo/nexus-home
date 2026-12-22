@@ -33,6 +33,9 @@ Five tabs in a bar at the bottom, the same for `user` and `admin`: **Overview**,
 
 The old `/admin/...` addresses redirect to their new places.
 
+It installs as an app on a phone or a computer, updates itself, and says plainly when the platform cannot be
+reached (a grey layer, back by itself): [docs/install-app.md](docs/install-app.md).
+
 Boards on firmware 2.1.0 or later push their state to the platform on every change (to
 `DEVICE_BASE_URL`, which the platform sets on each board as its `hub_url`): a change shows within a
 second, and the platform reads such a board only every `HEARTBEAT_S` (60 s) to know it is alive and to
