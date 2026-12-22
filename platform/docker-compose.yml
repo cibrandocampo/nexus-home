@@ -5,35 +5,39 @@
 name: ${PROJECT_NAME:-nexus}
 
 services:
+
   app:
-    image: ${DOCKER_IMAGE:?Set DOCKER_IMAGE in .env}:${APP_TAG:-stable}
+    image: cibrandocampo/nexus-home:${DOCKER_NEXUS_VERSION:-stable}
+    container_name: "${PROJECT_NAME:-nexus}-app"
+    init: true
     env_file: .env
     environment:
       ENV: production
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
     ports:
       - "${APP_PORT:-8000}:8000"
-    restart: unless-stopped
-    # Nothing in the container is written to except /tmp and the firmware files.
-    read_only: true
-    tmpfs:
-      - /tmp:size=64m  # in RAM: capped (uploads are cut at FIRMWARE_MAX_BYTES before this)
     volumes:
       - ${DATA_PATH:-./data}/firmware:/data/firmware
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
     depends_on:
       db:
         condition: service_healthy
       firmware-perms:
         condition: service_completed_successfully
+    # Nothing in the container is written to except /tmp and the firmware files.
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m  # in RAM: capped (uploads are cut at FIRMWARE_MAX_BYTES before this)
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
 
-  # Runs once before the app: the firmware folder (created by Docker as root, or by you) is given to
-  # the app's user (uid 10001), with what is in it (a restored copy may have another owner); no network.
+  # Runs once before the app: gives the firmware folder (created by Docker as root, or by you) and what
+  # is in it to the app's user (uid 10001). No network.
   firmware-perms:
-    image: ${DOCKER_IMAGE:?Set DOCKER_IMAGE in .env}:${APP_TAG:-stable}
+    image: cibrandocampo/nexus-home:${DOCKER_NEXUS_VERSION:-stable}
+    container_name: "${PROJECT_NAME:-nexus}-firmware-perms"
     user: "0"
     entrypoint: ["chown", "-R", "10001:10001", "/data/firmware"]
     volumes:
@@ -48,17 +52,21 @@ services:
       - no-new-privileges:true
     restart: "no"
 
+  # A major Postgres version needs a dump and restore (docs/configuration.md, Backups): the tag is
+  # fixed here, not in .env, and moves only with a platform release.
   db:
     image: postgres:19-alpine
+    container_name: "${PROJECT_NAME:-nexus}-db"
+    init: true
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
     volumes:
       - ${DATA_PATH:-./data}/postgres:/var/lib/postgresql
-    restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 20
+    restart: unless-stopped

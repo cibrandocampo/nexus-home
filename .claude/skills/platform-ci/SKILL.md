@@ -52,7 +52,8 @@ Pushes only when **all** hold: secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN
 | release `platform-v1.2.0` | `1.2.0`, `stable` (not for a prerelease) | amd64, arm64 |
 | PR / no credentials | none (build only) | amd64 |
 
-`docker-compose.yml` deploys `${APP_TAG:-stable}`, so production follows platform releases. Tags use
+`docker-compose.yml` deploys `cibrandocampo/nexus-home:${DOCKER_NEXUS_VERSION:-stable}` (the image is fixed there; `.env`
+chooses only the version), so production follows platform releases. Tags use
 `docker/metadata-action` with `flavor: latest=false` and
 `type=match,pattern=platform-v(\d+\.\d+\.\d+.*),group=1`.
 

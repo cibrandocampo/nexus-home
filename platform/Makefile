@@ -9,7 +9,7 @@ PY_IMG  := python:3.14-slim
 # Production stack (docker-compose.yml) and the image `make build` produces.
 PROD    := docker compose --env-file .env -f docker-compose.yml
 E2E     := docker compose -f e2e/docker-compose.yml
-IMAGE   ?= $(shell sed -n 's/^DOCKER_IMAGE=//p' .env 2>/dev/null)
+IMAGE   := cibrandocampo/nexus-home
 # Platform releases are tagged platform-vX.Y.Z (firmware ones garage-v…); the image version drops the prefix.
 VERSION ?= $(shell git describe --tags --match 'platform-v*' --always --dirty 2>/dev/null | sed 's/^platform-v//' || echo dev)
 export HOST_UID := $(shell id -u)
@@ -109,11 +109,10 @@ e2e: ## End-to-end tests: production image + Postgres + Mailpit + Playwright; re
 
 # --- Production image and stack -----------------------------------------------------------
 
-build: ## Build the production image as $(DOCKER_IMAGE):local
-	@test -n "$(IMAGE)" || { echo "Set DOCKER_IMAGE in .env"; exit 1; }
+build: ## Build the production image as cibrandocampo/nexus-home:local
 	docker build --build-arg APP_VERSION=$(VERSION) -t $(IMAGE):local .
 
-up: ## Start the production stack (APP_TAG=local runs the image from `make build`)
+up: ## Start the production stack (DOCKER_NEXUS_VERSION=local runs the image from `make build`)
 	$(PROD) up -d --wait
 
 down: ## Stop the production stack
@@ -122,6 +121,6 @@ down: ## Stop the production stack
 logs: ## Follow the production stack logs
 	$(PROD) logs -f
 
-pull: ## Pull the production images (APP_TAG from .env)
+pull: ## Pull the production images (DOCKER_NEXUS_VERSION from .env)
 	$(PROD) pull
 

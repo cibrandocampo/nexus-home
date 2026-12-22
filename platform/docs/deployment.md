@@ -21,7 +21,7 @@ Fill in at least:
 
 | Variable | What to put |
 |---|---|
-| `DOCKER_IMAGE`, `APP_TAG` | The published image and `stable`. |
+| `DOCKER_NEXUS_VERSION` | `stable` (the latest platform release; the image itself is fixed in `docker-compose.yml`). |
 | `APP_PORT` | The port the app listens on, e.g. `8000`. |
 | `POSTGRES_PASSWORD` | `openssl rand -hex 24`. |
 | `SECRET_KEY` | `openssl rand -hex 32`. |

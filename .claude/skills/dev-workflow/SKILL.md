@@ -99,7 +99,7 @@ or a LAN-reachable `DEV_DEVICE_BASE_URL` for a bench board is a `.env` change.
 | `make e2e` | end-to-end suite against the production image; report in `e2e/artifacts/report` |
 | `make db-migrate` / `db-revision m="…"` | apply migrations / autogenerate one (read and fix it before committing) |
 | `make lock` | recompile `requirements*.txt` with hashes from the `.in` files |
-| `make build` / `up` / `down` / `logs` / `pull` | production image `$DOCKER_IMAGE:local` / the production compose (`APP_TAG=local make up`) |
+| `make build` / `up` / `down` / `logs` / `pull` | production image `cibrandocampo/nexus-home:local` / the production compose (`DOCKER_NEXUS_VERSION=local make up`) |
 
 Test and lint targets `exec` into the dev stack, so it must be up. Dependencies: backend — edit
 `backend/requirements*.in`, `make lock`, rebuild the backend; frontend — `npm install <pkg>` inside the
