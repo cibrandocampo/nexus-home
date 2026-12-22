@@ -5,10 +5,12 @@ import { Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
 
 import { api } from '../api/client';
+import { suspect } from '../api/connection';
 import { AppRoutes } from '../App';
 import i18n from '../i18n';
 import { renderWithProviders } from '../test/render';
 import { apiError, makeUser, server, unauthorized, withSession } from '../test/server';
+import { ever } from '../test/watch';
 import { AuthProvider } from './AuthContext';
 import { RequireRole, RequireSession } from './routes';
 
@@ -190,5 +192,114 @@ describe('preferences menus', () => {
 
     await waitFor(() => expect(saved).toEqual({ language: 'gl' }));
     expect(await screen.findByRole('heading', { name: 'Dámosche a benvida!' })).toBeInTheDocument();
+  });
+});
+
+describe('session, when the platform cannot be reached on load', () => {
+  const layer = () => screen.queryByRole('dialog', { name: 'No connection to nexusHome' });
+  const healthy = () => HttpResponse.json({ status: 'ok' });
+
+  // The refresh answers in turn (the last one repeats); counts the calls.
+  function refreshAnswers(...answers) {
+    const calls = { refresh: 0 };
+    server.use(
+      http.post('/api/auth/refresh', () => {
+        const answer = answers[Math.min(calls.refresh, answers.length - 1)];
+        calls.refresh += 1;
+        return answer();
+      }),
+    );
+    return calls;
+  }
+
+  it('shows the layer, never the sign-in page, and signs in once the platform is back', async () => {
+    let platformUp = false;
+    server.use(http.get('/api/health', () => (platformUp ? healthy() : HttpResponse.error())));
+    const calls = refreshAnswers(() =>
+      platformUp
+        ? HttpResponse.json({ access_token: 't', user: makeUser() })
+        : HttpResponse.error(),
+    );
+    const signIn = ever.text('Sign in');
+    renderWithProviders(<AppRoutes />);
+
+    await waitFor(() => expect(layer()).toHaveAttribute('open'));
+    expect(screen.getByLabelText('Loading', { selector: '*' })).toBeInTheDocument();
+    platformUp = true;
+    await act(() => suspect());
+
+    expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument();
+    expect(layer()).toBeNull();
+    expect(signIn.stop()).toBe(false);
+    expect(calls.refresh).toBe(2);
+  });
+
+  it.each([
+    ['a JSON 500', () => apiError(500, 'internal_error')],
+    ['a 503 database_unavailable', () => apiError(503, 'database_unavailable')],
+  ])('waits under the layer after %s while health answers 503', async (_name, answer) => {
+    server.use(http.get('/api/health', () => apiError(503, 'database_unavailable')));
+    refreshAnswers(answer);
+    const signIn = ever.text('Sign in');
+    renderWithProviders(<AppRoutes />);
+
+    await waitFor(() => expect(layer()).toHaveAttribute('open'));
+    expect(screen.getByLabelText('Loading', { selector: '*' })).toBeInTheDocument();
+    expect(signIn.stop()).toBe(false);
+  });
+
+  it.each([
+    ['a JSON 500', () => apiError(500, 'internal_error')],
+    ['a 503 database_unavailable', () => apiError(503, 'database_unavailable')],
+  ])('goes to the sign-in page after %s when health answers 200', async (_name, answer) => {
+    const calls = refreshAnswers(answer);
+    renderWithProviders(<AppRoutes />);
+
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    expect(calls.refresh).toBe(1);
+  });
+
+  it.each([
+    ['401', unauthorized],
+    ['429', () => apiError(429, 'rate_limited')],
+  ])(
+    'goes to the sign-in page at once after a %s, without asking health',
+    async (_name, answer) => {
+      let asked = 0;
+      server.use(
+        http.get('/api/health', () => {
+          asked += 1;
+          return healthy();
+        }),
+      );
+      refreshAnswers(answer);
+      renderWithProviders(<AppRoutes />);
+
+      expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+      expect(asked).toBe(0);
+    },
+  );
+
+  it('tries once more after a one-off drop, then signs in', async () => {
+    const calls = refreshAnswers(
+      () => HttpResponse.error(),
+      () => HttpResponse.json({ access_token: 't', user: makeUser() }),
+    );
+    renderWithProviders(<AppRoutes />);
+
+    expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument();
+    expect(calls.refresh).toBe(2);
+    expect(layer()).toBeNull();
+  });
+
+  it('does not loop when the refresh keeps failing at the proxy while health answers 200', async () => {
+    const calls = refreshAnswers(
+      () => new HttpResponse('<h1>502 Bad Gateway</h1>', { status: 502 }),
+    );
+    renderWithProviders(<AppRoutes />);
+
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    expect(calls.refresh).toBe(2); // the first try and one more, no loop
   });
 });

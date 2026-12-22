@@ -88,3 +88,84 @@ In the effect that restores the session:
 | `platform/frontend/src/App.jsx` | Modify |
 | `platform/frontend/src/auth/{AuthContext.jsx,auth.test.jsx}` | Modify |
 | `platform/frontend/src/i18n/{en,es,gl}.json` | Modify |
+
+## Execution evidence
+**Date**: 2026-12-22
+**Files**:
+- `platform/frontend/src/components/ConnectionLayer.jsx` — new: a native modal `<dialog>` opened with `showModal()`
+  while the store is `down`, closed on `ok`; logo, title (h1), hint, a "Trying again…" status, on a solid card;
+  `cancel` refused, reopened if a browser closes it anyway; a module-level `window` capture listener stops every
+  key while `down`.
+- `ConnectionLayer.module.css` — new: full-viewport transparent dialog, grey blurred `::backdrop` (see-through),
+  card on `--app-color-surface`, scroll containment, no focus ring on the whole screen.
+- `ConnectionLayer.test.jsx` — new: absent while ok; shown and gone; stays on a health 503; typed input kept;
+  cannot be dismissed; covers the sign-in page; over an open Mantine `Modal`, keys never reach it while down
+  (Esc would close it), typed text kept, Esc works again after `ok`.
+- `platform/frontend/src/App.jsx` — `<ConnectionLayer />` next to `<Routes>` inside `AuthProvider`.
+- `platform/frontend/src/auth/AuthContext.jsx` — the session restore: connection problem or JSON 500/503 → wait
+  for the check; `down` → stay `loading` and run again after the next `ok` check; `ok` → one more try after a
+  connection problem, else `anonymous`; 401/429/other → `anonymous` at once. `nextCheckOk()` built on `onCheckOk`.
+- `platform/frontend/src/auth/auth.test.jsx` — cold-start tests (network down then back; JSON 500 / 503 with
+  health 503 and with health 200; 401 and 429 without asking health; one-off drop; a proxy 502 that keeps
+  failing: two tries, no loop).
+- `platform/frontend/src/test/setup.js` — jsdom lacks `HTMLDialogElement.showModal`/`close`: open/close stubs.
+- `platform/frontend/src/i18n/{en,es,gl}.json` — `connection.title`, `connection.hint`, `connection.retrying`.
+- `docs/plans/pwa.md` — "Layer" bullet: native dialog, keys, card (deviation recorded there).
+- `.claude/skills/platform-frontend/SKILL.md` — connection problems, the layer, the cold start, connection tests.
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | `make lint-frontend test-frontend build-frontend` | `docs/tasks/evidence/T046/frontend.txt` | PASS: 390 tests, statements 99.85 %, branches 97.31 % |
+| 1b | Red without the change | `cold-start-red.txt` (AuthContext stashed: 5 cold-start tests fail), `keys-red.txt` / `keys-green.txt` (key guard off: the modal test fails; on: 7 pass) | PASS |
+| 2 | Layer over form and modal, light and dark | `docs/tasks/evidence/T046/layer.md`, `layer-form-*.png`, `layer-modal-*.png` | PASS: click blocked, Tab stays off the page, Esc closes neither; layer gone 0.1–0.35 s after the first health 200; typed text and modal kept |
+| 3 | Cold start | `layer.md`, `cold-start-*.png` | PASS: layer over the loader, sign-in page never seen; signed in after the start |
+| 4 | `make e2e` | `docs/tasks/evidence/T046/e2e.txt` | PASS: 33 passed |
+
+### Decisions
+- **Native modal `<dialog>` instead of a portal at `getDefaultZIndex('max')` with hand-set `inert`** (the task's
+  Step 1). `showModal()` gives the top layer (above every Mantine portal, whatever its z-index), the browser's
+  own inertness of the rest of the document, focus kept in the dialog and the dialog role
+  (modern-web-guidance `dialog`: "DON'T add role="dialog", aria-modal, a focus trap, inert toggling or an Esc
+  handler" to a native modal). Nothing to track as Mantine adds or removes portal nodes. The unit test can only
+  check open/close (jsdom has no top layer or inertness); the browser run (DoD 2) checks the rest.
+- **Keys**: found in the browser run, `inert` does not stop keydown on `window`, where Mantine's `useModal`
+  listens (capture) and closes the modal on Esc — typed text lost. A `window` capture listener added at module
+  load (before any modal, so it runs first) stops every key while `down`.
+- **A solid card** behind the message: over a blurred busy page (an open modal) the text was not readable; the
+  backdrop stays see-through so the page is still recognisable, as the user asked ("dejamos lo que haya, una capa
+  gris por encima").
+- **"Trying again…"** status under the hint, so the layer says it is working on it (key `connection.retrying`).
+- With the user idle on a page that does not poll (profile, an open modal), the layer appears on their next
+  request, not by itself: as designed (a failed or slow request starts the check).
+
+## QA — APPROVED (round 1)
+
+**Date**: 2026-12-22
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | Frontend lint + Prettier | `docs/tasks/evidence/T046/qa/lint.txt` | PASS |
+| 2 | Frontend tests with coverage (390 passed; statements 99.85 %, branches 97.31 %; `ConnectionLayer.jsx` 100 %, `AuthContext.jsx` lines 100 %) | `docs/tasks/evidence/T046/qa/test-frontend.txt` | PASS |
+| 3 | Targeted suites (layer, auth, api) run twice more: 87 passed each | `docs/tasks/evidence/T046/qa/targeted-run2.txt`, `targeted-run3.txt` | PASS |
+| 4 | Frontend build (Vite + injectManifest service worker) | `docs/tasks/evidence/T046/qa/build.txt` | PASS |
+| 5 | All linters (`make lint`) | `docs/tasks/evidence/T046/qa/lint-all.txt` | PASS |
+| 6 | Backend suite with coverage: 871 passed, 99 % | `docs/tasks/evidence/T046/qa/backend.txt` | PASS |
+| 7 | Simulator suite: 158 passed | `docs/tasks/evidence/T046/qa/simulator.txt` | PASS |
+| 8 | Firmware host tests (garage) | `docs/tasks/evidence/T046/qa/firmware-test.txt` | PASS |
+| 9 | `make e2e`: 33 passed | `docs/tasks/evidence/T046/qa/e2e.txt` | PASS |
+| 10 | DoD 2, own browser run (Playwright, dev stack; the layer triggered by an `offline` event, so no write request reached the backend): over a half-typed name modal (profile) and the open "Add a device" modal: the dialog is `:modal`, `elementFromPoint` on the field underneath is the layer, click blocked, typing does not change the field, programmatic `focus()` on it fails, Tab ×6 never reaches the page, Esc ×2 keeps the layer and the modal; layer gone 129 / 471 ms after the first health 200; typed text and modal kept; Esc closes the modal again after recovery | `docs/tasks/evidence/T046/qa/browser.txt`, `layer-form-{light,dark,back}.png`, `layer-modal-{light,dark,back}.png` | PASS |
+| 11 | DoD 3, cold start: reload with the backend stopped → the layer over the loader, a MutationObserver never saw the "Sign in" heading; backend started → Overview, signed in, refresh count as expected (no loop) | `docs/tasks/evidence/T046/qa/browser.txt`, `cold-start-down-{light,dark}.png`, `cold-start-back.png` | PASS |
+| 12 | Dev data untouched: only auth `POST`s sent; admin `first_name` unchanged (only sign-in timestamps moved); devices count 3 before and after; backend running and healthy at the end | `docs/tasks/evidence/T046/qa/browser.txt` | PASS |
+
+### Observations        (non-blocking)
+- Step 1 deviation (native modal `<dialog>` in the top layer instead of a portal at `getDefaultZIndex('max')`
+  with hand-set `inert`) is recorded in the task and in the plan's "Layer" bullet; the browser run shows the
+  same guarantees (covered, inert, focus held, keys stopped). The element's role is the native `dialog`, not
+  the `alertdialog` Step 1 named; the title and hint are wired with `aria-labelledby` / `aria-describedby`.
+- The backdrop is grey at 55 % with a blur, lighter than Step 1's "~85 %": the page underneath (e.g. the open
+  modal's fields) stays legible behind the card. A deliberate choice recorded in the task; confirm with the user
+  in T047's check if it should be more opaque.
+- The screenshots show a narrow strip on the right (the page scrollbar gutter) that the backdrop does not tint.
+  Cosmetic.
+- `AuthContext.jsx` branches 69 and 73 (the `active` guards after an unmount during a check) are not covered;
+  lines are 100 %.

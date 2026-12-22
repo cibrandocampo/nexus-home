@@ -30,6 +30,16 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 };
 Element.prototype.scrollIntoView ??= () => {};
+// jsdom has the <dialog> element but not its methods (the connection layer): open and close only.
+// The top layer, inertness and focus containment are a browser's, checked end to end.
+HTMLDialogElement.prototype.showModal ??= function showModal() {
+  this.setAttribute('open', '');
+};
+HTMLDialogElement.prototype.close ??= function close() {
+  if (!this.hasAttribute('open')) return;
+  this.removeAttribute('open');
+  this.dispatchEvent(new Event('close'));
+};
 // Web Animations (BottomNav's sliding pill).
 Element.prototype.getAnimations ??= () => [];
 Element.prototype.animate ??= () => ({ cancel() {}, finish() {} });

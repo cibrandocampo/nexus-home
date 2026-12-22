@@ -3,9 +3,25 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 
-import { api, onSessionEnd, refreshSession, setAccessToken } from '../api/client';
+import {
+  api,
+  isConnectionProblem,
+  onSessionEnd,
+  refreshSession,
+  setAccessToken,
+} from '../api/client';
+import { onCheckOk, suspect } from '../api/connection';
 import i18n from '../i18n';
 import { AuthContext } from './useAuth';
+
+// Resolves after the next check that finds the platform reachable.
+const nextCheckOk = () =>
+  new Promise((resolve) => {
+    const stop = onCheckOk(() => {
+      stop();
+      resolve();
+    });
+  });
 
 // The API stores "system"; Mantine calls it "auto".
 const toColorScheme = (theme) => (theme === 'system' ? 'auto' : theme);
@@ -30,14 +46,43 @@ export function AuthProvider({ children }) {
     queryClient.clear();
   }, [queryClient]);
 
-  // Restore the session from the refresh cookie on load.
+  // Restore the session from the refresh cookie on load. When the platform cannot be reached the
+  // session is unknown, not over: the status stays `loading` (never the sign-in page) under the
+  // connection layer, and the refresh runs again once the platform answers.
   useEffect(() => {
-    refreshSession()
-      .then(signIn)
-      .catch(() => {
-        setUser(null);
-        setStatus('anonymous');
-      });
+    let active = true;
+    const anonymous = () => {
+      setUser(null);
+      setStatus('anonymous');
+    };
+
+    const restore = async (retried = false) => {
+      try {
+        const session = await refreshSession();
+        if (active) signIn(session);
+      } catch (error) {
+        if (!active) return;
+        // Only a failure that asks for a check waits for it: a connection problem, or the platform's
+        // own 500/503 (a database outage). 401, 429 and the rest end here, as before.
+        if (!isConnectionProblem(error) && ![500, 503].includes(error?.status)) return anonymous();
+        const connection = await suspect();
+        if (!active) return;
+        if (connection === 'down') {
+          // Under the layer until the platform answers, then the same rules again.
+          await nextCheckOk();
+          if (active) restore();
+          return;
+        }
+        // The platform answers: a one-off drop gets one more try, anything else is a real answer.
+        if (isConnectionProblem(error) && !retried) return restore(true);
+        anonymous();
+      }
+    };
+
+    restore();
+    return () => {
+      active = false;
+    };
   }, [signIn]);
 
   // A session the server ended (expired, revoked, deleted account): back to the login page.

@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router'
 import { AuthProvider } from './auth/AuthContext';
 import { AnonymousOnly, RequireRole, RequireSession } from './auth/routes';
 import { AppLayout } from './components/AppLayout';
+import { ConnectionLayer } from './components/ConnectionLayer';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
@@ -43,6 +44,8 @@ function ToDevicePage() {
 export function AppRoutes() {
   return (
     <AuthProvider>
+      {/* Above every page, the sign-in and the cold start: the platform cannot be reached. */}
+      <ConnectionLayer />
       <Routes>
         <Route element={<AnonymousOnly />}>
           <Route path="/login" element={<LoginPage />} />

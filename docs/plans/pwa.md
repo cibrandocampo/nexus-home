@@ -165,14 +165,20 @@ same in the sign-in layout. The amber stays reserved to the mark (the dot), as t
   settings and firmware sections, the firmware catalogue). After a short drop with the platform fine, the
   only visible effect is that the data reloads.
 - **Layer**: while the store is `down`, a grey layer covers the whole app with a clear message: "No connection
-  to nexusHome", a short hint (the network, the NAS), the logo. It renders in **its own portal at the top
-  z-index** (`getDefaultZIndex('max')`), above Mantine's modals, menus and dropdowns (which live in portals at
-  the end of `body`). The page underneath **stays mounted** (forms, typed input, the login step and an open
-  modal are kept) but cannot be used: the layer is opaque enough that no state can be read as current, it
-  catches every pointer event, and **every other child of `body`** (`#root` and Mantine's portal nodes) is
-  `inert` while `down` (no keyboard focus, hidden from screen readers; an open modal's focus trap cannot hold
-  focus). The layer's own state lives in the store, so it also covers the sign-in page and the cold start. The
-  layer is an `alertdialog`-like region announced to screen readers. Translated in en, es and gl.
+  to nexusHome", a short hint (the network, the NAS), the logo, on a solid card that stays readable over any
+  page. It is a **native modal `<dialog>`** (`showModal()`, mounted once next to the routes): the browser puts
+  it in the **top layer**, above Mantine's modals, menus, dropdowns and toasts whatever their z-index, makes
+  **the rest of the document inert** (no clicks, no keyboard focus, hidden from screen readers; an open
+  modal's focus trap cannot hold focus) and keeps focus in it; Esc and the back gesture are refused
+  (`cancel` prevented, reopened if a browser closes it anyway). The page underneath **stays mounted** (forms,
+  typed input, the login step and an open modal are kept) and shows through a grey, blurred backdrop, enough to
+  stay recognisable and not to be read as current. `inert` does not stop keys heard on `window`, where
+  Mantine's modals close on Esc: a capture listener added when the layer's module loads (before any modal, so
+  it runs first) stops every key from reaching the app while `down`. The layer's own state lives in the
+  store, so it also covers the sign-in page and the cold start. Translated in en, es and gl. (Implemented as a
+  native dialog instead of the planned portal at `getDefaultZIndex('max')` with hand-set `inert` on every
+  child of `body`: the top layer and the browser's inertness give the same, without tracking Mantine's portal
+  nodes; T046.)
 - **Retry**: while `down`, the store asks `/api/health` every 2 s, and at once on the browser's `online` event
   and when the app becomes visible. A `200` sets the store to `ok` and runs the recovery.
 - **Commands are never retried**: a command that failed with `connection_problem` is not sent again; the user

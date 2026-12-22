@@ -40,6 +40,17 @@ See the platform-architecture skill for the folders. Rules:
 - Session state only in `AuthContext` (`useAuth()`: `user`, `status`, `loginStart`, `loginVerify`,
   `updateProfile`, `changePassword`, `logout`). No other global store.
 - Map API error `code`s to translated messages; unknown codes fall back to a generic message.
+- Connection problems (`api/connection.js`, `docs/plans/pwa.md`): a rejected fetch, a proxy 502/503/504, an
+  app JSON 500/503 or a request pending over 5 s never decide anything: they ask the store to check
+  `GET /api/health`, which says `ok` or `down`. The request fails with `ApiError(0 or status,
+  'connection_problem')` (`isConnectionProblem(error)`). Queries and mutations use `networkMode: 'always'`;
+  queryFns pass TanStack's `signal` (`({ signal }) => api(path, { signal })`). A page or section never shows
+  a `connection_problem` as its own error: it keeps its data or its loader, and the recovery after the next
+  `ok` check refetches or resets it. No toast while `down`; a query never toasts a connection problem; a
+  mutation does ("Connection lost").
+- While `down`, `components/ConnectionLayer.jsx` (a native modal `<dialog>`, top layer) covers the app, the
+  rest is inert and no key reaches the app; the page stays mounted. A cold start that cannot reach the
+  platform stays `loading` under the layer (`AuthContext`), never the sign-in page.
 
 ## i18n
 
@@ -68,6 +79,11 @@ respected. ESLint's jsx-a11y must stay clean.
 - A React update outside `act()` fails the test (`test/setup.js`). End a test on what the page shows
   (`findBy*`), not on the address alone, and wait with Testing Library's `waitFor`: `vi.waitFor` is not
   act-aware.
+- Connection tests: `/api/health` answers 200 by default. MSW answers in no time, so the recovery can come
+  before React paints an error: use `slowHealth()` (a check that takes a while, as on a phone) or
+  `healthWhile(ready, look)` (records what a lazy section shows during the check), and `test/watch.js`
+  (`ever.text(t)`, `ever.alert()`: whether something ever appeared, between checks too). jsdom has no
+  `<dialog>` methods: `test/setup.js` adds `showModal`/`close` (open and close only).
 - Uploads: Node's fetch cannot send jsdom's `FormData` (its `File` is not a Node `Blob`), so a test
   answers the upload by spying on `fetch` for that one URL and reading the `FormData` the page built
   (`FirmwarePage.test.jsx`); everything else goes through MSW.

@@ -70,6 +70,11 @@
     "text": "A páxina que buscas non existe.",
     "back": "Ir ao inicio"
   },
+  "connection": {
+    "title": "Sen conexión con nexusHome",
+    "hint": "Revisa a rede deste dispositivo ou que o NAS estea aceso. Recupérase só.",
+    "retrying": "Tentando de novo…"
+  },
   "errors": {
     "title": "Algo fallou",
     "generic": "Erro inesperado. Téntao de novo.",

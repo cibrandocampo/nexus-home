@@ -1,0 +1,43 @@
+/* The connection layer: a native modal dialog filling the viewport over a grey, blurred backdrop.
+   The app underneath shows through just enough to stay recognisable, never enough to be read as the
+   current state. */
+.layer:modal {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 24px;
+  border: none;
+  background: transparent;
+  color: var(--mantine-color-text);
+  display: grid;
+  place-items: center;
+  /* Scroll gestures never reach the page underneath (modern-web-guidance: dialog). */
+  overscroll-behavior: contain;
+  /* It takes the focus itself (nothing in it to press): no ring around the whole screen. */
+  outline: none;
+}
+
+.layer::backdrop {
+  background: color-mix(in srgb, #6b7280 55%, transparent);
+  backdrop-filter: grayscale(1) blur(3px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* A solid card: the message stays readable over whatever page is underneath. */
+.content {
+  box-sizing: border-box;
+  width: min(100%, 380px);
+  padding: 32px 28px 28px;
+  border-radius: var(--mantine-radius-lg);
+  background: var(--app-color-surface);
+  box-shadow: var(--mantine-shadow-xl);
+}
+
+.title {
+  text-align: center;
+  font-size: var(--mantine-h2-font-size);
+}
