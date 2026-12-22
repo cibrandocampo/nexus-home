@@ -92,3 +92,49 @@ The logo source, a one-colour badge, the committed generator config and the gene
 | `.claude/skills/dev-workflow/SKILL.md` | Modify |
 | `platform/frontend/src/components/{BrandMark.jsx,BrandMark.module.css,BrandMark.test.jsx}` | Modify / create |
 | `platform/frontend/src/theme.js` | Modify (only if `BRAND` becomes unused) |
+
+## Execution evidence
+
+**Date**: 2026-12-22
+
+**Files**:
+- `platform/frontend/public/icons/{source.svg,badge.svg}` — the logo (the plan's SVG) and the white badge.
+- `platform/frontend/pwa-assets.config.js` — plain object, the `minimal2023Preset` written out, dark padding.
+- `platform/Makefile` — `icons`: `@vite-pwa/assets-generator@2.0.0` by `npx` in `node:26-alpine` (the image the
+  other Node targets use), then `favicon.ico` moved to `public/`.
+- `platform/frontend/public/icons/*.png`, `platform/frontend/public/favicon.ico` — generated, committed.
+- `platform/frontend/src/components/Logo.jsx` — new: the logo as an inline SVG (also used by T046's layer).
+- `platform/frontend/src/components/{BrandMark.jsx,BrandMark.module.css}` — the logo replaces the letter.
+- `platform/frontend/src/components/BrandMark.test.jsx` — new.
+- `platform/frontend/src/theme.js` — `BRAND` removed (only `BrandMark` used it).
+- `.claude/skills/platform-frontend/SKILL.md` (brand row), `.claude/skills/dev-workflow/SKILL.md` (`make icons`).
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | Icons generated in Docker, reproducible, sizes | `docs/tasks/evidence/T042/icons.txt` | PASS: two runs give identical blobs; 64, 192, 512, 512, 180 px PNGs; favicon 48 px |
+| 2 | Icon look | `docs/tasks/evidence/T042/icons.md` | PASS: dark padding, no white frame, dot in the safe zone |
+| 3 | `make lint-frontend test-frontend build-frontend` | `docs/tasks/evidence/T042/frontend.txt` | PASS: 318 tests, statements 99.91 %, build ok |
+| 4 | `make e2e` | `docs/tasks/evidence/T042/e2e.txt` | PASS: 33 passed |
+
+### Decisions
+- The logo is a separate `Logo` component so the connection layer (T046) reuses the same drawing.
+- `make icons` uses `node:26-alpine`, the Node image of the other targets (the task's example said 24).
+
+## QA — APPROVED (round 1)
+
+**Date**: 2026-12-22
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | `make icons` in Docker, reproducible against the staged blobs (sha256 identical, `git status` unchanged), sizes 64/192/512/512/180 px, `public/favicon.ico` 48 px | `docs/tasks/evidence/T042/qa/icons.txt` | PASS |
+| 2 | Maskable and apple icons: dark full-bleed padding, no white frame, dot inside the 40 % safe zone | `docs/tasks/evidence/T042/qa/icons-look.txt` | PASS |
+| 3 | `make lint-frontend test-frontend build-frontend`: eslint 0 warnings, prettier clean, 318 tests, `BrandMark.jsx` and `Logo.jsx` 100 %, build ok | `docs/tasks/evidence/T042/qa/frontend.txt` | PASS |
+| 4 | `make e2e`: 33 passed | `docs/tasks/evidence/T042/qa/e2e.txt` | PASS |
+| 5 | Backend full suite (`make test-backend`): 854 passed | `docs/tasks/evidence/T042/qa/backend.txt` | PASS |
+| 6 | Simulator tests + lint, e2e lint: 158 passed, 99 % | `docs/tasks/evidence/T042/qa/simulator.txt` | PASS |
+| 7 | Firmware host tests (garage): all passed | `docs/tasks/evidence/T042/qa/firmware.txt` | PASS |
+| 8 | Review: `source.svg` matches the plan verbatim; `badge.svg` white, no rect; config has no import; `make icons` in `.PHONY` and help; `BRAND` removed with no other user; CSS has no letter styles; skills updated; `/favicon.ico` served by `spa.py` top-level rule | diff | PASS |
+
+### Observations
+- `make icons` uses `node:26-alpine` instead of the task's example 24: documented, consistent with the other Node targets.
+- `Logo.jsx` is an extra file beyond the task's list, justified (reused by T046) and fully covered.

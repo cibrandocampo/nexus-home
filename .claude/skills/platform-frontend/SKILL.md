@@ -85,7 +85,7 @@ Minimal and professional, from nudge's palette; made with the `frontend-design` 
 | Text on filled colours | `#ffffff` | `#14161d` | `--app-color-on-filled`; in dark mode `base.css` maps Mantine's `--mantine-color-white` to it inside filled components (user decision: keep nudge's lavender fill) |
 | Danger (red) | `#9f1239` | `#f87171` | Errors (`--mantine-color-error`), destructive actions |
 | Success (teal) | `#0f766e` | `#2dd4bf` | Confirmations |
-| Brand (amber) | `#fcd34d` / text `#78350f` | same | The brand mark only — never actions or page text |
+| Brand | the logo (`components/Logo.jsx`, `public/icons/source.svg`): `#1a1a2e` square, `#e2e8f0` house, amber `#FCD34D` dot | same | The amber dot is the one amber element: never actions or page text. Regenerate icons with `make icons` |
 | Page | `#fafafa` | `#14161d` | `--mantine-color-body` |
 | Surface | `#ffffff` | `#1d2029` | `--app-color-surface`, inputs |
 | Heading | `#0a0a0a` | `#f4f4f6` | h1–h3 |

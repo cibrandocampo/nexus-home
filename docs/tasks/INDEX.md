@@ -121,7 +121,7 @@ Plan: [docs/plans/pwa.md](../plans/pwa.md) · Branch: `feat/pwa`
 
 | ID | Title | Depends on | Status | QA |
 |----|-------|------------|--------|----|
-| T042 | Logo, icons and the new brand mark | — | Pending | — |
+| T042 | Logo, icons and the new brand mark | — | Completed | Approved |
 | T043 | Backend: serve `/icons/*` and the PWA files with the right types and caching | T042 | Pending | — |
 | T044 | Manifest, service worker, registration and immediate updates | T042, T043 | Pending | — |
 | T045 | Connection detection: suspicion, health check, recovery and toasts | — | Pending | — |

@@ -17,7 +17,7 @@ export HOST_GID := $(shell id -g)
 
 .PHONY: help init dev-up dev-down dev-logs dev-ps lock db-migrate db-revision \
         test-backend coverage-backend lint-backend format-backend \
-        test-frontend lint-frontend format-frontend build-frontend \
+        test-frontend lint-frontend format-frontend build-frontend icons \
         test-simulator lint-simulator format-simulator test lint \
         build up down logs pull qa e2e lint-e2e
 
@@ -80,6 +80,11 @@ format-frontend: ## Format the frontend
 
 build-frontend: ## Production build of the frontend (checks it compiles)
 	$(FRONTEND) npm run build
+
+icons: ## Regenerate the app icons and favicon from frontend/public/icons/source.svg (commit the result)
+	docker run --rm -u $(HOST_UID):$(HOST_GID) -e HOME=/tmp -e NPM_CONFIG_UPDATE_NOTIFIER=false \
+	  -v "$(CURDIR)/frontend:/w" -w /w node:26-alpine \
+	  sh -c "npx -y @vite-pwa/assets-generator@2.0.0 && mv public/icons/favicon.ico public/favicon.ico"
 
 test-simulator: ## Simulator tests with coverage, contract included (fails under the threshold)
 	$(SIM) sh -c "coverage run -m pytest -q && coverage report"

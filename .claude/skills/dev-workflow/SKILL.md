@@ -93,6 +93,7 @@ or a LAN-reachable `DEV_DEVICE_BASE_URL` for a bench board is a `.env` change.
 | `make test-backend` / `coverage-backend` | pytest / with coverage (fails under 95 %) |
 | `make lint-backend` / `format-backend` | ruff check + format check / ruff format + safe fixes |
 | `make test-frontend` / `lint-frontend` / `format-frontend` / `build-frontend` | vitest with coverage / eslint + prettier check / prettier write / Vite build |
+| `make icons` | regenerate the app icons and favicon from `frontend/public/icons/source.svg` (`@vite-pwa/assets-generator` by `npx` in a throwaway Node container; commit the result) |
 | `make lint-e2e` | Prettier check of `e2e/` |
 | `make test-simulator` / `lint-simulator` / `format-simulator` | simulator tests with coverage (contract against the garage README and `http.cpp` included) / ruff / ruff format |
 | `make test` / `lint` / `qa` | all unit tests / all linters / both (what CI checks before e2e) |
