@@ -241,7 +241,7 @@ same in the sign-in layout. The amber stays reserved to the mark (the dot), as t
 > `inert`, plus a `window` key guard (Mantine closes its modals on an Esc heard there), its message on a solid
 > card over a see-through grey backdrop; the recovery refetches a failed query that still shows data and resets
 > the others (see "Recovery"); pages and admin sections keep their data or loader on a connection problem. The
-> phone check (install, layer, update) is the user's, after the release is deployed.
+> phone check (install, layer, update) passed on platform-v1.2.0 (user, 2026-12-23).
 
 1. Logo and icons: `source.svg`, `badge.svg`, `pwa-assets.config.js`, generated icons and favicon (generator in
    Docker); `BrandMark` with the logo.
