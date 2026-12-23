@@ -137,9 +137,9 @@ Decided by Claude (no user question needed; reasons given):
 - **The token only goes to the right board**: `client.py` checks the `id` in `/health` before sending a token to a host
   that is not confirmed. Any failed or refused request clears the confirmation, so polls, history, commands,
   settings and updates are all covered.
-- **A refused token is not "offline"**: a 401 keeps the device online and marks it `token_refused`, and the page asks
   The check and the request it guards go inside one hold of the host lock, which cannot be taken twice (it would hang
   every request to that board). A wrong `id` raises `device_mismatch` and nothing is sent.
+- **A refused token is not "offline"**: a 401 keeps the device online and marks it `token_refused`, and the page asks
   for the token to be entered again. The next accepted read clears the mark. It is not set while a rotation is in
   progress; with an unconfirmed rotation, the poller settles the token first (`settle_token`).
 - **`state.store_state`** is the only judge, under the row lock, and uses **no clock**. Every answer and push gets a
