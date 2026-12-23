@@ -144,3 +144,8 @@ Platform suites not repeated: since round 1 nothing changed in `platform/`, `htt
 ### Observations
 - The real random generator and data flash are still unproven on a board until T064, check 4.
 - From round 1, still true: a fallback id can repeat if the flash write fails or the counter is damaged; 4 bytes of RAM are left until T058.
+
+## Bench check (2026-12-24, after QA)
+On `garage-33ad84`: random ids differ across a restart, the counter fallback gives 1 then 2 with the settings intact, every rule for
+accepting a time behaves as in the host tests, and the committed build takes 45 s of continuous requests without a reset
+(`evidence/T055/bench/`). The board now answers at 10.2.3.114. A power cut with the counter is left for T064.

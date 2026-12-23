@@ -3,7 +3,7 @@
 **Plan**: docs/plans/board-time.md · **Depends on**: T063
 
 ## Context
-No host test compiles `http.cpp` or the board's page, so the bench board (`garage-33ad84`, 10.1.3.114, `/dev/ttyACM0`) proves them. The
+No host test compiles `http.cpp` or the board's page, so the bench board (`garage-33ad84`, 10.2.3.114, `/dev/ttyACM0`) proves them. The
 production board (`garage-3562d4`, 10.1.3.103) is **not** touched: the user updates it. Publishing any tag needs the user's OK.
 
 ## Objective
@@ -15,7 +15,7 @@ the bench board's settings before starting. If it does not answer, ask the user 
 
 ## Step 2 — Checks
 1. On 2.2.0: the platform shows "Firmware update needed" and its state. Update to 3.0.0 from the platform: completes, settings kept.
-2. `make smoke ip=10.1.3.114`. Without a token only `/health` answers; `curl` with the token but no time after a restart, with the platform
+2. `make smoke ip=10.2.3.114`. Without a token only `/health` answers; `curl` with the token but no time after a restart, with the platform
    stopped, gives null dates.
 3. The next platform read gives it the date: `time` within 2 s; `booted_at` and the first events right within 2 s.
 4. A build with `-DBOOT_ID_COUNTER=1` over USB: ids `00000001`, `00000002`… across two restarts and a power cut, settings intact; then
@@ -35,7 +35,7 @@ the bench board's settings before starting. If it does not answer, ask the user 
 ## Constraints (from the refutation; they win over the steps above)
 - Check 5 is done with `curl`, not by waiting for a scan to coincide with a read, and with the platform stopped: one header 5 s old does not move
   `time`; two in a row do; a correct one restores it.
-- `make update ip=10.1.3.114` (3.0.0 → 3.0.0) completes: `tools/update.sh` changed and is one of the user's two ways to update production.
+- `make update ip=10.2.3.114` (3.0.0 → 3.0.0) completes: `tools/update.sh` changed and is one of the user's two ways to update production.
 - `/health` in setup mode answers, checked with a `FORCE_SETUP` build or, if that needs hands on the board, listed for the user.
 - If the bench board is registered on the NAS platform (1.2.x), it shows there as offline from this task until the NAS runs 1.3.0. Tell the user.
 
