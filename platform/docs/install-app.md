@@ -21,6 +21,19 @@ worker, from a secure address.
 The installed app keeps its own session, separate from Safari's: sign in once inside the app. A session lasts
 30 days without using the app (`REFRESH_TOKEN_DAYS`); using it keeps it going.
 
+## The install banner
+
+On a phone or tablet, in the browser, every page starts with a banner: **Install nexusHome**.
+
+- **Install** on Android opens Chrome's own install dialog once Chrome offers it: after a tap on the page and
+  about 30 seconds on the site. Before that, and in Firefox, it shows the browser menu's steps.
+- **Install** on an iPhone or iPad shows the steps (Safari or any other browser, iOS 26): **Share** (in Safari it
+  may be under **⋯**) → **Add to Home Screen** (scroll or **View More** if it is not there) → keep **Open as Web
+  App** on → **Add**.
+- **Not now** (×) hides it on that device for 7 days.
+- It never shows in the installed app, nor on a computer. Chrome on Android also hides it once the app is
+  installed.
+
 ## On a computer (Chrome or Edge)
 
 The install icon at the end of the address bar, or the browser's menu → **Install nexusHome**.

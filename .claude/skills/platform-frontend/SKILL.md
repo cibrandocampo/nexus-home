@@ -56,6 +56,14 @@ See the platform-architecture skill for the folders. Rules:
   `index.html` (`pwa/navigationPlugins.js`), never for `/api/`; `skipWaiting` + `clientsClaim`, so a new
   release reloads the open app (`registerSW` in `main.jsx`, `pwa/updates.js` checks every hour and when
   visible). The manifest lives in `vite.config.js`; icons from `public/icons/source.svg` (`make icons`).
+- The install banner (`docs/plans/install-banner.md`): `pwa/installPrompt.js` captures `beforeinstallprompt` and
+  `appinstalled` at module load and decides `canInstall` (phone or tablet, not standalone, not installed:
+  `getInstalledRelatedApps` with the manifest's `related_applications`, 1 s at most); `pwa/installDismissal.js`
+  keeps "Not now" for 7 days; both bump `pwa/installStore.js`, read by `useInstallPrompt`
+  (`useSyncExternalStore`). `useInstallAction` opens Chrome's dialog when captured, otherwise
+  `components/InstallSheet.jsx` (the steps). `components/InstallBanner.jsx` is sticky under the header in
+  `AppLayout` (`--install-banner-h` feeds `scroll-padding-top`), static under the brand in `AuthLayout`. Tests
+  stub the browser with `src/test/install.js`; `setup.js` resets the state.
 
 ## i18n
 
@@ -106,7 +114,7 @@ Minimal and professional, from nudge's palette; made with the `frontend-design` 
 | Text on filled colours | `#ffffff` | `#14161d` | `--app-color-on-filled`; in dark mode `base.css` maps Mantine's `--mantine-color-white` to it inside filled components (user decision: keep nudge's lavender fill) |
 | Danger (red) | `#9f1239` | `#f87171` | Errors (`--mantine-color-error`), destructive actions |
 | Success (teal) | `#0f766e` | `#2dd4bf` | Confirmations |
-| Brand | the logo (`components/Logo.jsx`, `public/icons/source.svg`): `#1a1a2e` square, `#e2e8f0` house, amber `#FCD34D` dot | same | The amber dot is the one amber element: never actions or page text. Regenerate icons with `make icons` |
+| Brand | the logo (`components/Logo.jsx`, `public/icons/source.svg`): `#1a1a2e` square, `#e2e8f0` house, amber `#FCD34D` dot | same | The amber dot is the one amber element: never actions or page text. One exception, nudge's install notice: the install banner and its sheet use the navy tile, an amber icon, an amber Install button and amber step numbers, nowhere else. Regenerate icons with `make icons` |
 | Page | `#fafafa` | `#14161d` | `--mantine-color-body` |
 | Surface | `#ffffff` | `#1d2029` | `--app-color-surface`, inputs |
 | Heading | `#0a0a0a` | `#f4f4f6` | h1–h3 |

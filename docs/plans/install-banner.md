@@ -201,3 +201,8 @@ for scope `/`). Applied:
 | R2-O3 low | In `AuthLayout` there is no AppShell offset: a sticky banner would leave a gap | Static in `AuthLayout`; stickiness and scroll padding app-only |
 | R2-O4 low | The installed check answers async: the banner flashes and the sign-in form jumps | Hidden while the check is pending on Android Chromium with the API; the answer bumps the version counter |
 | Note | The API also exists on desktop Chrome 140+ | Wording fixed; harmless, desktop never shows the banner |
+
+> **Implemented** (2026-12-23, T048–T050, `feat/install-banner`). Deviations: the shared notifier is its own
+> module (`pwa/installStore.js`), so detection and dismissal import it without a cycle; the reset for tests is
+> `resetInstallForTests()`, unguarded, called from `setup.js`; the Install button is a plain styled `<button>`
+> (fixed colours in both schemes). Pending: the user's phone check after the release (T050 DoD 3).

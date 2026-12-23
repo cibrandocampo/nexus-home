@@ -63,3 +63,51 @@ Build mobile contexts with `browser.newContext({ ...phone })` where `phone` take
 | `platform/e2e/tests/pwa/install-banner.spec.js` | Create |
 | `platform/docs/install-app.md`, `platform/CHANGELOG.md` | Modify |
 | `.claude/skills/platform-frontend/SKILL.md` | Modify |
+
+## Execution evidence
+**Date**: 2026-12-23
+**Files**:
+- `platform/e2e/tests/pwa/install-banner.spec.js` — new, 8 tests in the `pwa` project: Android with a synthetic
+  `beforeinstallprompt` (prompt called once, no sheet), Android without it (the steps after the wait), iPhone
+  steps and Esc, "Not now" across a reload, standalone, installed per `getInstalledRelatedApps` (a
+  `MutationObserver` from the init script proves the banner never appeared), desktop, and signed in on a
+  412×480 Android viewport: scrolled (`scrollY > 0`), the banner's top equals the header's bottom.
+- `platform/docs/install-app.md` — "The install banner" section.
+- `platform/CHANGELOG.md` — Unreleased → Added: the install banner.
+- `.claude/skills/platform-frontend/SKILL.md` — the install modules and components; the Brand row's amber
+  exception.
+- `platform/frontend/src/pages/admin/FirmwareSection.test.jsx` — the poll's `refetchQueries` now runs inside
+  `act()`: its failed answer and the check it starts updated the page outside act, an act() failure seen under
+  the full suite's load (T048's wait alone did not remove it; QA T049 saw it once more).
+- `platform/frontend/src/components/InstallSheet.test.jsx` — an unknown platform gets the generic steps (QA T049
+  observation).
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | `make lint-e2e && make e2e` | `docs/tasks/evidence/T050/e2e.txt` | PASS: 51 passed, the 8 banner tests in `[pwa]` |
+| 2 | `make lint` | `docs/tasks/evidence/T050/lint.txt` | PASS |
+| — | Frontend suite three times after the act() fix, then once more | `docs/tasks/evidence/T050/frontend-run{1,2,3}.txt`, `frontend.txt` | PASS: 447 ×3, then 448 |
+| 3 | Phone (user) | — | NEEDS USER, after the release is deployed |
+
+### Decisions
+- The sticky test appends a 2000 px filler to `main` so the page scrolls whatever the e2e overview holds (the task
+  asked for a page that scrolls; the e2e stack has no boards).
+
+## QA — APPROVED (round 1)
+
+**Date**: 2026-12-23
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | `make lint` (backend, frontend, simulator, e2e Prettier) | `docs/tasks/evidence/T050/qa/lint.txt` | PASS |
+| 2 | `make test-frontend` (with the act() fix and the new InstallSheet case) | `docs/tasks/evidence/T050/qa/frontend.txt` | PASS: 37 files, 448 tests, coverage thresholds met, no act() warning |
+| 3 | `make e2e`: the 8 banner tests run in `[pwa]` | `docs/tasks/evidence/T050/qa/e2e.txt` | PASS: 51 passed |
+| 4 | The spec's negative assertions can fail: a mutant copy (standalone stub `matches: false`; `getInstalledRelatedApps` resolving `[]`) run in the `pwa` project | `docs/tasks/evidence/T050/qa/mutation.txt` | PASS: both mutant tests fail (banner found; `__bannerSeen` true) |
+| 5 | Spec against Step 1: Pixel 7 / iPhone 15 descriptors without `defaultBrowserType`, `en-GB`; synthetic `beforeinstallprompt` → `prompt` once, no sheet; steps sheet without it; iPhone three steps + Esc; "Not now" across a reload; standalone; installed with the MutationObserver; desktop; signed in 412×480, `scrollY > 0`, banner top = header bottom | review of `platform/e2e/tests/pwa/install-banner.spec.js` | PASS |
+| 6 | Docs against the code: install-app.md (Chrome's dialog vs steps, iOS steps match `en.json` `ios1–3`, 7 days = `DISMISS_DAYS`, hidden installed/computer); CHANGELOG Unreleased → Added; skill line (`related_applications` in `vite.config.js`, 1 s `INSTALLED_CHECK_MS`, `--install-banner-h` in `base.css`, `src/test/install.js`, `setup.js` reset, `AppLayout` sticky / `AuthLayout` static) | review | PASS |
+| 7 | Phone check (DoD 3) | `docs/tasks/evidence/T050/phone.md` (after deploy) | NEEDS USER |
+
+### Observations        (non-blocking)
+- `.claude/skills/platform-frontend/SKILL.md`, Brand row: a full stop is missing in "…step numbers, nowhere else Regenerate icons with `make icons`".
+- The Android-with-prompt test checks "no sheet" with `toHaveCount(0)`, which passes as soon as the count is 0; a sheet opened only after `prompt()` resolves would be caught only if it opened before the assertion ran. Low risk: `useInstallAction.js` returns right after `triggerNativePrompt`, and `InstallBanner.test.jsx` asserts the same way.
+- The Android-without-prompt test does not assert the ~1.5 s wait itself (only that the sheet comes within 5 s); covered by the `installPrompt` unit tests.

@@ -43,6 +43,7 @@ describe('install steps', () => {
     ],
     ['firefox-android', 'Tap Install', 'Open the browser menu'],
     ['other', 'Tap Add to Home Screen or Install', 'Open your browser menu'],
+    [undefined, 'Tap Add to Home Screen or Install', 'Open your browser menu'],
   ])('on %s: the browser menu', async (platform, second, first) => {
     open(platform);
     const dialog = await screen.findByRole('dialog', { name: 'Install nexusHome' });
