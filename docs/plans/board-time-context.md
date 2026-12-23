@@ -162,9 +162,16 @@ must be rethought for **everything**.
    - **Why not the push answer** (the first idea): the board pushes only on changes, so pushes can be
      days apart (holidays). The heartbeat never stops while the platform is up. This also drops
      `GET /api/time` and any time request from the board.
-3. **No platform, no date.** No NTP client, not even the WiFi module's: a board without a platform
-   sends null dates. Nights with the NAS off free-run from the last sync (~28 s in 7 h) and are
-   corrected by the first heartbeat at 08:00.
+3. **The board's web page sends the browser's time too**, in the same header, on every authenticated
+   request it makes (phones and computers keep NTP time). It is a fallback, so a phone with a wrong
+   clock cannot fight the platform:
+   - the platform's time always wins;
+   - the browser's time is accepted only when the board has had no time from the platform for a while
+     (about an hour; exact rule in the plan). That covers a board without a platform and the nights
+     with the NAS off.
+
+   No NTP client, not even the WiFi module's. A board that has heard from neither has null dates.
+   Without a fresh source it free-runs from the last sync (~28 s in 7 h).
 4. **The API carries both, per instant: the UTC ISO date and the counter's second.**
    - The date is **null while the board has no date**; the counter value is always there.
    - Pairs: the door's last change, the light's off time, each log event (`t` stays, `at` added), the
@@ -172,7 +179,7 @@ must be rethought for **everything**.
    - **The platform uses the dates only.** The counter values are information, never a timestamp, and
      never turned into a date by the platform.
    - **The board's own web page shows relative times only** ("5 min ago"), computed from the counter
-     (`uptime_s − t`), never clock times. It works the same with or without a platform. Over minutes
+     (`uptime_s − t`), never clock times. It works the same with or without a date. Over minutes
      the counter is accurate enough (0.11 % of 5 min is 0.3 s); it only fails when turned into dates
      over days.
    - Configured durations (`open_s`, `light_s`, a light command's `duration`) stay in seconds: they are
@@ -183,9 +190,6 @@ must be rethought for **everything**.
 6. **Pushes do not wait for a date**: a push before the first sync carries null dates.
 7. **Identity and order do not depend on clocks**: restart is a changed `boot_id`; order within a boot is
    `rev`. Dates say when something happened, never which state is newer.
-
-Considered and dropped the same day: the board's page sending the browser's time to the board. It is
-not needed once the page shows relative times from the counter.
 
 ### Still open
 
