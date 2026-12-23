@@ -87,7 +87,7 @@ Build mobile contexts with `browser.newContext({ ...phone })` where `phone` take
 | 1 | `make lint-e2e && make e2e` | `docs/tasks/evidence/T050/e2e.txt` | PASS: 51 passed, the 8 banner tests in `[pwa]` |
 | 2 | `make lint` | `docs/tasks/evidence/T050/lint.txt` | PASS |
 | — | Frontend suite three times after the act() fix, then once more | `docs/tasks/evidence/T050/frontend-run{1,2,3}.txt`, `frontend.txt` | PASS: 447 ×3, then 448 |
-| 3 | Phone (user) | — | NEEDS USER, after the release is deployed |
+| 3 | Phone (user) | `docs/tasks/evidence/T050/phone.md` | PASS (user, 2026-12-23, platform-v1.2.0 on the NAS: "works correctly") |
 
 ### Decisions
 - The sticky test appends a 2000 px filler to `main` so the page scrolls whatever the e2e overview holds (the task
