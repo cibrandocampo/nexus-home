@@ -134,7 +134,7 @@ Decided by Claude (no user question needed; reasons given):
 - **`client.py`**: every request to a registered board carries its token and `Nexus-Time`; today `state()`, `log()`
   and `info()` carry neither. The time is stamped **after** taking the host's lock, so it does not age in the queue.
 - **Identity through `/health`**: the scan, "is it still there" and changing the address use it instead of `/info`. An
-  answer counts as a board only when `id` has the form of a known device type. On a 404 (2.2.0 and older) all fall back
+  answer counts as a board only when `id` has the form of a known device type. On a 404 or 405 (2.2.0 answers 405) all fall back
   to `/info`. The scan shows only the `id` of a new 3.0.0 board; name, model and version come from the database for
   registered ones, and from `/info` once the board is added.
 - **Adding a device**: `/health`, then the token, then `/info` with it. Without a token from the admin, the platform tries
@@ -254,7 +254,7 @@ PR #87 may be merged and released before this; this plan removes its code.
 - **Backend, from the reviews**: a push or a command from a new boot is not stored and wakes the poller; a repeated
   `boot_id` with a lower `rev` becomes a new boot and its events are stored; crossed answers do not; late answers are
   dropped; the first state is not a restart; a 401 keeps the device online; polling during a token rotation; no token
-  is sent to a host whose `id` does not match; `/health` 404 falls back to `/info`; updates to and from 2.2.0.
+  is sent to a host whose `id` does not match; `/health` 404 or 405 falls back to `/info`; updates to and from 2.2.0.
 - **Simulator and host tests**: `clock_set` limits, 401 everywhere but `/health`.
 - **End to end**: device pages and history against the simulator.
 - **Bench board** (Claude): after the update, `/state` from the platform carries dates; a `curl` without
