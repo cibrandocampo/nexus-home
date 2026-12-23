@@ -93,10 +93,9 @@ Decided by Claude (no user question needed; reasons given):
 - **`clock_set` event**: logged for the first date after a boot, and for corrections of 10 s or more at most once an hour,
   with the correction in seconds as `value` and `api` as `source`. It does not change `rev`. Routine corrections (about 48
   a day at 0.11 %) are not logged: they would fill the 64-entry log.
-- **`boot_id`**: read with `SATSE.random` once the WiFi module is up and before the server starts. The call
-  returns 0 and leaves the buffer untouched on failure, so the result is checked and retried; the fallback
-  hashes `micros()`, analog noise and the MAC. A repeated id is handled by the platform
-  (see `store_state`).
+- **`boot_id` never repeats**: read with `SATSE.random` once the WiFi module is up and before the server starts. The call
+  returns 0 and leaves the buffer untouched on failure, so the result is checked and retried. If it still fails, the id
+  comes from a boot counter in its own data flash block, written only in that case.
 - **Garage core** (`garage.cpp`): each log entry gains `at` (epoch seconds, `uint32`, 0 = unknown), stamped
   in `record()`. The door's last change and the boot get a stamp too. **`seq` is not stored**: one counter
   of all entries since the boot gives it (the newest entry is `total`, the one before `total − 1`).
@@ -139,12 +138,14 @@ Decided by Claude (no user question needed; reasons given):
   that is not confirmed. Any failed or refused request clears the confirmation, so polls, history, commands,
   settings and updates are all covered.
 - **A refused token is not "offline"**: a 401 keeps the device online and marks it `token_refused`, and the page asks
+  The check and the request it guards go inside one hold of the host lock, which cannot be taken twice (it would hang
+  every request to that board). A wrong `id` raises `device_mismatch` and nothing is sent.
   for the token to be entered again. The next accepted read clears the mark. It is not set while a rotation is in
   progress; with an unconfirmed rotation, the poller settles the token first (`settle_token`).
 - **`state.store_state`** is the only judge, under the row lock, and uses **no clock**. Every answer and push gets a
   number from an in-memory counter when it is received (the platform runs as one process):
-  - received before the stored state: a late answer, dropped. After a platform start there is nothing to compare
-    with, so the first answer is stored;
+  - received before the stored state: a late answer, dropped. After a platform start there is no order to compare
+    with; the rules below still apply;
   - same `boot_id`, `rev` not older: stored;
   - another `boot_id`: a new boot;
   - same `boot_id`, lower `rev`: two answers may have crossed on the network, so the poller reads once more. Still
@@ -154,7 +155,8 @@ Decided by Claude (no user question needed; reasons given):
   `sw_version`), then stores, applies the info, publishes `Rebooted` and decides provisioning. A push (202) or a
   command's answer that looks like a new boot is not stored: it wakes the poller. The first state ever stored for a
   device is not a restart: no `Rebooted`. `poller.restarted`, `REBOOT_SLACK_S` and all uptime arithmetic go away.
-- **Boots**: every new boot creates a `device_boots` row, also when its `boot_id` repeats (the column is not unique).
+- **Boots**: every new boot creates a `device_boots` row, and the poller creates it if it is ever missing for the
+  current `boot_id`. The column is not unique, so even a repeated id gets its own row.
   `started_at` is the board's `booted_at`, filled in by a later read when the first one had none.
 - **History**: a log goes to the newest boot row with its `boot_id`, so a log of the previous boot that was on its way
   during a restart is not lost. History never creates a row: a log of an unknown boot waits for the poller. Entries
@@ -284,7 +286,7 @@ First review (2026-12-24): **refuted**, 13 objections. All were accepted and the
 | O2 | The platform sends no token on `/state`, `/log`, `/info`, so its time would be ignored | Token on every request to a registered board; time stamped after the host lock |
 | O3 | "A known `boot_id` is an old one" could freeze the state for good again | Late means received before the stored state (later replaced by the order of arrival); history never creates boots |
 | O4 | A restart stored by a push would skip `/info` | Only the poller stores a new boot |
-| O5 | A failed random read repeats the `boot_id` | Checked, retried, fallback; the platform handles a repeat |
+| O5 | A failed random read repeats the `boot_id` | Checked, retried; a boot counter in flash as fallback |
 | O6 | A request that waited would set the clock back | A step back needs two headers that agree |
 | O7 | About 48 `clock_set` a day would fill the log | Only the first date and corrections of 10 s or more; no `rev` change |
 | O8 | The browser's hour must restart with every platform header | Stated in the rules |
@@ -311,3 +313,12 @@ sizes: it fits, with about 608 bytes free. Streaming `/log` holds.
 | 7 | The last events before a restart could be lost | A log goes to the row of its own `boot_id` |
 | 8 | A token rotation could look like a refused token | Not marked during a rotation; cleared by the next good read |
 | 9 | Missing tests and contradictions | Fixed |
+
+Third review (2026-12-24), only of the parts changed after the second: **3 objections**, all accepted with the fix the
+reviewer proposed. No further review was run after these fixes. No sequence that freezes the state was found.
+
+| # | Objection | Resolution |
+|---|-----------|------------|
+| 1 | A repeated `boot_id` could hide a restart if `rev` had caught up | The id never repeats: boot counter in flash as fallback |
+| 2 | "The first answer is stored" could skip the new-boot rules after a platform start | Only the order check is skipped; the boot row always exists |
+| 3 | The `/health` check could deadlock on the host lock | Check and request inside one hold of the lock |
