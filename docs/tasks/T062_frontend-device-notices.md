@@ -26,9 +26,12 @@ en, es and gl for all of it, in the tone of the existing texts.
 ## Step 4 — Tests
 Each notice for admin and non-admin, both together, neither; labels; accessibility as the other pages' tests do.
 
+## Constraints (from the refutation; they win over the steps above)
+- For the browser check, mock the device answer with `firmware_outdated` true: a `boot_id` cleared with psql comes back with the next read.
+
 ## DoD
 1. From `platform/`: `make lint-frontend test-frontend build-frontend` pass.
-2. Dev stack: a simulator with its token changed behind the platform's back, and a device whose `boot_id` was cleared with psql, seen in
+2. Dev stack: a simulator with its token changed behind the platform's back, and a mocked outdated device, seen in
    the browser at phone and desktop width, light and dark.
 
 ## Evidence

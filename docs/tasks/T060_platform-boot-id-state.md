@@ -47,6 +47,10 @@ two concurrent writers; platform restart with and without a board restart; first
 → old; **a night of 7 h without reads with a clock 0.11 % slow keeps storing** (the incident); updates 2.2.0 → 3.0.0,
 3.0.0 → 3.0.x and 3.0.0 → 2.2.0.
 
+## Constraints (from the refutation; they win over the steps above)
+- If the `/state` read before the POST fails, the update ends at once with `failed:no_answer` and nothing is sent. (Today's lost POST answer
+  keeps being watched, as now.)
+
 ## DoD
 1. From `platform/`: `make lint test` and `make e2e` pass.
 2. `grep -rnE "REBOOT_SLACK_S|RESTART_SLACK_S|def restarted" platform/backend/app` finds nothing.

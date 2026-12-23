@@ -37,6 +37,13 @@ API table, a "Health" section with the JSON example, "Security" (today: "GET req
 `no_token`, and the `Nexus-Time` header with the `offer` rules in plain words. `firmware-patterns` skill: the same contract for new
 devices.
 
+## Constraints (from the refutation; they win over the steps above)
+- **Simulator clock**: its dates use `alive_s` (real seconds), never `ticks`, which run at `SIM_SPEED` (10 in e2e) and would put dates in the
+  future. Test at speed 10.
+- **e2e specs that change** (`platform/e2e/tests/devices.spec.js`): the installed version (2.0.6 → 3.0.0, two places), the newer build
+  (`2.9.0-e2e` → `3.9.0-e2e`, or it would be an older version), and the scan's "Add …" buttons, now named by id.
+- `test/api_smoke.sh` also checks a malformed `Nexus-Time` (ignored, 200) and a wrong method without a token (401).
+
 ## DoD
 1. In `devices/garage-iot-controller`: `make build` passes (host tests included, and the link).
 2. From `platform/`: `make lint test` and `make e2e` pass.
@@ -55,4 +62,5 @@ devices.
 | `devices/garage-iot-controller/firmware/{http.cpp,config.h}`, `README.md`, `tools/update.sh`, `test/api_smoke.sh` | Modify |
 | `platform/simulator/sim/{app,device,garage}.py`, `platform/simulator/tests/` | Modify |
 | `platform/dev/docker-compose.yml`, `platform/e2e/docker-compose.yml` | Modify |
+| `platform/e2e/tests/devices.spec.js` | Modify |
 | `.claude/skills/firmware-patterns/SKILL.md` | Modify |

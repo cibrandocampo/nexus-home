@@ -44,6 +44,16 @@ state, log, info, settings, commands; time taken after waiting for the lock; mis
 after a failure; no deadlock (with a timeout in the test); scan, add, host change against both firmwares; adding with and
 without a token; 401 keeps it online and marks it; cleared later; polling during a rotation; unconfirmed rotation.
 
+## Constraints (from the refutation; they win over the steps above)
+- `health()` returns the id **and**, when it fell back, the `/info` answer (2.2.0: name, model, version, `auth`). `ScanResult.auth` is true for
+  a 3.0.0 board: whether it has a token is only known when adding it.
+- **Never leave a board with a token nobody knows**: once the board takes the token from `_give_token`, save the row with it, even if the
+  check or `/info` fails afterwards. The poller reads `/info` while `sw_version` is empty. Test: `/info` fails after the token was set.
+- A 401 may belong to a token that was replaced while the request waited: under the row lock, compare the token used with the stored one;
+  if they differ, read again and mark nothing. Test this interleaving.
+- A 401 proves the board answers: it sets `online` to true, also when it was offline.
+- `settle_token` raises `BUSY` during a firmware update: call it inside the `try` that already covers `_ask` in `poll_once`.
+
 ## DoD
 1. From `platform/`: `make lint` and `make test` pass.
 2. `make e2e` passes with the unchanged simulator (it answers as 2.2.0).

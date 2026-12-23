@@ -32,6 +32,11 @@ notes, and `clock_set` in the list of events. The contract test sends a `Nexus-T
 examples, and one test covers the nulls before any time. Add the `/log` and `/networks` keys to the keys check.
 Correct the RAM figures in `NOTES.md` (the 69 % leaves out the 8 KB heap).
 
+## Constraints (from the refutation; they win over the steps above)
+- A third simulator hook, `/sim/uptime_lag` (`{"seconds": n}`): `uptime_s` loses n seconds without a restart. `/sim/clock` only moves the date and cannot
+  reproduce the 2026-12-23 incident, which came from the uptime.
+- `api.cpp` now needs the boot id and the clock: update the source lists in `test/run.sh`.
+
 ## DoD
 1. In `devices/garage-iot-controller`: `make build` passes, widest-fields test included.
 2. From `platform/`: `make lint test` and `make e2e` pass (the platform ignores the new fields for now).
@@ -47,5 +52,5 @@ Correct the RAM figures in `NOTES.md` (the 69 % leaves out the 8 KB heap).
 | File | Action |
 |------|--------|
 | `devices/garage-iot-controller/firmware/{api.h,api.cpp,http.cpp,push.cpp,garage.h,garage.cpp}` | Modify |
-| `devices/garage-iot-controller/test/{garage_test,push_test,scan_test}.cpp`, `README.md`, `NOTES.md` | Modify |
+| `devices/garage-iot-controller/test/{garage_test,push_test,scan_test}.cpp`, `test/run.sh`, `README.md`, `NOTES.md` | Modify |
 | `platform/simulator/sim/`, `platform/simulator/tests/`, `platform/simulator/README.md` | Modify |

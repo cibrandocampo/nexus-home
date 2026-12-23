@@ -38,6 +38,10 @@ starts `seq` again; a repeated `boot_id`; the log of the previous boot arriving 
 entry without a date is stored by a later read; retention; an event at 03:00 read at 08:00 keeps its date; attribution with a
 board 2 s behind; old firmware skipped; migration up and down with existing rows.
 
+## Constraints (from the refutation; they win over the steps above)
+- The migration check goes down to `c41f6a8d2e57` (the head of 1.2.x) and up again, not just one step: that is the real rollback, and it
+  covers the migrations of T056 and T060 too.
+
 ## DoD
 1. From `platform/`: `make lint test` and `make e2e` pass.
 2. The migration goes up, down and up on a database with old boots and events, and old events stay.
@@ -47,7 +51,7 @@ board 2 s behind; old firmware skipped; migration up and down with existing rows
 |---|-------|---------|------|-----------|
 | 1 | Lint and unit tests | `make lint test` | `docs/tasks/evidence/T061/qa.txt` | pass |
 | 2 | End to end | `make e2e` | `docs/tasks/evidence/T061/e2e.txt` | pass |
-| 3 | Migration | `alembic upgrade head`, `downgrade -1`, `upgrade head` in the dev backend container | `docs/tasks/evidence/T061/migration.txt` | no errors, same event count |
+| 3 | Migration | `alembic upgrade head`, `downgrade c41f6a8d2e57`, `upgrade head` in the dev backend container | `docs/tasks/evidence/T061/migration.txt` | no errors, same event count |
 
 ## Files
 | File | Action |

@@ -48,6 +48,14 @@ of entries, door and boot. A stamp survives a correction. `seq` across a full ri
 an hour, `rev` unchanged. `boot_id`: random works, fails once, always fails (two boots give different ids), settings
 intact afterwards.
 
+## Constraints (from the refutation; they win over the steps above)
+- **Interrupt lock**: `Lock` is private to `garage.cpp`, does not nest (the inner one re-enables interrupts for the outer) and
+  `record()` runs inside the timer interrupt. So `clk` functions take **no lock**: `garage.cpp` takes its one lock and calls them, and
+  exposes `garage::offerTime(ms)` to the web server. No lock is ever taken inside `record()`.
+- `garage_test`, `push_test` and `scan_test` compile `garage.cpp`: add `clock.cpp` to each of them in `run.sh`.
+- **Flash**: `settings.h` exports where its area ends; `bootid.cpp` starts there, with a `static_assert`. Host tests share **one** flash
+  array between both, or "settings intact" proves nothing.
+
 ## DoD
 1. `make test` in `devices/garage-iot-controller` passes with the new tests.
 2. `make build` links: only about 576 bytes of RAM are free, and an overflow fails the link.

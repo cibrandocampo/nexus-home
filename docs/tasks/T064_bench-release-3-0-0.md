@@ -31,6 +31,13 @@ the bench board's settings before starting. If it does not answer, ask the user 
 (1.2.x needs the boards on 2.2.0). Move the Unreleased entries to 1.3.0 in `platform/CHANGELOG.md`, as commit 4fd4a98 did. Steps for the user in
 `NEXT_SESSION.md`: platform on the NAS, bench, production, and what to look at the next morning.
 
+## Constraints (from the refutation; they win over the steps above)
+- Check 5 is done with `curl`, not by waiting for a scan to coincide with a read, and with the platform stopped: one header 5 s old does not move
+  `time`; two in a row do; a correct one restores it.
+- `make update ip=10.1.3.114` (3.0.0 → 3.0.0) completes: `tools/update.sh` changed and is one of the user's two ways to update production.
+- `/health` in setup mode answers, checked with a `FORCE_SETUP` build or, if that needs hands on the board, listed for the user.
+- If the bench board is registered on the NAS platform (1.2.x), it shows there as offline from this task until the NAS runs 1.3.0. Tell the user.
+
 ## DoD
 1. All checks of Step 2 pass on the bench board, which ends with its original settings.
 2. Release notes and the user's steps are written; no tag pushed.

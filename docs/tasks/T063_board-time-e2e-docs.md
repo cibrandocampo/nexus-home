@@ -24,6 +24,11 @@ Use conditions with a deadline, never fixed waits (`test-discipline` skill).
 Garage `NOTES.md` (decisions and reasons) and `NEXT_SESSION.md`.
 `grep -rniE "always open|reboot_slack|no overlap" --include=*.md` outside `docs/tasks` and `docs/plans` must find nothing outdated.
 
+## Constraints (from the refutation; they win over the steps above)
+- The incident spec uses `/sim/uptime_lag` with 60 s, not only `/sim/clock`. **It must be shown to fail with the old rule**: run it once against the
+  backend of `main` without PR #87's fix (commit 7562700) and keep the output as evidence, `docs/tasks/evidence/T063/old-rule.txt`.
+  The old backend needs a simulator with open reads: use T056's commit for the simulator in that run, with the hook added.
+
 ## DoD
 1. From `platform/`: `make qa` passes, and `make e2e` passes 3 times in a row.
 2. The grep of Step 2 is clean.
