@@ -171,6 +171,9 @@ must be rethought for **everything**.
      with the NAS off.
 
    No NTP client, not even the WiFi module's. A board that has heard from neither has null dates.
+   **In short (user): the only case without a date is a board used only through the API by a client
+   that does not send its time** (curl, a script), with no platform and nobody opening its page.
+   Every other case carries a date.
    Without a fresh source it free-runs from the last sync (~28 s in 7 h).
 4. **The API carries both, per instant: the UTC ISO date and the counter's second.**
    - The date is **null while the board has no date**; the counter value is always there.
