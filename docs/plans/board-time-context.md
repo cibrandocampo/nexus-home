@@ -141,6 +141,10 @@ must be rethought for **everything**.
 - ~~`/api/time` on hub_url's host and port reaches the app.~~ No longer relevant: the board does not ask
   for the time (decision 2 in section 4).
 
+> **Superseded in part (user, 2026-12-24)** by [board-time.md](board-time.md): every board endpoint needs the token
+> except a new `/health`, and any request with a valid token is trusted for its time. The one-hour rule and the
+> priority of the platform over the browser in decision 3 no longer apply.
+
 ## 4. Decisions (user, 2026-12-23) and what is still open
 
 ### Decided
