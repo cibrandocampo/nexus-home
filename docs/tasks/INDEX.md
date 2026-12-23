@@ -139,8 +139,8 @@ Plan: [docs/plans/install-banner.md](../plans/install-banner.md) · Branch: `fea
 
 | ID | Title | Depends on | Status | QA |
 |----|-------|------------|--------|----|
-| T048 | Install detection and dismissal | — | Pending | — |
-| T049 | The install banner and the instructions sheet | T048 | Pending | — |
+| T048 | Install detection and dismissal | — | Completed | Approved |
+| T049 | The install banner and the instructions sheet | T048 | In progress | — |
 | T050 | Install banner end to end, docs and the user's check | T049 | Pending | — |
 
 ```

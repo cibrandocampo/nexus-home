@@ -290,6 +290,8 @@ describe('firmware section, connection problems', () => {
 
     await waitFor(() => expect(health.seen).toEqual([{ alert: false, shown: true }])); // during the check
     await waitFor(() => expect(call).toBe(3));
+    // The third answer is counted before it renders: wait until nothing is in flight.
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     expect(within(await section()).getByText('Installed: 2.0.6')).toBeInTheDocument();
     expect(alert.stop()).toBe(false);
   });

@@ -91,3 +91,56 @@ Follow `test-discipline`; the reset runs in `setup.js`'s `afterEach` (add it the
 | `platform/frontend/src/pwa/*.test.js(x)` for each | Create |
 | `platform/frontend/vite.config.js` | Modify (`related_applications`) |
 | `platform/frontend/src/test/setup.js` | Modify (reset the install modules after each test) |
+
+## Execution evidence
+**Date**: 2026-12-23
+**Files**:
+- `platform/frontend/src/pwa/installStore.js` — new: one notifier (a version number) for the install state.
+- `platform/frontend/src/pwa/installPrompt.js` — new: nudge's detection ported; module-load listeners for
+  `beforeinstallprompt`/`appinstalled`; `isStandalone`, `getPlatform`, `isMobile` (plus a captured event on a coarse
+  pointer), `checkInstalled` (`getInstalledRelatedApps`, 1 s race, `pending/installed/not-installed/unknown`),
+  `canInstall` (hidden while pending on Android Chromium), `waitForNativePrompt`, `triggerNativePrompt`,
+  `resetInstallForTests` (also resets the dismissal).
+- `platform/frontend/src/pwa/installDismissal.js` — new: 7 days in `localStorage`, page-level flag when the write
+  fails, bumps the store.
+- `platform/frontend/src/pwa/{useInstallPrompt,useInstallAction}.js` — new hooks.
+- Tests: `installPrompt.test.js` (30), `installDismissal.test.js` (6), `useInstallPrompt.test.jsx` (6),
+  `src/test/install.js` (browser stubs: user agents, UA-CH, touch points, media queries, a synthetic
+  `beforeinstallprompt`, `getInstalledRelatedApps`).
+- `platform/frontend/src/test/setup.js` — `resetInstallForTests()` after each test.
+- `platform/frontend/vite.config.js` — `related_applications` lists the app itself.
+- `platform/frontend/src/pages/admin/FirmwareSection.test.jsx` — a T045 test ended before its last answer rendered
+  (an act() failure seen once under the full suite's load): it now waits until nothing is in flight.
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | `make lint-frontend test-frontend build-frontend` (twice) | `docs/tasks/evidence/T048/frontend.txt` (`frontend-run1.txt`, `frontend-run2.txt`) | PASS both: 432 tests; `installPrompt.js` 100 % statements, `installDismissal.js`, `installStore.js` and the hooks 100 % |
+| 2 | `related_applications` and `make e2e` | `vite.config.js:27`, `docs/tasks/evidence/T048/e2e.txt` | PASS: 43 passed |
+
+### Decisions
+- **`installStore.js`**: the shared notifier lives in its own module, so `installPrompt.js` and
+  `installDismissal.js` both import it without a circular import (the task said "bump installPrompt's version").
+- **`resetInstallForTests`** is not guarded by `import.meta.env.DEV`: a plain reset of module state, harmless in
+  the bundle, and simpler than a guard the tests must satisfy.
+
+## QA — APPROVED (round 1)
+
+**Date**: 2026-12-23
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | `make lint-frontend test-frontend build-frontend` (ESLint 0 warnings, Prettier, 35 files / 432 tests, thresholds kept, build OK) | `docs/tasks/evidence/T048/qa/frontend.txt` | PASS |
+| 2 | Coverage of the new modules: `installPrompt.js`, `installDismissal.js`, `installStore.js`, `useInstallPrompt.js`, `useInstallAction.js` all 100 % statements (≥ 95 % required) | `docs/tasks/evidence/T048/qa/frontend.txt` | PASS |
+| 3 | `related_applications` in the manifest (`vite.config.js:27`), `prefer_related_applications` absent | `docs/tasks/evidence/T048/qa/manifest-grep.txt` | PASS |
+| 4 | `make e2e`: 43 passed, `pwa/install.spec.js` included | `docs/tasks/evidence/T048/qa/e2e.txt` | PASS |
+| 5 | Review against the task and `docs/plans/install-banner.md`: module-load listeners, version counter + `useSyncExternalStore` with a primitive snapshot, `checkInstalled` states and the 1 s race, `canInstall` hidden while pending on Android Chromium only, 7-day dismissal with the page-level flag on a failed write, `useInstallAction` second-tap guard and sheet fallback; the reset runs in `setup.js`'s `afterEach` | code read | PASS |
+
+### Observations (non-blocking)
+- The reset is named `resetInstallForTests` and is not guarded by `import.meta.env.DEV` (task asked for
+  `__resetForTests` with a guard); the deviation is recorded under Decisions and is harmless.
+- `installStore.js` is an extra module not in the Files table, recorded under Decisions (avoids a circular import).
+- `FirmwareSection.test.jsx` (T045) gets an out-of-scope flake fix (waits for `isFetching() === 0`); it is
+  test-only and justified in the execution evidence.
+- `test/install.js` sets `maxTouchPoints`/`userAgentData` with `defineProperty`, which `vi.restoreAllMocks()` does
+  not undo; each test sets them again via `browser()` and Vitest isolates files, so no leak today, but T049's
+  banner tests should keep calling `browser()` in every test.
