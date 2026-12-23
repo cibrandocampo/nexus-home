@@ -147,7 +147,7 @@ Plan: [docs/plans/install-banner.md](../plans/install-banner.md) · Branch: `fea
 T048 ─► T049 ─► T050
 ```
 
-## Series T055–T064 — Board time
+## Series T055–T065 — Board time
 Plan: [docs/plans/board-time.md](../plans/board-time.md) · Branch: `feat/board-time`
 (T051–T054 belong to the email settings, on `feat/email-settings`.)
 
@@ -162,9 +162,10 @@ Plan: [docs/plans/board-time.md](../plans/board-time.md) · Branch: `feat/board-
 | T061 | Platform: history by boot and seq, with the board's dates | T060 | Pending | — |
 | T062 | Platform pages: outdated firmware, refused token, clock events | T060, T061 | Pending | — |
 | T063 | End to end and documentation | T059, T062 | Pending | — |
-| T064 | Bench board and release preparation | T063 | Pending | — |
+| T065 | Firmware: free RAM for what comes next | T063 | Pending | — |
+| T064 | Bench board and release preparation | T065 | Pending | — |
 
 ```
-T055 ─┬─► T057 ─► T058 ─┬─► T059 ─────────────────┬─► T063 ─► T064
+T055 ─┬─► T057 ─► T058 ─┬─► T059 ─────────────────┬─► T063 ─► T065 ─► T064
 T056 ─┘                 └─► T060 ─► T061 ─► T062 ─┘
 ```

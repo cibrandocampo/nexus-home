@@ -1,6 +1,6 @@
 # T064 — Bench board and release preparation
 
-**Plan**: docs/plans/board-time.md · **Depends on**: T063
+**Plan**: docs/plans/board-time.md · **Depends on**: T065
 
 ## Context
 No host test compiles `http.cpp` or the board's page, so the bench board (`garage-33ad84`, 10.2.3.114, `/dev/ttyACM0`) proves them. The

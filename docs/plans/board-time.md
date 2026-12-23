@@ -235,7 +235,8 @@ PR #87 may be merged and released before this; this plan removes its code.
 4. Simulator and contract test on the new answers.
 5. Platform: migration and models; `client` header; `store_state` by `boot_id`; poller and push.
 6. Platform: history by `seq`; updates by `boot_id`; old-firmware mode; frontend; docs.
-7. End to end against the simulator; deploy steps (platform release only with the user's approval).
+7. End to end against the simulator. Then free RAM on the board (user, 2026-12-24): at least 4 KB, checked by every build.
+8. Bench checks and deploy steps (platform release only with the user's approval).
 
 ## Testing strategy
 
