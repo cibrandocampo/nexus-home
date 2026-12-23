@@ -205,4 +205,4 @@ for scope `/`). Applied:
 > **Implemented** (2026-12-23, T048–T050, `feat/install-banner`). Deviations: the shared notifier is its own
 > module (`pwa/installStore.js`), so detection and dismissal import it without a cycle; the reset for tests is
 > `resetInstallForTests()`, unguarded, called from `setup.js`; the Install button is a plain styled `<button>`
-> (fixed colours in both schemes). Pending: the user's phone check after the release (T050 DoD 3).
+> (fixed colours in both schemes). The phone check passed on platform-v1.2.0 (user, 2026-12-23).

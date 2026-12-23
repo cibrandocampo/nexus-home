@@ -120,7 +120,7 @@ Use the helpers in `tests/helpers.js` (`loginAsAdmin`...) and the simulator hook
 | 1 | `make lint-e2e` and `make e2e` (twice) | `docs/tasks/evidence/T047/e2e-run1.txt`, `e2e.txt` | PASS both: 43 passed, 33 `[chromium]` + 10 `[pwa]` |
 | 2 | Installability | `docs/tasks/evidence/T047/installability.json` | PASS: `[]` |
 | 3 | `make lint` | `docs/tasks/evidence/T047/lint.txt` | PASS |
-| 4 | Phone (user) | `docs/tasks/evidence/T047/phone.md` | NEEDS USER: after the release is deployed |
+| 4 | Phone (user) | `docs/tasks/evidence/T047/phone.md` | PASS (user, 2026-12-23, platform-v1.2.0 on the NAS: "works correctly") |
 
 ### Decisions
 - The layer is found by `role=dialog` (a native modal dialog, T046), not `alertdialog` as the task wrote.
@@ -142,7 +142,7 @@ Use the helpers in `tests/helpers.js` (`loginAsAdmin`...) and the simulator hook
 | 5 | Full platform unit suites `make test`: backend 871 passed (99 %), frontend 390 passed, simulator 158 passed (99 %) | `docs/tasks/evidence/T047/qa/test.txt` | PASS |
 | 6 | Firmware host tests (garage-iot-controller, untouched) | `docs/tasks/evidence/T047/qa/firmware-test.txt` | PASS |
 | 7 | Docs checked against the code: retry 2 s (`RETRY_MS`), update check hourly (`UPDATE_EVERY_MS`), 30-day sliding session (`refresh_token_days`, renewed on rotation), toast texts (`en.json`), `make icons` | review | PASS |
-| 8 | Phone install, layer and update on https://nexus.naseira.es (DoD 4) | `docs/tasks/evidence/T047/phone.md` | NEEDS USER |
+| 8 | Phone install, layer and update on https://nexus.naseira.es (DoD 4) | `docs/tasks/evidence/T047/phone.md` | PASS (user, 2026-12-23) |
 
 ### Observations (non-blocking)
 - The layer is matched as `role=dialog` (native modal `<dialog>` from T046), not `alertdialog` as Step 2 wrote; recorded as a decision, consistent with the component.
