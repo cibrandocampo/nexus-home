@@ -138,66 +138,87 @@ must be rethought for **everything**.
 - **NTP seconds wrap in 2036** (before the 2038 Unix-time limit). Use 64-bit times everywhere.
 - **`settingsDiff` (api.cpp)** must include any new setting, or a POST that changes only that setting
   answers ok and saves nothing.
-- `/api/time` on hub_url's host and port reaches the app. Unknown `/api/...` paths answer a JSON 404,
-  so an older platform fails cleanly.
+- ~~`/api/time` on hub_url's host and port reaches the app.~~ No longer relevant: the board does not ask
+  for the time (decision 2 in section 4).
 
-## 4. Direction under discussion (not decided)
+## 4. Decisions (user, 2026-12-23) and what is still open
 
-Proposed principles (Claude, 2026-12-23, awaiting the user):
+### Decided
 
-1. **Instants in UTC ISO 8601 everywhere in the API**:
-   - `door.since_s` → `changed_at`;
-   - `light.remaining_s` → `off_at`;
-   - log `t` → `at`;
-   - `/networks` `age_s` → `scanned_at`;
-   - plus `booted_at` and `time` (now).
-
-   Configured durations (`open_s`, `light_s`, a light command's `duration`) stay in seconds: they are
-   settings, not moments. `uptime_s` only as information.
-2. **The board stamps each event when it happens**, with its corrected clock. A later correction does
-   not rewrite the past. Events from before the first sync are dated once, at that sync.
-3. **Identity and order do not depend on clocks**: restart is a changed `boot_id`; order within a boot is
+1. **Who stamps what.**
+   - **The board stamps each event when it happens**, with its corrected clock. Only the board was there:
+     an event at 03:00 with the NAS off is read at 08:00, and the platform cannot date it from an age.
+     A later correction never rewrites a stamped date.
+   - **The platform stamps what it receives** with its own clock: `state_at`, `last_seen_at`, offline
+     detection, receipt time. A large disagreement with the board's date is logged; the platform's
+     time wins.
+2. **The platform sends its time in every request it makes to the board**, in a header (UTC ISO 8601
+   with milliseconds; name to fix in the plan, e.g. `X-Nexus-Time`). That covers the heartbeat
+   `GET /state` every 60 s (`heartbeat_s`), the 2 s polling of a board that does not push, `/log` reads
+   and commands.
+   - The board compares it with its own clock and corrects when it is off by more than about 2 s.
+   - Only an **authenticated** request may set the clock (a board without a token is open to the LAN
+     anyway).
+   - **Why not the push answer** (the first idea): the board pushes only on changes, so pushes can be
+     days apart (holidays). The heartbeat never stops while the platform is up. This also drops
+     `GET /api/time` and any time request from the board.
+3. **No platform, no date.** No NTP client, not even the WiFi module's: a board without a platform
+   sends null dates. Nights with the NAS off free-run from the last sync (~28 s in 7 h) and are
+   corrected by the first heartbeat at 08:00.
+4. **The API carries both, per instant: the UTC ISO date and the counter's second.**
+   - The date is **null while the board has no date**; the counter value is always there.
+   - Pairs: the door's last change, the light's off time, each log event (`t` stays, `at` added), the
+     network scan, the boot (`booted_at`), and now (`time` with `uptime_s`). Exact names in the plan.
+   - **The platform uses the dates only.** The counter values are information, never a timestamp, and
+     never turned into a date by the platform.
+   - **The board's own web page shows relative times only** ("5 min ago"), computed from the counter
+     (`uptime_s − t`), never clock times. It works the same with or without a platform. Over minutes
+     the counter is accurate enough (0.11 % of 5 min is 0.3 s); it only fails when turned into dates
+     over days.
+   - Configured durations (`open_s`, `light_s`, a light command's `duration`) stay in seconds: they are
+     settings, not moments.
+5. **Events from before the first date** are dated once, when the first date arrives, from the
+   counter. With a platform that is within 60 s of the boot. If the platform is down at boot the error
+   is 0.11 % of the time waited (~28 s after a night).
+6. **Pushes do not wait for a date**: a push before the first sync carries null dates.
+7. **Identity and order do not depend on clocks**: restart is a changed `boot_id`; order within a boot is
    `rev`. Dates say when something happened, never which state is newer.
-4. **The platform is the time source**: every push answer carries the platform's time. When the board is
-   off by more than about 2 s, it corrects at once. This is the user's idea: the platform says "your
-   clock is out of date" and the board updates it. Plus a periodic `GET /api/time` for quiet periods.
-5. **The platform stamps what it receives** with its own clock too; a large disagreement is logged, and
-   the platform's time wins.
 
-Open questions for the user:
+Considered and dropped the same day: the board's page sending the browser's time to the board. It is
+not needed once the page shows relative times from the counter.
 
-1. **Before the first sync** (seconds after a boot): send null dates and let the platform stamp them,
-   or do not push until the board has a date?
-2. **Nights with the NAS off**:
-   - (a) free-run from the last sync: ~25 s of drift per night, corrected at 08:00;
-   - (b) the WiFi module's built-in NTP (non-blocking, fixed `pool.ntp.org`);
-   - (c) a configurable NTP by IPv4 only.
+### Still open
 
-   Claude leans to (a), with (b) only for a board without a platform. The user answered "guarrada" to
-   the earlier (b)-versus-SNTP question: clarify what was meant (the 10–15 s freezes, or relying on an
-   external NTP).
-3. **Old firmware**: there are only two boards (production and bench) plus the simulators. Require the new
+1. **Old firmware**: there are only two boards (production and bench) plus the simulators. Require the new
    firmware, with the platform marking older boards "update needed" and dropping all uptime logic? Or
    keep both modes for a while? Claude recommends requiring it.
-4. **Home Assistant** (later): use the board's dates (real `last_changed`) or the platform's?
-5. **Order of work**: this plan first, or finish the email settings first (see below)?
+2. **Home Assistant** (later): use the board's dates (real `last_changed`) or the platform's?
+3. **Order of work**: this plan first, or finish the email settings first (see below)?
+4. **Header name and format** for the platform's time (decision 2), and the exact field names
+   (decision 4): for the plan.
 
 The user asked to think everything through before planning ("Lo pensamos bien, para todo!").
 
 ## 5. Other work in flight on 2026-12-23
 
-- **PR #86** (phone checks of 1.2.0, docs only) and **PR #87** (the fix above): both await the user's merge.
+Checked again later on 2026-12-23: PR #86 is merged. The worktrees `../nexus-fix` and `../nexus-clock`
+were gone and the main checkout was clean, with no stash. **The uncommitted T052 and T053 work and the
+local door-open PIN plan were not found anywhere** (`origin/feat/email-settings` ends at T051). Unless
+the user has them elsewhere, they must be redone. What they contained, for that:
+
+- **PR #87** (the fix above): awaits the user's merge.
 - **Email settings in the web** (`feat/email-settings`, plan `docs/plans/email-settings-in-web.md`,
   T051–T054):
   - T051 is committed and pushed.
-  - **T052** (admin API) is implemented, uncommitted in the main checkout. QA returned it twice:
+  - **T052** (admin API) was implemented, uncommitted. QA returned it twice:
     - B1 (fixed): a host label ending in a newline passed the check;
     - **B2 (open)**: an IPv6 scope id (`fe80::1%a\nb`) lets newlines and spaces through, and the test
       endpoint answers 500. Fix: refuse whitespace and control characters in the whole host before the
       IP check. Add `"fe80::1%a\nb"` and `"fe80::1%a b"` to `test_invalid_values`.
-  - **T053** (settings page) is started and uncommitted:
+  - **T053** (settings page) was started, uncommitted:
     - done: `EmailSection.jsx`, `emailSettingsApi.js`, `ApiError.extra`, i18n, the login message;
     - missing: tests, the browser check and e2e.
     - QA note: an empty port field sends `""` and gets a 422 on `port`, so the form must show it.
-- **Door-open PIN** (`feat/door-open-pin`): plan committed locally, not pushed. Tasks not written yet.
-- Worktrees: `../nexus-fix` (PR #87) and `../nexus-clock` (this document, branch `fix/board-time`).
+- **Door-open PIN** (`feat/door-open-pin`): the plan was committed locally, never pushed. Tasks not
+  written yet.
+- Worktree: `../nexus-clock` (this document, branch `fix/board-time`).
