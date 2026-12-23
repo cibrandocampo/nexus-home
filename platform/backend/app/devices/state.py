@@ -17,6 +17,9 @@ from app.core.types import MAX_DB_INT
 from app.devices.models import Device
 
 REBOOT_SLACK_S = 5  # uptime and wall clock drift apart by a request or two, not by this much
+# ... plus the board's clock drift, which grows with its uptime: generous, so a real restart is
+# never taken for the same boot (that would turn its lower `rev` down until it caught up).
+CLOCK_DRIFT = 0.01
 
 
 @dataclass(frozen=True)
@@ -50,21 +53,36 @@ def _push_status(device: Device, state: dict[str, Any]) -> None:
     device.push_fails = fails if ok else None
 
 
+def same_boot(device: Device, state: dict[str, Any], read_at: datetime) -> bool:
+    """Whether the stored state was read after the boot `state` reports: no restart since then,
+    whatever the restart check said.
+
+    The check compares the uptime with the time since the stored read, so a long gap without reads
+    (the platform itself switched off for the night) lets the board's clock drift past its slack,
+    and a running board looks restarted. Its boot, measured from its uptime, is still before the
+    stored read.
+    """
+    if device.state_at is None:
+        return False
+    uptime = _uptime(state) or 0
+    boot = read_at - timedelta(seconds=uptime)
+    slack = REBOOT_SLACK_S + CLOCK_DRIFT * uptime
+    return device.state_at >= boot + timedelta(seconds=slack)
+
+
 def accepts(device: Device, state: dict[str, Any], read_at: datetime, restart: bool) -> bool:
     """Whether `state`, read at `read_at`, may replace the stored one.
 
     - Not a restart: when its `rev` is not older. The same `rev` is stored too: counters such as
       the door's `since_s` move without changing `rev`, and the pages show them.
-    - A restart (`rev` lives in the board's RAM and starts again at boot): when the stored state
-      was read before the boot (with a slack for the clocks). A second writer that detects the same
-      restart later finds a state already read after the boot, and is turned down.
+    - A restart (`rev` lives in the board's RAM and starts again at boot): always, once
+      `same_boot` has ruled out a stored state read after that boot. A second writer that
+      detects the same restart later finds a state already read after the boot: a normal read for
+      it (`store_state` also turns it down when it is an older read of the same `rev`).
     """
-    if not restart:
-        return device.rev is None or state["rev"] >= device.rev
-    if device.state_at is None:
+    if restart:
         return True
-    boot = read_at - timedelta(seconds=_uptime(state) or 0)
-    return device.state_at < boot + timedelta(seconds=REBOOT_SLACK_S)
+    return device.rev is None or state["rev"] >= device.rev
 
 
 async def store_state(
@@ -92,7 +110,12 @@ async def store_state(
         return None
     if device.last_seen_at is None or read_at > device.last_seen_at:
         device.last_seen_at = read_at
-    if not accepts(device, state, read_at, restart):
+    late = False
+    if restart and same_boot(device, state, read_at):
+        restart = False  # a long gap, not a restart (see same_boot)
+        # ... or a second writer of a restart already stored, with an older read of it
+        late = state["rev"] == device.rev and read_at < device.state_at
+    if late or not accepts(device, state, read_at, restart):
         return Stored(accepted=False, changed_rev=False, restarted=False)
     previous = device.rev
     device.state = state

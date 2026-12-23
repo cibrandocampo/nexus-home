@@ -359,6 +359,33 @@ async def test_a_restart_while_offline_is_noticed_even_if_uptime_grew(db, lan, d
     assert drain(events)[0] == Rebooted(device.id, 3000)
 
 
+async def test_a_night_without_polls_and_a_slow_board_clock_does_not_freeze_the_state(
+    db, lan, device, events
+):
+    # Production, 2026-12-23: the platform was off for the night; the board kept running and its
+    # clock fell a few seconds behind. Every read after that looked like a restart and was turned
+    # down, so the door stayed "closed" on the platform while it was open.
+    from datetime import timedelta
+
+    board = lan.boards[HOST]
+    p = DevicePoller(device.id)
+    board.state = garage_state(rev=280, uptime_s=109_000, door="closed")
+    await p.poll_once()
+    row = await reload(db, device)
+    row.state_at -= timedelta(hours=7)
+    await db.commit()
+    drain(events)
+    board.state = garage_state(rev=283, uptime_s=109_000 + 7 * 3600 - 16, door="open")
+
+    await p.poll_once()
+
+    assert drain(events) == [StateChanged(device.id, 283)]  # no Rebooted
+    assert (await reload(db, device)).state["door"]["state"] == "open"
+    board.state = garage_state(rev=284, uptime_s=109_000 + 7 * 3600 + 44, door="closing")
+    await p.poll_once()  # a minute later: an ordinary read again
+    assert drain(events) == [StateChanged(device.id, 284)]
+
+
 async def test_normal_polls_are_not_restarts(db, lan, device, events):
     from datetime import timedelta
 

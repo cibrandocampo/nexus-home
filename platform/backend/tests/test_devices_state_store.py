@@ -193,6 +193,62 @@ async def test_a_second_writer_of_the_same_restart_is_rejected(device):
     assert (await stored(device.id)).uptime_s == 10
 
 
+# ---- a long gap without reads (the platform switched off for the night) ----
+
+NIGHT = timedelta(hours=7)
+
+
+@pytest.mark.parametrize("behind_s", [REBOOT_SLACK_S + 1, 16, 600])
+async def test_a_slow_board_clock_over_a_long_gap_is_not_a_restart(device, behind_s):
+    # The restart check saw the uptime fall behind the time since the stored read: the board's
+    # clock drifted, it did not restart. Its state is stored as an ordinary read, and the row
+    # moves on, so the next read is not taken for a restart again (the platform froze otherwise).
+    read_at = T0 + NIGHT
+    uptime = 1000 + int(NIGHT.total_seconds()) - behind_s
+    state = garage_state(rev=8, uptime_s=uptime, door="closed")
+
+    result = await write(device.id, state, read_at, restart=True)
+
+    assert result == Stored(accepted=True, changed_rev=True, restarted=False)
+    row = await stored(device.id)
+    assert (row.rev, row.uptime_s, row.state_at) == (8, uptime, read_at)
+    assert row.state["door"]["state"] == "closed"
+
+
+async def test_the_same_boot_after_a_long_gap_keeps_the_rev_order(device):
+    uptime = 1000 + int(NIGHT.total_seconds()) - 16
+    older = garage_state(rev=4, uptime_s=uptime)
+
+    result = await write(device.id, older, T0 + NIGHT, restart=True)
+
+    assert result == Stored(accepted=False, changed_rev=False, restarted=False)
+    assert (await stored(device.id)).rev == 5
+
+
+@pytest.mark.parametrize("fast", [0.0, 0.005, 0.0099])
+async def test_a_real_restart_during_a_long_gap_is_stored(device, fast):
+    # It restarted a minute after the stored read; its clock runs fast (up to CLOCK_DRIFT), so
+    # its uptime places the boot earlier than it was: still after the stored read.
+    read_at = T0 + NIGHT
+    uptime = int((NIGHT - timedelta(minutes=1)).total_seconds() * (1 + fast))
+
+    result = await write(device.id, garage_state(rev=1, uptime_s=uptime), read_at, restart=True)
+
+    assert result == Stored(accepted=True, changed_rev=True, restarted=True)
+    assert (await stored(device.id)).rev == 1
+
+
+async def test_a_long_gap_publishes_the_change_and_no_restart(db, device):
+    uptime = 1000 + int(NIGHT.total_seconds()) - 16
+    state = garage_state(rev=8, uptime_s=uptime, door="closed")
+    async with get_sessionmaker()() as session:
+        info = FakeBoard(sw_version="2.0.7").info()
+        _, events = await _answered(session, device.id, Answer(state, T0 + NIGHT, True, info))
+        await session.commit()
+
+    assert events == [StateChanged(device.id, 8)]
+
+
 # ---- a newer state stored while a command waits for its board ----
 
 

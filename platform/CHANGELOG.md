@@ -5,6 +5,14 @@ a published GitHub release `platform-vX.Y.Z` publishes the image tags `X.Y.Z` an
 
 ## Unreleased
 
+### Fixed
+- A device's state froze after a long time without reads (the platform switched off for the night): the
+  board's clock drifted a few seconds over the gap, every read looked like a restart and was turned down, so
+  the platform kept showing the door as it was before (closed while it was open) with the device online. A
+  "restart" whose boot is before the stored read is now an ordinary read. A real restart during the gap of a
+  board whose clock runs fast was also missed (its lower `rev` turned down): the boot check now allows for
+  1 % clock drift.
+
 ## 1.2.0 — 2026-12-23
 
 ### Added

@@ -201,6 +201,9 @@ platform ──GET /api/v1/log────────────────�
   - `last_seen_at` is written on its own (any answer proves the board is there). `uptime_s` is no longer
     written for a rejected state: storing a rebooted board's low uptime from a command answer hides the
     restart from `restarted()` (refutation N5).
+  - *Amended 2026-12-23 (fix/restart-after-outage):* a restart whose computed boot is before the stored
+    read (with 5 s + 1 % of the uptime for clock drift) is an ordinary read, not a turned-down restart: after
+    hours without reads the drift alone made a running board look restarted and froze its state.
   - The forced restart write is guarded too, on when the board booted: it writes only while
     `state_at IS NULL OR state_at < boot + REBOOT_SLACK_S`, with `boot = read time − new uptime_s`,
     i.e. the stored state predates this boot. The slack is **added** (the boot estimate is only
