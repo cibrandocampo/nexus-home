@@ -146,3 +146,17 @@ Plan: [docs/plans/install-banner.md](../plans/install-banner.md) · Branch: `fea
 ```
 T048 ─► T049 ─► T050
 ```
+
+## Series T051–T054 — Email settings in the web
+Plan: [docs/plans/email-settings-in-web.md](../plans/email-settings-in-web.md) · Branch: `feat/email-settings`
+
+| ID | Title | Depends on | Status | QA |
+|----|-------|------------|--------|----|
+| T051 | Email settings in the database: storage, import, sender | — | Pending | — |
+| T052 | Email settings API: read, save, send a test | T051 | Pending | — |
+| T053 | The Email section in Settings | T052 | Pending | — |
+| T054 | Email settings end to end, docs and the move off .env | T053 | Pending | — |
+
+```
+T051 ─► T052 ─► T053 ─► T054
+```
