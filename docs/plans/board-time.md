@@ -58,7 +58,7 @@ Decided by Claude (no user question needed; reasons given):
   `state_age_s`): they are relative and need no date. Stored history uses the board's dates.
 - **Firmware 3.0.0, not 2.3.0**: requiring the token on reads breaks older clients, platform 1.2.x included. The
   path stays `/api/v1`; everything else in the answers is additive.
-- **`/health` content**: `status`, `id`, `name`, `model`, `sw_version`, `auth` (whether a token is set). It is what
+- **`/health` content**: `status`, `api`, `id`, `name`, `model`, `sw_version`, `auth` (whether a token is set). It is what
   the platform's scan shows and what identifies a board before a token is sent to it. No state, no network data.
 - **Two things that are not endpoints of the normal API stay open**: the page's HTML at `/` (it holds no data and
   has to ask for the token), and setup mode (it needs the jumper on the board, and is where the token is created).
@@ -90,13 +90,13 @@ Decided by Claude (no user question needed; reasons given):
   - more than 2 s **behind** the board: accepted when the next header agrees with it (within 2 s). A request that
     waited behind a WiFi scan (6.7 s) or a page load (up to 5.7 s) carries an old time, and one alone must not
     move the clock back.
-- **`clock_set` event**: logged for the first date after a boot and for corrections of 10 s or more, with the
-  absolute correction in seconds as `value` and `api` as `source`. It does not change `rev`. Routine corrections
-  (about 48 a day at 0.11 %) are not logged: they would fill the 64-entry log.
+- **`clock_set` event**: logged for the first date after a boot, and for corrections of 10 s or more at most once an hour,
+  with the correction in seconds as `value` and `api` as `source`. It does not change `rev`. Routine corrections (about 48
+  a day at 0.11 %) are not logged: they would fill the 64-entry log.
 - **`boot_id`**: read with `SATSE.random` once the WiFi module is up and before the server starts. The call
   returns 0 and leaves the buffer untouched on failure, so the result is checked and retried; the fallback
-  hashes `micros()`, analog noise and the MAC. A repeated id would not freeze anything (see the platform's
-  10 s rule).
+  hashes `micros()`, analog noise and the MAC. A repeated id is handled by the platform
+  (see `store_state`).
 - **Garage core** (`garage.cpp`): each log entry gains `at` (epoch seconds, `uint32`, 0 = unknown), stamped
   in `record()`. The door's last change and the boot get a stamp too. **`seq` is not stored**: one counter
   of all entries since the boot gives it (the newest entry is `total`, the one before `total − 1`).
@@ -125,40 +125,48 @@ Decided by Claude (no user question needed; reasons given):
 - **Web page** (`web.h`): without a stored token it shows a form that asks for it, once, instead of data; today's
   `prompt()` would come back with every poll. A refused token brings the form back. Every `fetch` then sends the
   token and `Nexus-Time`. Times become relative only, computed from the counters.
-- **Setup mode**: no token, so no time. Nothing changes.
+- **Setup mode**: no token, so no time. Nothing changes. On a board without a token (`auth` false in `/health`) the page
+  says so and points to the platform or the setup mode instead of asking for one.
 
 ### Platform (1.3.0)
 
 - **`client.py`**: every request to a registered board carries its token and `Nexus-Time`; today `state()`, `log()`
   and `info()` carry neither. The time is stamped **after** taking the host's lock, so it does not age in the queue.
-- **Identity through `/health`**: the scan, adding a device, changing its address and "is it still there" use it
-  instead of `/info`. On a 404 (2.2.0 and older) they fall back to `/info`.
-- **The token only goes to the right board**: the poller checks the `id` in `/health` on its first read and after any
-  failed read, before sending the token. A device that took over a board's address does not receive it by accident.
+- **Identity through `/health`**: the scan, "is it still there" and changing the address use it instead of `/info`. It
+  carries `"api": "v1"` so that another HTTP server is not taken for a board. Adding a device becomes: `/health`,
+  then check or give the token, then `/info` with the token. On a 404 (2.2.0 and older) all fall back to `/info`.
+- **The token only goes to the right board**: `client.py` checks the `id` in `/health` before sending a token to a host
+  that is not confirmed. Any failed or refused request clears the confirmation, so polls, history, commands,
+  settings and updates are all covered.
 - **A refused token is not "offline"**: a 401 keeps the device online and marks it `token_refused`, and the page asks
-  for the token to be entered again. With a rotation pending, the poller settles the token first (`settle_token`).
-- **`state.store_state`** is the only judge, under the row lock:
-  - same `boot_id`: accepted when `rev` is not older;
-  - another `boot_id`: a restart, unless it was received before the stored state (a late answer);
-  - **never frozen: an answer received more than 10 s away from the stored one is always accepted**, whatever its
-    `boot_id` and `rev`. A lower `rev` of the same boot is then a restart. Late answers are milliseconds late,
-    so this rule lets nothing old through, and no wrong decision can last longer than 10 s.
-- **Only the poller stores a new boot**, as today: it reads `/info` first (identity, `sw_version`), then
-  stores, applies the info, publishes `Rebooted` and decides provisioning. A push (202) or a command's answer
-  from an unknown boot is not stored: it wakes the poller. `poller.restarted`, `REBOOT_SLACK_S` and all uptime
-  arithmetic go away.
-- **Boots**: `store_state` creates the `device_boots` row together with `devices.boot_id`. `started_at` is the
-  board's `booted_at`, filled in by a later read when the first one had none.
-- **History**: uses the device's latest boot row and never creates one. A log from another `boot_id` is skipped
-  until the poller has stored that boot. Entries above `last_seq` are stored oldest first, **stopping at the
-  first one without a date**, so `last_seq` never passes an entry that was not stored.
+  for the token to be entered again. The next accepted read clears the mark. It is not set while a rotation is in
+  progress; with an unconfirmed rotation, the poller settles the token first (`settle_token`).
+- **`state.store_state`** is the only judge, under the row lock, and uses **no clock**. Every answer and push gets a
+  number from an in-memory counter when it is received (the platform runs as one process):
+  - received before the stored state: a late answer, dropped. After a platform start there is nothing to compare
+    with, so the first answer is stored;
+  - same `boot_id`, `rev` not older: stored;
+  - another `boot_id`: a new boot;
+  - same `boot_id`, lower `rev`: two answers may have crossed on the network, so the poller reads once more. Still
+    lower: a new boot (this covers a repeated `boot_id`).
+  Nothing here can freeze: a fresh read by the poller always ends up stored.
+- **Only the poller stores a new boot** (`store_state` has a flag that only it sets). It reads `/info` first (identity,
+  `sw_version`), then stores, applies the info, publishes `Rebooted` and decides provisioning. A push (202) or a
+  command's answer that looks like a new boot is not stored: it wakes the poller. The first state ever stored for a
+  device is not a restart: no `Rebooted`. `poller.restarted`, `REBOOT_SLACK_S` and all uptime arithmetic go away.
+- **Boots**: every new boot creates a `device_boots` row, also when its `boot_id` repeats (the column is not unique).
+  `started_at` is the board's `booted_at`, filled in by a later read when the first one had none.
+- **History**: a log goes to the newest boot row with its `boot_id`, so a log of the previous boot that was on its way
+  during a restart is not lost. History never creates a row: a log of an unknown boot waits for the poller. Entries
+  above `last_seq` are stored oldest first, **stopping at the first one without a date**, so `last_seq` never passes
+  an entry that was not stored.
 - **Command attribution**: a command may now be up to 4 s after its event (2 s today): the board may be 2 s
   behind, and dates have whole seconds.
-- **Firmware updates**: the watcher reads `/state` just before the POST and takes its `boot_id` (none on
-  2.2.0). The board is back when it answers with a different one. An update between two versions older than
-  3.0.0 is no longer followed.
-- **Old firmware** (no `boot_id`): the newest read wins, `firmware_outdated` is set in the API, the pages show
-  "Firmware update needed" with the update available, and the history collector skips the device.
+- **Firmware updates**: the watcher reads `/state` just before the POST and takes its `boot_id` (none on 2.2.0). The board
+  is back when it answers with a different one; going from one to none (back to 2.2.0) or from none to one counts. An
+  update between two versions older than 3.0.0 is no longer followed.
+- **Old firmware** (no `boot_id`): the last answer received wins and `devices.boot_id` is cleared, `firmware_outdated` is
+  set in the API, the pages show "Firmware update needed" with the update available, and history skips the device.
 - **Clock disagreement**: a push whose `time` is more than 10 s from the platform's clock is logged as a warning.
 - **Migration**: `devices.boot_id`; `device_boots.board_boot_id` and `last_seq` (nullable), `started_at` nullable;
   `device_events.seq` (nullable). `last_uptime_s` and `last_read_at` are dropped; the downgrade recreates them
@@ -201,7 +209,7 @@ PR #87 may be merged and released before this; this plan removes its code.
 | `devices/garage-iot-controller/firmware` | New `clock` module; `garage` log entry and door stamp; `http` header handling and buffers; `api` JSON; `push` buffer; `web.h` header and relative times; `config.h` 3.0.0 |
 | `devices/garage-iot-controller/test` | Host tests: clock parsing and formatting, the offer rules (2 s, two that agree), back-dating, `seq`, maximum-width answers |
 | `devices/garage-iot-controller` docs | README API (examples with the new fields, the header), NOTES (decisions), NEXT_SESSION |
-| `platform/backend/app/devices` | `state`, `poller`, `push`, `client`, `history`, `commands` (window unchanged), `models`, `schemas` (`firmware_outdated`) |
+| `platform/backend/app/devices` | `state`, `poller`, `push`, `client`, `history`, `commands` (wider window), `models`, `schemas` (`firmware_outdated`) |
 | `platform/backend/app/firmware/updates.py` | Return after an update by `boot_id` |
 | `platform/backend/alembic` | One migration |
 | `platform/backend/tests` | `fakeboard`, state store, poller, push, history, commands, updates |
@@ -236,6 +244,11 @@ PR #87 may be merged and released before this; this plan removes its code.
   restarts; an entry without a date is stored by a later read, not lost; attribution with board dates; update follow-back by
   `boot_id` from a board without one; old-firmware mode stores state and skips history; every request
   carries the header.
+- **Backend, from the reviews**: a push or a command from a new boot is not stored and wakes the poller; a repeated
+  `boot_id` with a lower `rev` becomes a new boot and its events are stored; crossed answers do not; late answers are
+  dropped; the first state is not a restart; a 401 keeps the device online; polling during a token rotation; no token
+  is sent to a host whose `id` does not match; `/health` 404 falls back to `/info`; updates to and from 2.2.0.
+- **Simulator and host tests**: `clock_set` limits, 401 everywhere but `/health`.
 - **End to end**: device pages and history against the simulator.
 - **Bench board** (Claude): after the update, `/state` from the platform carries dates; a `curl` without
   the header (with the token) shows null dates after a restart until the platform's next request; the board's page with
@@ -253,8 +266,9 @@ PR #87 may be merged and released before this; this plan removes its code.
 - **A token the board refuses** stops state and history from that board until it is re-entered. Today reads still
   worked. The page says so instead of showing it offline.
 - **Drift between syncs**: ~95 s per day without any source, accepted by the user.
-- **A phone with a wrong clock** can set wrong dates while the board's page is open on it, even with the platform
-  running. Order and state are not affected, and the platform corrects the clock once the page is closed.
+- **A phone with a wrong clock** and the board's page open makes the board's date swing between its time and the
+  platform's, or follow the phone, until the page is closed. It follows from trusting every token holder. Order and
+  state are not affected.
 - **A board on 3.0.0 before the platform 1.3.0** stops working with it: 1.2.x reads without a token. The platform
   must go first, and going back to 1.2.x needs the boards back on 2.2.0.
 - **Old firmware mode** stores states newest-write-wins: a late old answer could show briefly until the
@@ -268,9 +282,9 @@ First review (2026-12-24): **refuted**, 13 objections. All were accepted and the
 |---|-----------|------------|
 | O1 | Only 576 bytes of RAM are free; the plan needed 3-4 KB | `/log` streamed, no static copy, `seq` computed; the link is the check |
 | O2 | The platform sends no token on `/state`, `/log`, `/info`, so its time would be ignored | Token on every request to a registered board; time stamped after the host lock |
-| O3 | "A known `boot_id` is an old one" could freeze the state for good again | Late means received before the stored state; anything more than 10 s away is accepted; history never creates boots |
+| O3 | "A known `boot_id` is an old one" could freeze the state for good again | Late means received before the stored state (later replaced by the order of arrival); history never creates boots |
 | O4 | A restart stored by a push would skip `/info` | Only the poller stores a new boot |
-| O5 | A failed random read repeats the `boot_id` | Checked, retried, fallback; the 10 s rule covers a repeat |
+| O5 | A failed random read repeats the `boot_id` | Checked, retried, fallback; the platform handles a repeat |
 | O6 | A request that waited would set the clock back | A step back needs two headers that agree |
 | O7 | About 48 `clock_set` a day would fill the log | Only the first date and corrections of 10 s or more; no `rev` change |
 | O8 | The browser's hour must restart with every platform header | Stated in the rules |
@@ -282,3 +296,18 @@ First review (2026-12-24): **refuted**, 13 objections. All were accepted and the
 
 Then the user simplified the design (2026-12-24): token on every endpoint except `/health`, and any valid token is
 trusted for its time. This removes the browser's one-hour wait and the time's source (O8), and closes O2 at the root.
+
+Second review (2026-12-24): **refuted**, 9 objections, all accepted. RAM was checked by linking a copy with the plan's
+sizes: it fits, with about 608 bytes free. Streaming `/log` holds.
+
+| # | Objection | Resolution |
+|---|-----------|------------|
+| 1 | The 10 s rule let a push store a new boot without `/info` | Only the poller may store a new boot |
+| 2 | A repeated `boot_id` would make history skip new events | A new boot row every time; the column is not unique |
+| 3 | `/health` cannot replace `/info` when adding a device | `/health`, token, `/info`; `api` added to `/health` |
+| 4 | Only the poller checked who receives the token | The check is in `client.py`, for every request |
+| 5 | A phone with a wrong clock makes the date swing and floods the log | `clock_set` at most once an hour; the swing is a stated risk |
+| 6 | The 10 s rule ordered answers by a clock | Replaced by the order of arrival |
+| 7 | The last events before a restart could be lost | A log goes to the row of its own `boot_id` |
+| 8 | A token rotation could look like a refused token | Not marked during a rotation; cleared by the next good read |
+| 9 | Missing tests and contradictions | Fixed |
