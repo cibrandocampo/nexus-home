@@ -1,4 +1,5 @@
 #include "garage.h"
+#include "clock.h"
 #include "config.h"
 #include "watchdog.h"
 
@@ -40,6 +41,7 @@ struct Core {
   uint32_t lightDefTicks; // light timer for the auto light and the API without a duration (setting)
   uint64_t lightOffAt;  // tick when the light was last switched off
   bool     nightSet;    // night decided from the stored night level (first configure() after boot)
+  uint32_t doorChangedAt, bootedAt;  // dates; 0 = no date yet
 };
 
 volatile bool timerRunning = false;
@@ -52,12 +54,20 @@ volatile bool rawNight = false;
 
 LogEntry logBuf[cfg::LOG_SIZE];
 size_t   logHead = 0, logCount = 0;
+uint32_t logTotal = 0;  // entries since the boot: the number of the newest one
+
+// clock_set events: small corrections are routine (the ticks run about 0.1 % slow) and would fill the log.
+constexpr uint32_t CLOCK_LOG_S = 10;
+constexpr uint64_t CLOCK_LOG_EVERY = 3600ull * TICK_HZ;
+bool     clockLogged = false;  // a correction was logged...
+uint64_t clockLoggedAt = 0;    // ...at this tick
 
 // Call from the tick or with interrupts disabled.
 void record(Event e, Source src = Source::None, Reason why = Reason::None, uint32_t value = 0) {
-  logBuf[logHead] = {(uint32_t)(s.ticks / TICK_HZ), e, src, why, value};
+  logBuf[logHead] = {(uint32_t)(s.ticks / TICK_HZ), e, src, why, value, clk::at(s.ticks)};
   logHead = (logHead + 1) % cfg::LOG_SIZE;
   if (logCount < cfg::LOG_SIZE) ++logCount;
+  ++logTotal;
 }
 
 Event doorEvent(Door d) {
@@ -96,6 +106,7 @@ void setDoor(Door d, uint32_t timer, Reason why, bool log = true) {
   if (s.door == d) return;
   s.door = d;
   s.doorSince = s.ticks;
+  s.doorChangedAt = clk::at(s.ticks);
   if (d == Door::Closed) s.closeFailed = false;
   ++s.rev;
   if (log) record(doorEvent(d), s.doorSource, why);
@@ -290,7 +301,9 @@ void begin() {
   s.night.state = rawNight;
   s.door = s.closed.state ? Door::Closed : Door::Open;
   digitalWrite(LED_BUILTIN, s.closed.state ? LOW : HIGH);
-  logHead = logCount = 0;
+  logHead = logCount = logTotal = 0;
+  clockLogged = false;
+  clk::reset();
   record(Event::Boot);
   s.doorSource = Source::None;  // unknown after a restart: nobody moved it, the state was read from the sensor
   record(doorEvent(s.door), Source::Sensor, Reason::Startup);
@@ -319,6 +332,8 @@ State state() {
   o.doorSource = s.doorSource;
   o.stopped = s.stopped;
   o.doorSinceS = (uint32_t)((s.ticks - s.doorSince) / TICK_HZ);
+  o.doorChangedAt = s.doorChangedAt;
+  o.bootedAt = s.bootedAt;
   o.sensorClosed = s.closed.state;
   o.closeFailed = s.closeFailed;
   o.relayPulse = s.pulseTicks > 0;
@@ -372,6 +387,35 @@ size_t recent(LogEntry* out, size_t max) {
   const size_t n = logCount < max ? logCount : max;
   for (size_t i = 0; i < n; ++i) out[i] = logBuf[(logHead + cfg::LOG_SIZE - 1 - i) % cfg::LOG_SIZE];
   return n;
+}
+
+uint32_t lastSeq() {
+  Lock l;
+  return logTotal;
+}
+
+bool entry(uint32_t seq, LogEntry& out) {
+  Lock l;
+  if (seq == 0 || seq > logTotal || logTotal - seq >= logCount) return false;
+  out = logBuf[(logHead + cfg::LOG_SIZE - 1 - (logTotal - seq)) % cfg::LOG_SIZE];
+  return true;
+}
+
+void offerTime(int64_t epochMs) {
+  Lock l;
+  const clk::Offer o = clk::offer(epochMs, s.ticks);
+  if (o.result == clk::Result::First) {
+    for (size_t i = 0; i < logCount; ++i) logBuf[i].at = clk::at((uint64_t)logBuf[i].t * TICK_HZ);
+    s.doorChangedAt = clk::at(s.doorSince);
+    s.bootedAt = clk::at(0);
+  } else if (o.result == clk::Result::Ignored || o.byS < CLOCK_LOG_S ||
+             (clockLogged && s.ticks - clockLoggedAt < CLOCK_LOG_EVERY)) {
+    return;
+  } else {
+    clockLogged = true;
+    clockLoggedAt = s.ticks;
+  }
+  record(Event::ClockSet, Source::Api, Reason::None, o.byS);  // not a change of state: rev stays
 }
 
 void note(Event e, Source src) {
@@ -490,6 +534,7 @@ const char* name(Event e) {
     case Event::WifiChanged: return "wifi_changed";
     case Event::WifiChangeFailed: return "wifi_change_failed";
     case Event::SetupMode:   return "setup_mode";
+    case Event::ClockSet:    return "clock_set";
     default:                 return "firmware_update_failed";
   }
 }

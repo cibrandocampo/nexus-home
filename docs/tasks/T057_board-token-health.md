@@ -19,7 +19,7 @@ A 3.0.0 board answers nothing but its identity without the token, and takes the 
 5. With a valid token and a `Nexus-Time` header that `clk::parse` takes: `clk::offer()`, before building any answer. A
    malformed header is ignored.
 6. The rest as today: method, `Origin`, endpoint. The order of errors changes: without a token even a wrong method is 401.
-`req` grows by 128 bytes. `FW_VERSION` becomes `3.0.0`.
+`FW_VERSION` becomes `3.0.0`. `req` keeps its size here: T055 leaves 4 bytes of RAM free until T058 removes the copy of the log.
 
 ## Step 2 — Simulator
 Same order in `sim/app.py`; `device.authorized` without the empty-token exception. A minimal clock in `sim/garage.py`

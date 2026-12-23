@@ -21,7 +21,7 @@ existing `body`, sent when it fills. Stop at the first overwritten entry; always
 64-entry copy and `garage::recent()`. Move the formatting of one entry to `api.cpp` (`size_t logEntryJson(…)`), so host tests reach it.
 
 ## Step 3 — Buffers
-`push.cpp` `req` +256 bytes. Host test: state, push and log entry with every field at its widest (SSID all quotes, all numbers at
+After Step 2, which frees 1 KB: `push.cpp` `req` +256 bytes and `http.cpp` `req` +128 (the `Nexus-Time` header is about 56). Host test: state, push and log entry with every field at its widest (SSID all quotes, all numbers at
 `uint32` maximum, all dates set) fit their buffers and are complete JSON. A push that does not fit is dropped without a
 trace today (`len + 2 > room`): this test guards it.
 

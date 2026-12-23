@@ -72,3 +72,75 @@ intact afterwards.
 | `devices/garage-iot-controller/firmware/{clock,bootid}.{h,cpp}` | Create |
 | `devices/garage-iot-controller/firmware/{garage.h,garage.cpp,net.cpp}` | Modify |
 | `devices/garage-iot-controller/test/{clock_test.cpp,garage_test.cpp,run.sh}`, `test/stubs/` | Create / modify |
+
+## Execution evidence
+**Date**: 2026-12-24
+**Files**:
+- `firmware/clock.{h,cpp}`: the date as an offset from the ticks, the rules for accepting a time, text to time and back.
+- `firmware/bootid.{h,cpp}`: random id, three attempts, counter in its own data flash block as fallback.
+- `firmware/garage.{h,cpp}`: dates in entries, door and boot; `lastSeq()`, `entry()`, `offerTime()`; `clock_set`.
+- `firmware/settings.{h,cpp}`: the flash layout is exported (`FLASH_BLOCK`, `FLASH_END`). `firmware/net.cpp`: draws the id.
+- `test/clock_test.cpp`, `test/stubs/SoftwareATSE.h`, `test/run.sh`.
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | Host tests | `evidence/T055/test.txt` | pass, 20 clock sections |
+| 2 | Board build | `evidence/T055/build.txt` | links |
+
+### Decisions
+- A step back takes the later of the two times that agree: it waited less on its way.
+- The hour between logged corrections counts from the last one logged; the first date does not start it.
+- **RAM**: 4 bytes are left before the heap (576 before). `LogEntry` grew by 4 bytes, twice over: the log, and the copy in
+  `respondLog()` that T058 removes (1 KB). So the `http.cpp` buffer planned in T057 moved to T058.
+- **Board only**, not compiled by the host tests: `SATSE.random` and the reading and writing of the boot counter in the real data
+  flash. `-DBOOT_ID_COUNTER=1` forces the counter, so both are checked on the bench: T064, check 4.
+- After QA round 1: the name `clock_set` is tested (B1); the board-only parts are documented and have a check (B2).
+
+## QA — RETURNED (round 1)
+
+**Date**: 2026-12-24
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | Host tests, three runs | `docs/tasks/evidence/T055/qa/test-x3.txt` | PASS |
+| 2 | Board build links (127080 bytes) | `docs/tasks/evidence/T055/qa/build.txt` | PASS |
+| 3 | No compiler warning in `firmware/`; free RAM before the heap 576 → 4 bytes, as stated | `docs/tasks/evidence/T055/qa/ram.txt` | PASS |
+| 4 | `SATSE.random` and the data flash driver behave as the code assumes (core 1.6.0 source) | `docs/tasks/evidence/T055/qa/core-api.txt` | PASS |
+| 5 | Coverage of new code: `clock.cpp`, `bootid.cpp` 100 % of the lines the host compiles | `docs/tasks/evidence/T055/qa/coverage-mutations.txt` | PASS |
+| 6 | 13 mutations of the new rules that compile: all caught | `docs/tasks/evidence/T055/qa/coverage-mutations.txt` | PASS |
+| 7 | Every other new line tested, or documented as hardware-only | `docs/tasks/evidence/T055/qa/clock-set-name.txt` | FAIL (B1, B2) |
+| 8 | Platform suites and linters, simulator contract included (scratch copy) | `docs/tasks/evidence/T055/qa/platform-*.txt` | PASS |
+
+Not run: e2e and the production image build (nothing under `platform/` changed).
+
+### Blockers
+- **B1**: `firmware/garage.cpp:537` — the new `clock_set` name has no test. Expected: a host test fails when it changes. Found: with the
+  string replaced by `"BROKEN"` the whole host suite still passes (`clock-set-name.txt`). Add a check of `name(Event::ClockSet)`.
+- **B2**: `firmware/bootid.cpp:36-40` — the counter's real data flash read and write are left out of the host build, and nothing says so:
+  the evidence lists only `SATSE.random` as board-only, and no T064 check reaches the fallback. Expected: documented as hardware-only
+  in this task, with a bench check or the reason there is none.
+
+### Observations
+- The fallback id can repeat in two cases: the flash write fails (every such start gives `00000001`; it is only printed to serial), or
+  the counter is damaged, for example by a power cut between erase and program (it starts again at 1, and the test asserts that).
+  Both need the random generator to fail too, and the plan covers a repeated id, but "never repeats" is not strictly true.
+- The core tests went into `clock_test.cpp`; `garage_test.cpp`, listed under Files and Step 4, was not touched. The coverage is equivalent.
+- The README's "Layout" and "Tests" do not mention `clock`, `bootid` or `clock_test.cpp`; T058 modifies the README and could add them.
+- 4 bytes of RAM are left: any static data added before T058 Step 2 breaks the link. The edits to T057 and T058 are consistent with it.
+
+## QA — APPROVED (round 2)
+
+**Date**: 2026-12-24
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | B1: with `clock_set` renamed, `clock_test.cpp:153` now fails | `docs/tasks/evidence/T055/qa/round2/bench-build-ram-mutation.txt` | PASS |
+| 2 | B2: board-only parts documented here and in the README, bench check in T064 (check 4); the `-DBOOT_ID_COUNTER=1` build compiles | `docs/tasks/evidence/T055/qa/round2/bench-build-ram-mutation.txt` | PASS |
+| 3 | Host tests, three runs | `docs/tasks/evidence/T055/qa/round2/test-x3.txt` | PASS |
+| 4 | Board build links (127112 bytes), no warnings in `firmware/`, still 4 bytes of RAM before the heap | `docs/tasks/evidence/T055/qa/round2/build.txt`, `bench-build-ram-mutation.txt` | PASS |
+
+Platform suites not repeated: since round 1 nothing changed in `platform/`, `http.cpp`, `api.cpp` or the README's API section.
+
+### Observations
+- The real random generator and data flash are still unproven on a board until T064, check 4.
+- From round 1, still true: a fallback id can repeat if the flash write fails or the counter is damaged; 4 bytes of RAM are left until T058.

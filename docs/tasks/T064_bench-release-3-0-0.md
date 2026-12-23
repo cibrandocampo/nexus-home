@@ -18,7 +18,8 @@ the bench board's settings before starting. If it does not answer, ask the user 
 2. `make smoke ip=10.1.3.114`. Without a token only `/health` answers; `curl` with the token but no time after a restart, with the platform
    stopped, gives null dates.
 3. The next platform read gives it the date: `time` within 2 s; `booted_at` and the first events right within 2 s.
-4. Three restarts: three different `boot_id`, each restart seen once, no repeated events (count by `boot` and `seq` in the database).
+4. A build with `-DBOOT_ID_COUNTER=1` over USB: ids `00000001`, `00000002`… across two restarts and a power cut, settings intact; then
+   the normal build again. Three restarts: three different `boot_id`, each restart seen once, no repeated events (count by `boot` and `seq` in the database).
 5. A late header: during a WiFi scan (`GET /networks`), the platform's reads do not set the clock back.
 6. The board's page, with the platform stopped and after a restart: asks for the token, and the board then has a date.
 7. Load, as T031: 5 min of light commands, page loads and platform reads: no watchdog reset, no 5xx. `GET /log` with 64 entries is

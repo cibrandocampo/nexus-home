@@ -27,6 +27,10 @@ constexpr uint16_t LIGHT_MIN_S = 10, LIGHT_MAX_S = 600;
 constexpr uint16_t NIGHT_MIN = 1, NIGHT_MAX = 1023;
 constexpr size_t   TOKEN_MIN = 8;
 
+// Data flash used by the settings: two blocks from the start. Anything else is stored from FLASH_END on.
+constexpr uint32_t FLASH_BLOCK = 1024;
+constexpr uint32_t FLASH_END = 2 * FLASH_BLOCK;
+
 void        begin();         // loads the stored settings, or the defaults if none are valid
 const Data& get();
 Data        defaults();
@@ -37,7 +41,7 @@ bool        validHubUrl(const char* url);  // empty, or http:// + IPv4 [+ :port]
 bool        save(const Data& d);      // validates and writes; false on error
 
 #ifdef HOST_TEST
-uint8_t* testFlash();
+uint8_t* testFlash();  // the whole simulated flash: the settings and the block after them (bootid.cpp)
 bool     testSaveV1(const Data& d);  // writes d in the 2.0.0-2.0.2 format, as a board before the update has it
 bool     testSaveV2(const Data& d);  // writes d in the 2.0.3-2.0.7 format (no hub URL)
 #endif

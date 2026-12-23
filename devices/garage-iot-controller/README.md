@@ -515,12 +515,15 @@ Limits of the WiFi module firmware (checked on the bench with module firmware 0.
 - `make test` (`test/run.sh`) compiles the door and light logic, the watchdog, the settings storage, the
   network update's URL check, the state push (against a scripted WiFi client), the WiFi network list
   (against the module's recorded scan replies) and the
-  JSON readers for the PC and runs them against simulated inputs, time and flash.
+  JSON readers, the clock and the boot id for the PC and runs them against simulated inputs, time and flash.
 - `make smoke ip=<ip>` (`test/api_smoke.sh`, token from `$GARAGE_TOKEN`) checks a running device without
   moving the door.
 - Watchdog on the bench: `make upload flags=-DWATCHDOG_SELFTEST=1` (main loop hangs 30 s after boot: reset
   about 60 s later) or `flags=-DWATCHDOG_SELFTEST=2` (interrupts stop: reset within 5 s).
-  `reset_reason` in `/info` must then read `watchdog`. Never upload these builds to the real installation.
+  `reset_reason` in `/info` must then read `watchdog`.
+- Boot id on the bench: the serial log shows it at every start (`[boot] boot id …`). `make upload
+  flags=-DBOOT_ID_COUNTER=1` takes it from the counter in data flash, as when the WiFi module gives no random number.
+- Never upload any of these test builds to the real installation.
 
 ## Layout
 
@@ -531,6 +534,8 @@ firmware/
   settings.h/.cpp     settings stored in data flash (WiFi, token, name, door timings)
   json.h              small readers for JSON request bodies
   garage.h/.cpp       inputs, door state machine, light timer, relays
+  clock.h/.cpp        the date, from the time clients send; text to time and back
+  bootid.h/.cpp       random id of each start, with a counter in data flash as fallback
   net.h/.cpp          WiFi: home network, setup network, network change with fallback
   http.h/.cpp         HTTP server and API
   web.h               web page
@@ -547,6 +552,7 @@ tools/
   update.sh           network update from a computer on the LAN
 test/
   garage_test.cpp     host tests for the logic
+  clock_test.cpp      host tests for the date, the dated log and the boot id
   fwupdate_test.cpp   host tests for the update's URL check
   push_test.cpp       host tests for the state push
   scan_test.cpp       host tests for the network list (parser, reader, cache, JSON)
