@@ -200,4 +200,4 @@ The user asked to think everything through before planning ("Lo pensamos bien, p
     - missing: tests, the browser check and e2e.
     - QA note: an empty port field sends `""` and gets a 422 on `port`, so the form must show it.
 - **Door-open PIN** (`feat/door-open-pin`): plan committed locally, not pushed. Tasks not written yet.
-- Worktrees: `../nexus-fix` (PR #87) and `../nexus-clock` (this document, branch `feat/board-clock`).
+- Worktrees: `../nexus-fix` (PR #87) and `../nexus-clock` (this document, branch `fix/board-time`).
