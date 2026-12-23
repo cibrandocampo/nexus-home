@@ -152,8 +152,8 @@ Plan: [docs/plans/email-settings-in-web.md](../plans/email-settings-in-web.md) �
 
 | ID | Title | Depends on | Status | QA |
 |----|-------|------------|--------|----|
-| T051 | Email settings in the database: storage, import, sender | — | Pending | — |
-| T052 | Email settings API: read, save, send a test | T051 | Pending | — |
+| T051 | Email settings in the database: storage, import, sender | — | Completed | Approved |
+| T052 | Email settings API: read, save, send a test | T051 | In progress | — |
 | T053 | The Email section in Settings | T052 | Pending | — |
 | T054 | Email settings end to end, docs and the move off .env | T053 | Pending | — |
 

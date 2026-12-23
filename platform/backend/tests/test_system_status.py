@@ -7,6 +7,7 @@ import pytest
 from app import system
 from app.core.config import get_settings
 from app.core.security import create_access_token
+from app.emails import settings as email_settings
 from app.firmware.models import FirmwareFile, FirmwareSync, Source
 from app.users.models import Role
 from tests.fakeboard import ENTITIES
@@ -118,8 +119,17 @@ async def test_the_firmware_block_shows_the_last_check_and_the_newest_stable_rel
     }
 
 
-async def test_an_admin_also_sees_the_configuration(client, admin_headers, monkeypatch):
-    monkeypatch.setenv("SMTP_HOST", "smtp.example.com")
+async def test_an_admin_also_sees_the_configuration(client, admin_headers, db, monkeypatch):
+    await email_settings.save(
+        db,
+        host="smtp.mail.test",
+        port=587,
+        security="starttls",
+        username=None,
+        password=None,
+        sender="nexusHome <no-reply@mail.test>",
+        user_id=None,
+    )
     monkeypatch.setenv("SCAN_RANGES", "10.1.2.0/23, 192.168.1.0/24")
     monkeypatch.setenv("DEVICE_BASE_URL", "http://10.1.1.20:8000")
     get_settings.cache_clear()
@@ -137,9 +147,7 @@ async def test_an_admin_also_sees_the_configuration(client, admin_headers, monke
     }
 
 
-@pytest.mark.parametrize("host", ["localhost", "", "  "])
-async def test_email_is_not_configured_on_the_defaults(client, admin_headers, monkeypatch, host):
-    monkeypatch.setenv("SMTP_HOST", host)
+async def test_email_is_not_configured_without_a_server(client, admin_headers, monkeypatch):
     monkeypatch.setenv("DEVICE_BASE_URL", "")
     get_settings.cache_clear()
     try:
@@ -149,6 +157,38 @@ async def test_email_is_not_configured_on_the_defaults(client, admin_headers, mo
 
     assert body["admin"]["email_configured"] is False
     assert body["admin"]["device_base_url"] is None
+
+
+@pytest.mark.parametrize(
+    ("host", "username", "readable", "configured"),
+    [
+        ("", None, True, False),  # email turned off
+        ("smtp.mail.test", "mailer", False, False),  # its password no longer decrypts
+        ("smtp.mail.test", None, False, True),  # no user: no password needed
+        ("smtp.mail.test", "mailer", True, True),
+    ],
+)
+async def test_email_is_configured_with_a_usable_server(
+    client, admin_headers, db, monkeypatch, host, username, readable, configured
+):
+    await email_settings.save(
+        db,
+        host=host,
+        port=587,
+        security="starttls",
+        username=username,
+        password="secret" if username else None,
+        sender="nexusHome <no-reply@mail.test>",
+        user_id=None,
+    )
+    if not readable:
+        from cryptography.fernet import Fernet
+
+        monkeypatch.setattr(get_settings(), "device_token_key", Fernet.generate_key().decode())
+
+    body = await status(client, admin_headers)
+
+    assert body["admin"]["email_configured"] is configured
 
 
 async def test_the_lifespan_records_the_start(monkeypatch):

@@ -20,6 +20,7 @@ from app.devices import scan
 from app.devices.drivers import DRIVERS
 from app.devices.models import Device
 from app.devices.push import push_blocked
+from app.emails import settings as email_settings
 from app.firmware import service as firmware
 from app.firmware.updates import latest_release
 from app.users.models import Role
@@ -97,9 +98,8 @@ async def status(user: RequireUser, db: Db) -> SystemStatus:
         ),
     )
     if user.role == Role.admin:
-        host = settings.smtp_host.strip()
         answer.admin = AdminStatus(
-            email_configured=bool(host) and host != "localhost",
+            email_configured=email_settings.usable(await email_settings.load(db)),
             scan_ranges=scan.configured_ranges(),
             device_base_url=settings.device_base_url or None,
             push_ready=push_blocked() is None,

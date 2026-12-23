@@ -8,6 +8,9 @@ os.environ["ENV"] = "test"
 os.environ["BCRYPT_ROUNDS"] = "4"  # fast hashing in tests
 os.environ["SECRET_KEY"] = "test-secret-key-with-enough-length-for-hs256"
 os.environ["EMAIL_BACKEND"] = "memory"
+# The dev and CI containers set SMTP_HOST=mailpit: without this every lifespan test would seed
+# email_settings from it. Tests that import set the variables they need.
+os.environ["SMTP_HOST"] = ""
 os.environ["RATE_LIMIT_ENABLED"] = "false"  # enabled explicitly by the rate-limit tests
 os.environ["ALLOW_SELF_SIGNUP"] = "false"
 os.environ["COOKIE_SECURE"] = "false"  # the test client talks plain http

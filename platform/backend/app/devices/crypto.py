@@ -1,12 +1,10 @@
-"""Device tokens at rest: Fernet (AES-128-CBC + HMAC-SHA256) with DEVICE_TOKEN_KEY.
+"""Device tokens at rest, encrypted with DEVICE_TOKEN_KEY (`app/core/crypto.py`).
 
 Losing or changing the key makes every stored token unreadable: the admin re-enters them
 (`device_token_unreadable`). Tokens are never logged.
 """
 
-from cryptography.fernet import Fernet, InvalidToken
-
-from app.core.config import get_settings
+from app.core.crypto import Unreadable, decrypt, encrypt
 from app.core.errors import AppError
 
 TOKEN_UNREADABLE = AppError.define(
@@ -16,16 +14,12 @@ TOKEN_UNREADABLE = AppError.define(
 )
 
 
-def _fernet() -> Fernet:
-    return Fernet(get_settings().device_token_key.encode())
-
-
 def encrypt_token(token: str) -> str:
-    return _fernet().encrypt(token.encode()).decode()
+    return encrypt(token)
 
 
 def decrypt_token(encrypted: str) -> str:
     try:
-        return _fernet().decrypt(encrypted.encode()).decode()
-    except InvalidToken:
+        return decrypt(encrypted)
+    except Unreadable:
         raise TOKEN_UNREADABLE from None
