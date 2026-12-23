@@ -5,6 +5,8 @@ a published GitHub release `platform-vX.Y.Z` publishes the image tags `X.Y.Z` an
 
 ## Unreleased
 
+## 1.2.0 — 2026-12-23
+
 ### Added
 - Installable app (PWA, `docs/plans/pwa.md`, `docs/install-app.md`): a web app manifest, app icons for Android,
   iOS and desktop (`make icons` from one SVG), and a service worker that keeps the app itself (never `/api`)
