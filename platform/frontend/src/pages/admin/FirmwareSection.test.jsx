@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
@@ -286,10 +286,13 @@ describe('firmware section, connection problems', () => {
     const alert = watchPage((body) => body.querySelector('#firmware [role="alert"]') !== null);
 
     // The minute poll, failing on the connection: the check runs, then the recovery asks again.
-    await queryClient.refetchQueries({ queryKey: ['firmware', 'device', '1'] });
+    // Inside act: the failed answer and the check it starts update the page while this await runs.
+    await act(() => queryClient.refetchQueries({ queryKey: ['firmware', 'device', '1'] }));
 
     await waitFor(() => expect(health.seen).toEqual([{ alert: false, shown: true }])); // during the check
     await waitFor(() => expect(call).toBe(3));
+    // The third answer is counted before it renders: wait until nothing is in flight.
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     expect(within(await section()).getByText('Installed: 2.0.6')).toBeInTheDocument();
     expect(alert.stop()).toBe(false);
   });

@@ -22,6 +22,9 @@ const pwa = VitePWA({
     start_url: '/',
     scope: '/',
     display: 'standalone',
+    // The app itself: Chrome on Android tells the install banner when it is already installed
+    // (navigator.getInstalledRelatedApps).
+    related_applications: [{ platform: 'webapp', url: '/manifest.webmanifest' }],
     // The light page colour (theme.js, boot.css): a manifest has no dark variant.
     theme_color: '#fafafa',
     background_color: '#fafafa',

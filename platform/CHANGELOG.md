@@ -17,6 +17,11 @@ a published GitHub release `platform-vX.Y.Z` publishes the image tags `X.Y.Z` an
   reloads the data; a command cut by it says "Connection lost" and is never resent. Opening the app with the
   platform out of reach shows the layer, not the sign-in page.
 - A new logo: a house with an amber light, for the icons, the favicon and the header.
+- Install banner (`docs/plans/install-banner.md`): on a phone or tablet browser, a banner at the top of every page
+  offers to install the app. Install opens Chrome's own dialog when Chrome offers it, otherwise the steps for
+  that browser (iPhone and iPad: Share → Add to Home Screen). "Not now" hides it for 7 days; it never shows in
+  the installed app, nor in Chrome on Android once the app is installed (the manifest lists itself in
+  `related_applications`).
 
 ### Changed
 - The header mark is the new logo.

@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll } from 'vitest';
 
 import { setAccessToken } from '../api/client';
 import { resetConnectionForTests } from '../api/connection';
+import { resetInstallForTests } from '../pwa/installPrompt';
 import i18n from '../i18n';
 import { server } from './server';
 
@@ -71,6 +72,8 @@ afterEach(async () => {
   // The connection store is module-level: each test starts with the platform reachable, no check
   // running and no recovery callback left from an earlier render.
   resetConnectionForTests();
+  // The install state (pwa/installPrompt.js, installDismissal.js) is module-level too.
+  resetInstallForTests();
   localStorage.clear();
   await i18n.changeLanguage('en');
   failOnActWarnings();

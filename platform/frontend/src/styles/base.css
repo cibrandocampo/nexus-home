@@ -100,3 +100,16 @@ h3 {
 :root:has([data-bottom-nav]) {
   scroll-padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 16px);
 }
+
+/* Inside the app the install banner sticks under the header (InstallBanner): focused or scrolled-to
+   targets stop below both. Its height comes from the banner itself (it wraps on narrow phones). */
+:root:has([data-install-banner-sticky]) {
+  scroll-padding-top: calc(
+    var(--app-shell-header-offset, 56px) + var(--install-banner-h, 0px) + 8px
+  );
+}
+
+/* The page takes the focus when the install banner closes under it: no ring around the whole page. */
+main[tabindex='-1']:focus {
+  outline: none;
+}

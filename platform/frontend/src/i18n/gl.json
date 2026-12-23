@@ -75,6 +75,28 @@
     "hint": "Revisa a rede deste dispositivo ou que o NAS estea aceso. Recupérase só.",
     "retrying": "Tentando de novo…"
   },
+  "install": {
+    "region": "Instalar a app",
+    "title": "Instala nexusHome",
+    "detail": "Ábrese coma unha app, desde a pantalla de inicio",
+    "cta": "Instalar",
+    "close": "Agora non",
+    "sheet": {
+      "titleIos": "Engade nexusHome á túa pantalla de inicio",
+      "title": "Instala nexusHome",
+      "subtitle": "Instálase desde o navegador, sen tenda de apps.",
+      "ios1": "Toca Compartir (en Safari pode estar baixo ⋯)",
+      "ios2": "Toca Engadir á pantalla de inicio (desprázate ou toca Ver máis se non aparece)",
+      "ios3": "Deixa activado Abrir como app web e toca Engadir",
+      "iosNote": "A app instalada inicia sesión pola súa conta: non comparte a sesión de Safari.",
+      "menu": "Abre o menú do navegador",
+      "android2": "Toca Instalar aplicación (ou Engadir á pantalla de inicio → Instalar)",
+      "firefox2": "Toca Instalar",
+      "menuOther": "Abre o menú do teu navegador",
+      "other2": "Toca Engadir á pantalla de inicio ou Instalar",
+      "confirm": "Confirma"
+    }
+  },
   "errors": {
     "title": "Algo fallou",
     "generic": "Erro inesperado. Téntao de novo.",
