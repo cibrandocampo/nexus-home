@@ -8,6 +8,7 @@ import { useAuth } from '../auth/useAuth';
 import classes from './AppLayout.module.css';
 import { BrandMark } from './BrandMark';
 import { BottomNav } from './BottomNav';
+import { InstallBanner } from './InstallBanner';
 
 // Language and colour scheme live in the profile once signed in; the bar's right side holds the
 // account action (and whatever actions each app adds).
@@ -38,7 +39,8 @@ export function AppLayout() {
           </Group>
         </Container>
       </AppShell.Header>
-      <AppShell.Main>
+      <AppShell.Main tabIndex={-1}>
+        <InstallBanner sticky />
         <Container size={1080} pt="xl" className={classes.content}>
           {/* Lazy pages: the shell and the bar stay while a page's chunk loads. */}
           <Suspense fallback={null}>

@@ -103,3 +103,60 @@ Screenshots, and the measured banner height at 360 px in en, es, gl. Do not save
 
 Note: the nexusHome logo and palette (`#1a1a2e`, `#e2e8f0`, `#FCD34D`) do not change; the new "dynamic DNS"
 logo of 2026-12-23 is ovh-dyndns-client's (its own repository, PR #55).
+
+## Execution evidence
+**Date**: 2026-12-23
+**Files**:
+- `platform/frontend/src/components/InstallBanner.jsx` + `.module.css` — new: nudge's `action` notice (navy
+  tile, amber icon and Install, Close "Not now" moving focus to `main`); `sticky` in the app (under the header,
+  z 99, page colour behind the inset tile, `ResizeObserver` → `--install-banner-h`, written at mount too).
+  Renders the sheet.
+- `platform/frontend/src/components/InstallSheet.jsx` + `.module.css` — new: Mantine `Drawer` bottom, no `size`
+  prop, content `height: auto; max-height: 85dvh`, max 560 px; steps per platform with amber numbered circles and
+  lucide icons; the iOS note.
+- `components/AppLayout.jsx` (`<InstallBanner sticky />` before the Container, `AppShell.Main tabIndex={-1}`),
+  `components/AuthLayout.jsx` (`<InstallBanner />` between the brand row and `main`, `tabIndex={-1}`).
+- `styles/base.css` — `scroll-padding-top` while the sticky banner is there; no outline on the page's
+  programmatic focus.
+- `i18n/{en,es,gl}.json` — `install.*`.
+- Tests: `InstallBanner.test.jsx` (10), `InstallSheet.test.jsx` (5).
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | `make lint-frontend test-frontend build-frontend` | `docs/tasks/evidence/T049/frontend.txt` | PASS: 447 tests, coverage 99.87 % statements |
+| 2 | Look and placement | `docs/tasks/evidence/T049/banner.md`, `*.png`, `check.mjs` | PASS: sheet 212/839 px (Android) and 284/659 px (iPhone), fits its content; in the app scrolled 698 px the banner's top = header bottom = 56; `--install-banner-h` 78px, scroll padding 142px; 66 px tall at 360 px in en/es/gl; contrast 13.8:1 (text), 11.8:1 (button) |
+| 3 | `make e2e` | `docs/tasks/evidence/T049/e2e.txt` | PASS: 43 passed |
+
+### Decisions
+- The banner height is written at mount and on every resize (the jsdom `ResizeObserver` stub never calls back;
+  a real browser gets the same value either way).
+- In dark mode the navy tile sits close to the page colour, as nudge's does: kept exactly nudge's (the text and
+  the amber button carry it, contrast above).
+- The Install button is a plain `<button>` styled in the module, not Mantine's `Button`: the colours are fixed in
+  both schemes, outside the theme (the amber exception).
+
+## QA — APPROVED (round 1)
+
+**Date**: 2026-12-23
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | `make lint-frontend test-frontend build-frontend` (run 1) | `docs/tasks/evidence/T049/qa/frontend.txt` | FAIL: lint OK; 446/447, `FirmwareSection.test.jsx` "keeps the firmware on screen through a poll that hit a connection problem" threw an act() warning (the test T048 already tried to de-flake) |
+| 2 | That file alone, 5 times | `docs/tasks/evidence/T049/qa/firmware-section-rerun.txt` | PASS: 19/19 every run |
+| 3 | `make lint-frontend test-frontend build-frontend` (run 2) | `docs/tasks/evidence/T049/qa/frontend-run2.txt` | PASS: 447/447, coverage 99.87 % statements / 97.23 % branches, `src/components` 100 % lines, build OK |
+| 4 | `make e2e` (includes the working tree's new `install-banner.spec.js`) | `docs/tasks/evidence/T049/qa/e2e.txt` | PASS: 51 passed |
+| 5 | Browser check on the dev stack (Pixel 7 / iPhone 15 UAs on Chromium, light/dark), re-run by QA with extra probes | `docs/tasks/evidence/T049/qa/browser-run.txt`, `docs/tasks/evidence/T049/qa/shots/*.png` | PASS: same measures as the implementer's (sheets 212/839 and 284/659 px; sticky top 56 = header bottom; `--install-banner-h` 78px, scroll padding 142px; 66 px at 360 px in en/es/gl); tile `#1a1a2e`/`#e2e8f0`, radius 8px, title 600, Install 700 amber/navy 65×44, Close 44×44 "Not now"; Close → focus on `MAIN`, timestamp stored, gone after reload; desktop: no banner |
+| 6 | Contrast | `docs/tasks/evidence/T049/qa/browser-run.txt` | PASS: text 13.8:1, button 11.8:1 |
+| 7 | Screenshots vs nudge's look (navy inset tile, amber icon and CTA, sheet fitting its content, amber numbered steps) | `docs/tasks/evidence/T049/qa/shots/` | PASS |
+| 8 | Scope and code review (steps 1–5, files table, i18n en/es/gl, no TODOs, tests per concept) | `git diff` | PASS |
+
+### Observations (non-blocking)
+- `FirmwareSection.test.jsx` (connection-problems case) is still flaky under the full parallel suite (1 failure
+  in 2 full runs, 0 in 5 isolated runs). Not touched by T049 and not reproducible in isolation, but it can turn CI
+  red: worth a `/fix` (the act() warning comes from a late query update after the test's last assertion).
+- `InstallSheet.jsx:48` — the `?? STEPS.other` fallback for an unknown platform is the only uncovered branch.
+- `InstallBanner.jsx` — `Math.ceil(ref.current.offsetHeight)` is a no-op (`offsetHeight` is already an integer:
+  78.375 px measured, 78px written); `getBoundingClientRect().height` would give the ceil the plan intended. The
+  8 px of extra scroll padding absorbs the difference.
+- The banner unit test covers the iPhone sheet's name; its steps and note are covered in `InstallSheet.test.jsx`.
+- The working tree already holds T050 changes (e2e spec, docs, CHANGELOG, skill); they were not reviewed here.

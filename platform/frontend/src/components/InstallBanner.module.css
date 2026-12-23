@@ -1,0 +1,110 @@
+/* nudge's install notice (its Notice `action` tone): a navy tile with rounded corners, an amber icon and
+   an amber action, inset on the content column. The tile keeps the logo's own colours in both schemes,
+   like the logo. */
+.slot {
+  box-sizing: border-box;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 8px 16px 0;
+}
+
+/* Inside the app: under the fixed header, above the page, below the header and the bottom bar (z 100).
+   The page colour behind the inset tile keeps content from scrolling through its margins. */
+.sticky {
+  position: sticky;
+  top: var(--app-shell-header-offset, 56px);
+  z-index: 99;
+  max-width: none;
+  padding-inline: max(16px, calc((100% - 1080px) / 2 + 16px));
+  padding-bottom: 4px;
+  background: var(--mantine-color-body);
+}
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 8px 8px 12px;
+  border-radius: var(--mantine-radius-md);
+  background: #1a1a2e;
+  color: #e2e8f0;
+  font-size: var(--mantine-font-size-sm);
+}
+
+.icon {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  color: #fcd34d;
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.3;
+}
+
+.title {
+  font-weight: 600;
+}
+
+.detail {
+  font-size: var(--mantine-font-size-xs);
+}
+
+.cta {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--mantine-radius-sm);
+  background: #fcd34d;
+  color: #1a1a2e;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.close {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--mantine-radius-sm);
+  background: transparent;
+  color: #e2e8f0;
+  cursor: pointer;
+}
+
+.cta:hover {
+  background: #fde68a;
+}
+
+.close:hover {
+  background: rgb(226 232 240 / 0.12);
+}
+
+.cta:focus-visible,
+.close:focus-visible {
+  outline: 2px solid #fcd34d;
+  outline-offset: 2px;
+}
+
+/* 320 px with a larger text size: tighter, so the message keeps its line in every language. */
+@media (max-width: 22rem) {
+  .banner {
+    gap: 6px;
+    padding-left: 8px;
+  }
+
+  .cta {
+    padding: 0 10px;
+  }
+}

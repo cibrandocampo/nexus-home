@@ -75,6 +75,28 @@
     "hint": "Check this device's network, or whether the NAS is on. It will come back by itself.",
     "retrying": "Trying again…"
   },
+  "install": {
+    "region": "Install the app",
+    "title": "Install nexusHome",
+    "detail": "Opens like an app, from your home screen",
+    "cta": "Install",
+    "close": "Not now",
+    "sheet": {
+      "titleIos": "Add nexusHome to your home screen",
+      "title": "Install nexusHome",
+      "subtitle": "It installs from the browser, no app store needed.",
+      "ios1": "Tap Share (in Safari it may be under ⋯)",
+      "ios2": "Tap Add to Home Screen (scroll or tap View More if it is not there)",
+      "ios3": "Keep Open as Web App on and tap Add",
+      "iosNote": "The installed app signs in on its own: Safari's session is not shared.",
+      "menu": "Open the browser menu",
+      "android2": "Tap Install app (or Add to Home screen → Install)",
+      "firefox2": "Tap Install",
+      "menuOther": "Open your browser menu",
+      "other2": "Tap Add to Home Screen or Install",
+      "confirm": "Confirm"
+    }
+  },
   "errors": {
     "title": "Something went wrong",
     "generic": "Unexpected error. Please try again.",

@@ -3,10 +3,12 @@ import { Box, Group, Stack } from '@mantine/core';
 import { BrandMark } from './BrandMark';
 import classes from './AuthLayout.module.css';
 import { ColorSchemeMenu } from './ColorSchemeMenu';
+import { InstallBanner } from './InstallBanner';
 import { LanguageMenu } from './LanguageMenu';
 
 // Screens before the app (login, welcome, waiting): a narrow, left-aligned column on the page
-// background, the brand at the top, the preferences in a quiet corner. No card.
+// background, the brand at the top, the preferences in a quiet corner. No card. On a phone browser
+// the install banner sits below the brand.
 export function AuthLayout({ children }) {
   return (
     <Box className={classes.page}>
@@ -17,7 +19,8 @@ export function AuthLayout({ children }) {
           <ColorSchemeMenu />
         </Group>
       </Group>
-      <Stack component="main" className={classes.column}>
+      <InstallBanner />
+      <Stack component="main" tabIndex={-1} className={classes.column}>
         {children}
       </Stack>
     </Box>
