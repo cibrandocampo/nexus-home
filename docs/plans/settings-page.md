@@ -65,14 +65,13 @@ with any other revision is not recorded).
 
 ### API (admins only)
 
-- `GET /api/settings/devices` → `{scan_ranges: [..], device_base_url, push_blocked, boards, updated_at}`; `boards` counts them by what
-  they do with the address: `sending`, `checking`, `failing`, `elsewhere`, `offline`.
+- `GET /api/settings/devices` → `{scan_ranges: [..], device_base_url, address_problem, boards, updated_at}`; `boards` lists each one with what
+  it does with the address: `sending`, `checking`, `failing`, `elsewhere`, `refused` (the token), `polled` (old firmware), `off`, `offline`.
 - `PATCH /api/settings/devices` with only the field being changed, under the row's lock, so that two admins editing different rows do not
   undo each other.
   - `scan_ranges`: 1 or more IPv4 ranges or addresses, 1024 addresses in all. Errors `invalid_scan_ranges`, `scan_too_large`.
-  - `device_base_url`: `http://<IPv4>[:<port>]`, port 1–65535; `10.1.0.10:9100` is accepted and completed, and the form always shows the
-    port. The address must be in a private network (10/8, 172.16/12, 192.168/16): **each push carries the board's access token, which
-    opens the door**, so a typo must not send it to the Internet. A name, `https` or a path: 422. Empty turns off updates and push.
+  - `device_base_url`: `http://<IPv4>:<port>`, port 1–65535; `10.1.0.10:9100` is accepted and completed. The address must be in a private network (10/8, 172.16/12, 192.168/16): **each push carries the board's access token, which
+    opens the door**, so a typo must not send it to the Internet. Anything else: 422 `invalid_device_address` with a `reason`. Empty turns off updates and push.
 - `GET /api/system/status` gains `devices.push_failing`; its `admin` block goes once the page no longer uses it.
 - `GET /api/devices/scan-ranges` stays: the Devices page uses it.
 
@@ -93,7 +92,8 @@ So a new address has to prove itself:
    a new revision too, so a new URL, and the firmware pushes to a new URL at once.
 3. After saving, every poller is woken. A poller provisions the board when the revision is not its `hub_evaluated`: that covers restarts,
    offline boards, lost answers and a second change made meanwhile. A board that already holds the current URL but is not confirmed (it was
-   removed and added again) would not push until its door moves: it gets an empty `hub_url` and then the URL again, once per pause.
+   removed and added again) would not push until its door moves: it gets an empty `hub_url` and then the URL again, once per revision and only
+   if it says that its pushes work (a failing board retries by itself, and each write costs flash).
 4. **The board is confirmed when a push arrives with the current revision**, noted right after the push is authenticated, before any early
    answer (an update running, a restart to look into). A push still on its way to the old address carries the old revision and proves
    nothing. What the board says about its own pushes is not enough: any server answering 2xx looks fine to it.
@@ -101,13 +101,12 @@ So a new address has to prove itself:
    the pauses below, to notice that another platform took it. After 30 s the row shows it as a problem, whatever the board says.
 6. **A firmware update is refused** (`409 device_base_url_unconfirmed`) for a board that pushes here and has not confirmed the current
    revision. A board that cannot confirm it (firmware before 2.1.0, or pushing to another platform) can be updated once any other board
-   has; if none has, only with an explicit field in the request, which the page sends after a warning. With a name as the address, the
-   answer is that it needs an IP address.
+   has; if none has, only with an explicit field in the request, which the page sends after a warning.
 7. The row says it as it happens: "Checking: 1 board", "1 of 1 boards send their state", or "1 board cannot reach this address".
 
 **Revision 0 is the address that came from `.env`**: its URL has no `/r/0`, it is today's, and it needs no confirmation. So updating the
 platform to 1.5.0 writes nothing on any board. The old route keeps working. "Sending" rests there on the board's own word, as today, and a
-firmware update is refused while a board that should push here says that its pushes fail. The first write on a new board is retried too.
+firmware update is refused while a board that should push here reports 3 failed pushes in a row. The first write on a new board is retried too.
 
 Failed writes are tried again after 5 s, 10 s, 20 s… up to 5 minutes. Only `400 invalid_hub_url` stops them until the address changes: a
 refused token or a board in setup mode can be fixed. Only the first failure of a run is recorded in the commands table.
@@ -201,3 +200,7 @@ keeps today's URL, so that an upgrade does not write on the boards.
 Round 3 (2026-12-24), on the revision: revision 0 holds; two narrow objections, both fixed as the refuter proposed, who would then answer
 HOLDS. Revisions could repeat after a downgrade (now the time of the save, and only the current one is recorded), and a board that already
 held the current URL was never asked to prove it (now it is).
+
+The tasks were refuted too (2026-12-24): eight objections, all in T070 to T072 and all accepted. The ones that changed this plan: the empty-then-URL
+step at most once per revision (it would have written on a board about 576 times a day while an address was wrong), one failed push refuses no
+update, and no problem on show when there is no address.
