@@ -6,6 +6,7 @@ export const ENTITIES = [
     device_class: 'garage',
     state: 'door.state',
     commands: ['open', 'close', 'stop', 'toggle'],
+    pin_commands: ['open', 'toggle'],
   },
   { id: 'light', type: 'light', state: 'light.state', commands: ['on', 'off', 'toggle'] },
   {

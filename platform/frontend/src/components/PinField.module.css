@@ -1,0 +1,5 @@
+.input {
+  max-width: 9rem;
+  letter-spacing: 0.5em;
+  -webkit-text-security: disc;
+}

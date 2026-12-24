@@ -13,10 +13,12 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth import pin as pins
 from app.core.errors import AppError
 from app.devices import poller
 from app.devices.bus import StateChanged, bus
 from app.devices.client import DeviceError
+from app.devices.drivers import commands_of, pin_commands
 from app.devices.models import Device, DeviceCommand, DeviceEvent
 from app.devices.service import client_for, get_device, settle_token
 from app.devices.state import received, store_state
@@ -62,12 +64,13 @@ EXPECTS: dict[tuple[str, str], tuple[set[str], set[str]]] = {
 MAX_CREDITS = 3
 
 
-def find_command(device: Device, entity: str, command: str) -> None:
+def find_command(device: Device, entity: str, command: str) -> dict[str, Any]:
+    """The entity, when it has that command."""
     for e in device.entities:
         if e.get("id") == entity:
-            if command not in (e.get("commands") or []):
+            if command not in commands_of(e):
                 raise COMMAND_NOT_FOUND
-            return
+            return e
     raise ENTITY_NOT_FOUND
 
 
@@ -92,7 +95,9 @@ async def send(
     db: AsyncSession, device_pk: int, entity: str, command: str, params: dict[str, Any], user: User
 ) -> dict[str, Any]:
     device = await get_device(db, device_pk)
-    find_command(device, entity, command)
+    found = find_command(device, entity, command)
+    params = dict(params)
+    pin = params.pop("pin", None)  # never stored, sent to the board or logged
     if set(params) - PARAMS.get((entity, command), set()):
         raise INVALID_PARAMS
     row = DeviceCommand(
@@ -106,6 +111,11 @@ async def send(
     if not device.online:
         await _record(db, row, OFFLINE.code, None)
         raise OFFLINE
+    if command in pin_commands(found):
+        refusal = await pins.check(db, user.id, pin)
+        if refusal is not None:
+            await _record(db, row, refusal.code, None)  # with the failure it counted
+            raise refusal
     await settle_token(db, device)  # after an unconfirmed rotation: use the token the board has
     try:
         answer = await client_for(device).post(f"{entity}/{command}", params or None)

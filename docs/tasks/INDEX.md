@@ -182,3 +182,16 @@ Plan: [docs/plans/board-time.md](../plans/board-time.md) · Branch: `feat/board-
 T055 ─┬─► T057 ─► T058 ─┬─► T059 ─────────────────┬─► T063 ─► T065 ─► T064
 T056 ─┘                 └─► T060 ─► T061 ─► T062 ─┘
 ```
+
+## Series T066–T068 — PIN to open the door
+Plan: [docs/plans/door-open-pin.md](../plans/door-open-pin.md) · Branch: `feat/door-open-pin`
+
+| ID | Title | Depends on | Status | QA |
+|----|-------|------------|--------|----|
+| T066 | Door PIN: storage, API and the check before opening | T054 | Completed | Approved |
+| T067 | Door PIN: opening, creating and changing it in the web | T066 | Completed | Approved |
+| T068 | Door PIN: end to end and docs | T067 | Completed | Approved |
+
+```
+T066 ─► T067 ─► T068
+```

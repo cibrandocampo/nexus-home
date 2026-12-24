@@ -388,6 +388,50 @@
       }
     }
   },
+  "pin": {
+    "title": "PIN to open the door",
+    "label": "PIN",
+    "ask": "Enter your PIN. The door opens with the fourth digit.",
+    "askSaved": "PIN saved. Enter it to open the door: it opens with the fourth digit.",
+    "wrong_one": "Wrong PIN. {{count}} attempt left.",
+    "wrong_other": "Wrong PIN. {{count}} attempts left.",
+    "mayBeMoving": "Connection lost: the door may be moving. Check it before you try again.",
+    "forgot": "Change my PIN",
+    "create": "Create",
+    "change": "Change",
+    "save": "Save PIN",
+    "saved": "PIN saved.",
+    "state": {
+      "none": "You need one to open the door from the app.",
+      "set": "Asked every time you open the door from the app.",
+      "blocked": "Blocked after too many wrong attempts. Change it to open the door again."
+    },
+    "intro": {
+      "none": "Create a PIN of 4 digits. You will enter it every time you open the door.",
+      "set": "Choose a new PIN of 4 digits.",
+      "blocked": "Your PIN is blocked after too many wrong attempts. Choose a new one of 4 digits."
+    },
+    "choose": "Enter the new PIN",
+    "repeat": "Enter it again",
+    "new": "New PIN",
+    "newAgain": "New PIN again",
+    "different": "The two PINs are not the same. Start again.",
+    "proof": {
+      "password": "Enter your password to change the PIN.",
+      "passwordLabel": "Password",
+      "code": "To change the PIN we send a code to {{email}}.",
+      "codeSent": "We have sent a code to {{email}}. It is valid for 10 minutes.",
+      "codeLabel": "Code",
+      "send": "Send me a code",
+      "sendAgain": "Send another"
+    },
+    "errors": {
+      "invalid_credentials": "That is not correct. Check it and try again.",
+      "locked": "Too many failed attempts. Try again in 15 minutes.",
+      "email_not_configured": "Email is not set up on this platform. Ask an administrator, who can give your account a password.",
+      "method_mismatch": "Your sign-in method has changed. Reload the page and try again."
+    }
+  },
   "light": {
     "on": "Light on",
     "off": "Light off",

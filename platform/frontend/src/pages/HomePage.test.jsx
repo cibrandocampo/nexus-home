@@ -66,31 +66,31 @@ describe('dashboard', () => {
     let sent = 0;
     server.use(
       withSession(),
-      http.post('/api/devices/1/entities/door/open', () => {
+      http.post('/api/devices/1/entities/door/close', () => {
         sent += 1;
         return HttpResponse.json({
           result: 'ok',
           state: makeDevice({
-            state: { door: { state: 'opening', moving: true, last_source: 'api', since_s: 0 } },
+            state: { door: { state: 'closing', moving: true, last_source: 'api', since_s: 0 } },
           }).state,
         });
       }),
     );
-    showDevices(makeDevice());
+    showDevices(makeDevice({ state: { door: { state: 'open', stopped: 'none' } } }));
     renderWithProviders(<AppRoutes />);
 
-    await userEvent.click((await card()).getByRole('button', { name: 'Open' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Open the door of Garage?' });
+    await userEvent.click((await card()).getByRole('button', { name: 'Close' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Close the door of Garage?' });
     expect(within(dialog).getByText('The door is the house entrance.')).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(sent).toBe(0);
 
-    await userEvent.click((await card()).getByRole('button', { name: 'Open' }));
+    await userEvent.click((await card()).getByRole('button', { name: 'Close' }));
     await userEvent.click(
-      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Open the door' }),
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Close the door' }),
     );
-    expect(await (await card()).findByText('Opening')).toBeInTheDocument();
+    expect(await (await card()).findByText('Closing')).toBeInTheDocument();
     expect(sent).toBe(1);
   });
 

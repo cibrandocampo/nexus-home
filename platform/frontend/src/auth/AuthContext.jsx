@@ -138,6 +138,12 @@ export function AuthProvider({ children }) {
       return session;
     };
 
+    // Creates or changes the PIN that opens doors.
+    const savePin = async (body) => setUser(await api('/auth/pin', { method: 'PUT', body }));
+    const sendPinCode = () => api('/auth/pin/code', { method: 'POST' });
+    // What a refused command said about it.
+    const markPin = (pin) => setUser((current) => ({ ...current, pin }));
+
     const logout = async () => {
       try {
         await api('/auth/logout', { method: 'POST' });
@@ -156,6 +162,9 @@ export function AuthProvider({ children }) {
       loginVerify,
       updateProfile,
       changePassword,
+      savePin,
+      sendPinCode,
+      markPin,
       logout,
     };
   }, [user, status, signIn, signOut, navigate]);

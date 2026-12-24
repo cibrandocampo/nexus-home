@@ -5,6 +5,8 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
+from app.core.types import Pin
+from app.devices.drivers import pin_commands
 from app.devices.scan import parse_range
 
 # An IPv4 address or a hostname, with an optional port (the simulators in the dev stack).
@@ -56,6 +58,12 @@ class DeviceOut(BaseModel):
     push_state: str | None  # the board's view of its pushes: off, ok, failing
     push_target: str  # where its hub_url points: own (this platform), elsewhere, none
     created_at: datetime
+
+    @field_validator("entities")
+    @classmethod
+    def _pin_commands(cls, entities: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        # The platform's rule, whatever the board says; on copies, these are the stored ones.
+        return [{**e, "pin_commands": pin_commands(e)} for e in entities]
 
 
 class DevicePage(BaseModel):
@@ -132,6 +140,8 @@ class CommandIn(BaseModel):
 
     # light/on only: seconds, 0 = no timer (the board's range).
     duration: int | None = Field(default=None, ge=0, le=86_400, strict=True)
+    # The user's, for the commands that open a door; the others ignore it.
+    pin: Pin | None = None
 
 
 class CommandOut(BaseModel):

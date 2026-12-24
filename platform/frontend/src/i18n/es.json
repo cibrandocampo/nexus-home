@@ -388,6 +388,50 @@
       }
     }
   },
+  "pin": {
+    "title": "PIN para abrir la puerta",
+    "label": "PIN",
+    "ask": "Escribe tu PIN. La puerta se abre con la cuarta cifra.",
+    "askSaved": "PIN guardado. Escríbelo para abrir la puerta: se abre con la cuarta cifra.",
+    "wrong_one": "PIN incorrecto. Queda {{count}} intento.",
+    "wrong_other": "PIN incorrecto. Quedan {{count}} intentos.",
+    "mayBeMoving": "Se ha perdido la conexión: puede que la puerta se esté moviendo. Compruébalo antes de volver a intentarlo.",
+    "forgot": "Cambiar mi PIN",
+    "create": "Crear",
+    "change": "Cambiar",
+    "save": "Guardar PIN",
+    "saved": "PIN guardado.",
+    "state": {
+      "none": "Lo necesitas para abrir la puerta desde la aplicación.",
+      "set": "Se pide cada vez que abres la puerta desde la aplicación.",
+      "blocked": "Bloqueado por demasiados intentos fallidos. Cámbialo para volver a abrir la puerta."
+    },
+    "intro": {
+      "none": "Crea un PIN de 4 cifras. Lo escribirás cada vez que abras la puerta.",
+      "set": "Elige un PIN nuevo de 4 cifras.",
+      "blocked": "Tu PIN está bloqueado por demasiados intentos fallidos. Elige uno nuevo de 4 cifras."
+    },
+    "choose": "Escribe el PIN nuevo",
+    "repeat": "Escríbelo otra vez",
+    "new": "PIN nuevo",
+    "newAgain": "PIN nuevo otra vez",
+    "different": "Los dos PIN no coinciden. Empieza de nuevo.",
+    "proof": {
+      "password": "Escribe tu contraseña para cambiar el PIN.",
+      "passwordLabel": "Contraseña",
+      "code": "Para cambiar el PIN enviamos un código a {{email}}.",
+      "codeSent": "Hemos enviado un código a {{email}}. Es válido durante 10 minutos.",
+      "codeLabel": "Código",
+      "send": "Enviarme un código",
+      "sendAgain": "Enviar otro"
+    },
+    "errors": {
+      "invalid_credentials": "No es correcto. Revísalo y vuelve a intentarlo.",
+      "locked": "Demasiados intentos fallidos. Vuelve a intentarlo en 15 minutos.",
+      "email_not_configured": "El correo no está configurado en esta plataforma. Pide ayuda a un administrador, que puede ponerle una contraseña a tu cuenta.",
+      "method_mismatch": "Tu forma de entrar ha cambiado. Recarga la página y vuelve a intentarlo."
+    }
+  },
   "light": {
     "on": "Luz encendida",
     "off": "Luz apagada",

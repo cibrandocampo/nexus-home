@@ -24,6 +24,7 @@ import { useTranslation } from 'react-i18next';
 
 import { notifyError } from '../api/queryClient';
 import { useAuth } from '../auth/useAuth';
+import { PinSetup } from '../devices/PinSetup';
 import { LANGUAGE_NAMES, LANGUAGES } from '../i18n';
 import { TimeZonePicker } from '../components/TimeZonePicker';
 import { browserTimeZone } from '../timeZones';
@@ -226,6 +227,41 @@ function Identity() {
   );
 }
 
+// The PIN asked before opening a door, for the accounts that see the doors.
+function DoorPin() {
+  const { t } = useTranslation();
+  const { user } = useAuth();
+  const [opened, dialog] = useDisclosure(false);
+  const action = t(user.pin === 'none' ? 'pin.create' : 'pin.change');
+
+  return (
+    <section className={classes.section}>
+      <Group justify="space-between" wrap="nowrap">
+        <div>
+          <Title order={2} size="h3">
+            {t('pin.title')}
+          </Title>
+          <Text c="dimmed" size="sm">
+            {t(`pin.state.${user.pin}`)}
+          </Text>
+        </div>
+        <Button variant="default" onClick={dialog.open} className={classes.action}>
+          {action}
+        </Button>
+      </Group>
+      <ProfileDialog opened={opened} onClose={dialog.close} title={t('pin.title')}>
+        <PinSetup
+          onCancel={dialog.close}
+          onDone={() => {
+            notifications.show({ color: 'teal', message: t('pin.saved') });
+            dialog.close();
+          }}
+        />
+      </ProfileDialog>
+    </section>
+  );
+}
+
 // One preference: its name over a full-width control. Every control has the same size.
 function Preference({ id, label, children }) {
   return (
@@ -299,11 +335,13 @@ function Preferences() {
 
 export function ProfilePage() {
   const { t } = useTranslation();
+  const { user } = useAuth();
 
   return (
     <Stack gap="xl" maw={560} w="100%" mx="auto">
       <Title order={1}>{t('profile.title')}</Title>
       <Identity />
+      {user.role !== 'none' && <DoorPin />}
       <Preferences />
     </Stack>
   );
