@@ -2,6 +2,10 @@
 
 Status: approved by the user on 2026-12-24.
 
+> **Implemented** (2026-12-24, T055–T065, `feat/board-time`). Deviations and additions: the network list is sent in parts to free RAM
+> (T065, asked by the user); after a firmware update the platform reads the board at once (found on the bench, T063). Not released:
+> the steps are in the garage's `NEXT_SESSION.md`. Still open: a power cut and `/health` in setup mode on the bench board, and production.
+
 ## Context
 
 The garage board has no clock. Everything its API reports is relative to a 100 Hz tick counter that runs
