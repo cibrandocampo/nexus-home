@@ -80,6 +80,7 @@ def create_app() -> FastAPI:
     app.include_router(email_settings_router, prefix="/api")
     app.include_router(network_router, prefix="/api")
     app.include_router(device_push.router, prefix="/api")  # before /devices/{device_pk}
+    app.include_router(device_push.through_router)
     app.include_router(devices_router, prefix="/api")
     app.include_router(events_router, prefix="/api")
     app.include_router(firmware_router, prefix="/api")

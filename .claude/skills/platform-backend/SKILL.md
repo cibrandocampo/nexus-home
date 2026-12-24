@@ -96,6 +96,9 @@ Two loops, both started in the lifespan:
   (`received()`, taken as soon as the answer is here), say whether it is newer. Never a clock or an uptime: they drift, and a
   rule on them froze the state on 2026-12-23. Another run of the board is stored only by who read its `/info` (`new_boot`);
   anyone else gets `suspect` and wakes the poller.
+- `devices/link.py`: what each board does with the address it must push to, and what its poller remembers
+  between tries (in memory, per saved address). `provision.py` writes the address: pauses of 5 s to 300 s,
+  at most one forced push per address (each write costs flash and an entry of the board's log).
 
 Anything else needs a queue — ask first.
 

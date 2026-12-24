@@ -8,12 +8,14 @@ from typing import Annotated, Self
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.deps import RequireAdmin
 from app.core.db import get_session
 from app.core.errors import AppError
-from app.devices import network, scan
+from app.devices import link, network, poller, scan
+from app.devices.models import Device
 from app.devices.network import SCHEME, NetworkConfig
 
 log = logging.getLogger(__name__)
@@ -62,25 +64,35 @@ class NetworkIn(BaseModel):
         return self
 
 
+class BoardOut(BaseModel):
+    id: int
+    name: str
+    # offline, off, polled, refused, elsewhere, failing, checking or sending (link.status)
+    status: str
+
+
 class NetworkOut(BaseModel):
     scan_ranges: list[str]
     device_base_url: str | None
     address_problem: str | None  # device_base_url_missing, _not_ipv4 or _not_private
+    boards: list[BoardOut]
     updated_at: datetime | None
 
 
-def _out(config: NetworkConfig) -> NetworkOut:
+async def _out(db: AsyncSession, config: NetworkConfig) -> NetworkOut:
+    devices = await db.scalars(select(Device).order_by(Device.name, Device.id))
     return NetworkOut(
         scan_ranges=list(config.scan_ranges),
         device_base_url=config.base_url or None,
         address_problem=config.address_problem,
+        boards=[BoardOut(id=d.id, name=d.name, status=link.status(d, config)) for d in devices],
         updated_at=config.updated_at,
     )
 
 
 @router.get("")
 async def read(_: RequireAdmin, db: Db) -> NetworkOut:
-    return _out(await network.load(db))
+    return await _out(db, await network.load(db))
 
 
 @router.patch("")
@@ -93,4 +105,6 @@ async def change(body: NetworkIn, admin: RequireAdmin, db: Db) -> NetworkOut:
         db, scan_ranges=body.scan_ranges, base_url=address, user_id=admin_id
     )
     log.info("Device network settings saved by user %s", admin_id)
-    return _out(config)
+    if address is not None:
+        poller.wake_all()
+    return await _out(db, config)

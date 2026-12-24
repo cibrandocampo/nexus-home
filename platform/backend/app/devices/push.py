@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import ratelimit
 from app.core.db import get_session, get_sessionmaker
 from app.core.errors import AppError
-from app.devices import poller
+from app.devices import network, poller
 from app.devices.bus import StateChanged, WentOnline, bus
 from app.devices.client import storable
 from app.devices.crypto import decrypt_token
@@ -71,8 +71,12 @@ def reset() -> None:
 
 
 async def push_url(config: NetworkConfig) -> str | None:
-    """Where the boards push to; None while no address is set."""
-    return f"{config.base_url}/api/devices/push/{await instance_id()}" if config.base_url else None
+    """Where the boards push to; None while no address is set. From the first saved address on, its
+    revision goes in front, so that a push tells which one it came through."""
+    if not config.base_url:
+        return None
+    through = f"/r/{config.revision}" if config.revision else ""
+    return f"{config.base_url}{through}/api/devices/push/{await instance_id()}"
 
 
 def is_own(hub_url: str, instance: str) -> bool:
@@ -81,6 +85,7 @@ def is_own(hub_url: str, instance: str) -> bool:
 
 
 router = APIRouter(prefix="/devices/push", tags=["devices"])
+through_router = APIRouter(tags=["devices"])  # outside /api: the address of a board starts with it
 
 Db = Annotated[AsyncSession, Depends(get_session)]
 InstancePath = Annotated[str, Path(max_length=64)]
@@ -181,8 +186,30 @@ def _check_clock(device: Device, state: dict[str, Any], now: datetime) -> None:
     log.warning("The clock of device %s is %+.0f s off", device.device_id, off_s)
 
 
+async def _confirm(db: AsyncSession, device: Device, revision: int) -> None:
+    """The board reached this platform through the current address. Committed on its own: the push
+    may still end without storing anything."""
+    if revision != device.hub_confirmed and revision == (await network.load(db)).revision:
+        device.hub_confirmed = revision
+        await db.commit()
+        log.info("Device %s reached this platform at its new address", device.device_id)
+
+
+@through_router.post("/r/{revision}/api/devices/push/{instance}", status_code=204)
+async def receive_push_through(
+    revision: int, instance: InstancePath, request: Request, db: Db
+) -> Response:
+    return await _receive(instance, request, db, revision)
+
+
 @router.post("/{instance}", status_code=204)
 async def receive_push(instance: InstancePath, request: Request, db: Db) -> Response:
+    return await _receive(instance, request, db, None)
+
+
+async def _receive(
+    instance: str, request: Request, db: AsyncSession, revision: int | None
+) -> Response:
     if not hmac.compare_digest(instance.encode(), (await instance_id()).encode()):
         raise NOT_FOUND
     ip = ratelimit.client_ip(request)
@@ -194,6 +221,8 @@ async def receive_push(instance: InstancePath, request: Request, db: Db) -> Resp
         log.warning("Refused a push for device %s from %s", device_id, ip)
         raise UNAUTHORIZED
     ratelimit.PUSH_DEVICE.hit(str(device.id))
+    if revision is not None:
+        await _confirm(db, device, revision)
     if is_updating(device.id):  # flashing and restarting: the update follows the board itself
         return Response(status_code=202)
     _check_clock(device, state, now)
@@ -213,4 +242,8 @@ async def receive_push(instance: InstancePath, request: Request, db: Db) -> Resp
     await db.commit()
     for event in events:
         bus.publish(event)
+    if stored is not None and stored.accepted and device.push_state != "ok":
+        # The board wrote this before knowing that the push would arrive: read it again, or the
+        # failure would stay on show until the next heartbeat.
+        poller.wake(device.id)
     return Response(status_code=204)

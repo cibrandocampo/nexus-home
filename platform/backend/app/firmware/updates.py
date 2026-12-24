@@ -26,11 +26,12 @@ from app.core import ratelimit
 from app.core.db import get_session, get_sessionmaker
 from app.core.errors import AppError
 from app.core.types import IdPath
-from app.devices import network, poller, updating
+from app.devices import link, network, poller, updating
 from app.devices.bus import UpdateFinished, UpdateStarted, bus
 from app.devices.client import DeviceClient, DeviceError
 from app.devices.events import user_name
 from app.devices.models import Device
+from app.devices.network import NetworkConfig
 from app.devices.schemas import Ref
 from app.devices.service import apply_info, check_info, device_token, get_device, settle_token
 from app.devices.state import boot_id
@@ -149,10 +150,43 @@ async def _pick(
     return min(files, key=lambda f: f.source is not Source.release)
 
 
+async def _check_address(
+    db: AsyncSession, device: Device, config: NetworkConfig, accepted: bool
+) -> None:
+    """A board told to download from an address it cannot reach may hang until its power is cut: 409
+    unless the address is proved: by this board when it should push here, by any other when it
+    cannot prove anything (no push, or another platform's). `accepted`: an admin takes the risk."""
+    if config.push_blocked:  # an imported name: nothing pushes, so nothing can prove it
+        return
+    if link.expected(device, config):
+        if not link.confirmed(device, config) or link.fails(device):
+            raise _unconfirmed(can_accept=False)
+    elif config.revision and not accepted:
+        proved = select(Device.id).where(Device.hub_confirmed == config.revision).limit(1)
+        if await db.scalar(proved) is None:
+            raise _unconfirmed(can_accept=True)
+
+
+def _unconfirmed(*, can_accept: bool) -> AppError:
+    return AppError(
+        409,
+        "device_base_url_unconfirmed",
+        "Not known yet whether the device reaches this platform at its address",
+        extra={"can_accept": can_accept},
+    )
+
+
 async def start(
-    db: AsyncSession, device_pk: int, version: str, source: Source | None, user: User
+    db: AsyncSession,
+    device_pk: int,
+    version: str,
+    source: Source | None,
+    user: User,
+    *,
+    unconfirmed_address: bool = False,
 ) -> UpdateOut:
-    base = (await network.load(db)).base_url
+    config = await network.load(db)
+    base = config.base_url
     device = await get_device(db, device_pk)
     if not base:
         raise BASE_URL_MISSING
@@ -160,6 +194,7 @@ async def start(
     updating.ensure_idle(device.id)
     if not device.online:
         raise OFFLINE
+    await _check_address(db, device, config, unconfirmed_address)
     await settle_token(db, device)  # after an unconfirmed rotation: the token the board has
     updating.claim(device.id)  # 409 if another request claimed it meanwhile
     try:
@@ -334,4 +369,11 @@ async def get_firmware(device_pk: IdPath, user: RequireUser, db: Db) -> DeviceFi
 @router.post("/{device_pk}/firmware", status_code=202)
 async def install(device_pk: IdPath, body: UpdateIn, admin: RequireAdmin, db: Db) -> UpdateOut:
     ratelimit.FIRMWARE_UPDATE_USER.hit(str(admin.id))
-    return await start(db, device_pk, body.version, body.source, admin)
+    return await start(
+        db,
+        device_pk,
+        body.version,
+        body.source,
+        admin,
+        unconfirmed_address=body.unconfirmed_address,
+    )

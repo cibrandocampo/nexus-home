@@ -57,6 +57,7 @@ class DeviceOut(BaseModel):
     push_capable: bool  # firmware that pushes its state (2.1.0+)
     push_state: str | None  # the board's view of its pushes: off, ok, failing
     push_target: str  # where its hub_url points: own (this platform), elsewhere, none
+    push_confirmed: bool = False  # it has reached this platform through the current address
     created_at: datetime
 
     @field_validator("entities")

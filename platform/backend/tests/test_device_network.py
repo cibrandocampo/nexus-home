@@ -101,6 +101,7 @@ async def test_without_anything_stored(client, as_admin):
         "scan_ranges": [],
         "device_base_url": None,
         "address_problem": "device_base_url_missing",
+        "boards": [],
         "updated_at": None,
     }
 

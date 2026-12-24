@@ -12,6 +12,7 @@ from app.core.security import create_access_token
 from app.devices import poller, provision, push, updating
 from app.devices.crypto import encrypt_token
 from app.devices.models import Device, DeviceCommand
+from app.devices.network import NetworkConfig
 from app.devices.poller import DevicePoller, interval
 from app.users.models import Role
 from tests.fakeboard import BOOT_2, ENTITIES, FakeBoard, error, garage_state
@@ -105,7 +106,8 @@ def test_interval(capable, state, target, heartbeat):
     device = Device(push_capable=capable, push_state=state, push_target=target)
     settings = get_settings()
 
-    assert interval(device) == (settings.heartbeat_s if heartbeat else settings.poll_interval_s)
+    expected = settings.heartbeat_s if heartbeat else settings.poll_interval_s
+    assert interval(device, NetworkConfig(base_url=BASE)) == expected
 
 
 async def test_a_pushing_board_is_read_at_the_heartbeat(device, board):

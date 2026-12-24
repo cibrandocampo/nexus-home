@@ -11,9 +11,11 @@ from app.auth.deps import RequireAdmin, RequireUser
 from app.core import ratelimit
 from app.core.db import get_session
 from app.core.types import MAX_DB_INT, NO_NUL, IdPath
-from app.devices import commands, events, network, poller, provision, scan, service
+from app.devices import commands, events, link, network, poller, provision, scan, service
 from app.devices import settings as device_settings
 from app.devices.client import DeviceError
+from app.devices.models import Device
+from app.devices.network import NetworkConfig
 from app.devices.schemas import (
     CommandIn,
     CommandOut,
@@ -33,6 +35,12 @@ router = APIRouter(prefix="/devices", tags=["devices"])
 Db = Annotated[AsyncSession, Depends(get_session)]
 
 
+def _out(device: Device, config: NetworkConfig) -> DeviceOut:
+    answer = DeviceOut.model_validate(device)
+    answer.push_confirmed = link.confirmed(device, config)
+    return answer
+
+
 @router.get("")
 async def list_devices(
     user: RequireUser,
@@ -41,10 +49,9 @@ async def list_devices(
     page: Annotated[int, Query(ge=1, le=100_000)] = 1,
     size: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> DevicePage:
+    config = await network.load(db)
     devices, total = await service.list_devices(db, q=q, page=page, size=size)
-    return DevicePage(
-        items=[DeviceOut.model_validate(d) for d in devices], total=total, page=page, size=size
-    )
+    return DevicePage(items=[_out(d, config) for d in devices], total=total, page=page, size=size)
 
 
 @router.post("", status_code=201)
@@ -53,7 +60,7 @@ async def add_device(body: DeviceCreate, admin: RequireAdmin, db: Db) -> DeviceO
     ratelimit.DEVICE_ADD_USER.hit(str(admin.id))
     device = await service.add_device(db, body.host, body.token)
     poller.notify()  # start polling it now
-    return DeviceOut.model_validate(device)
+    return _out(device, await network.load(db))
 
 
 # Before /{device_pk}: these paths would otherwise match it and fail as a non-integer id.
@@ -74,7 +81,7 @@ async def scan_network(admin: RequireAdmin, db: Db, body: ScanRequest | None = N
 
 @router.get("/{device_pk}")
 async def get_device(device_pk: IdPath, user: RequireUser, db: Db) -> DeviceOut:
-    return DeviceOut.model_validate(await service.get_device(db, device_pk))
+    return _out(await service.get_device(db, device_pk), await network.load(db))
 
 
 @router.delete("/{device_pk}", status_code=204)
@@ -156,7 +163,7 @@ async def refresh_device(device_pk: IdPath, user: RequireUser, db: Db) -> Device
         await poller.refresh(device_pk, lambda: ratelimit.COMMAND_USER.hit(str(user.id)))
     except DeviceError as exc:
         raise commands.board_error(exc) from None
-    return DeviceOut.model_validate(await service.get_device(db, device_pk))
+    return _out(await service.get_device(db, device_pk), await network.load(db))
 
 
 @router.get("/{device_pk}/settings")
@@ -208,7 +215,7 @@ async def update_device(
     if body.host is not None:
         ratelimit.DEVICE_ADD_USER.hit(str(admin.id))  # it probes an address, like an add
     device = await device_settings.update_device(db, device_pk, body.host, body.token, admin)
-    return DeviceOut.model_validate(device)
+    return _out(device, await network.load(db))
 
 
 @router.post("/{device_pk}/push/take-over")
@@ -219,4 +226,4 @@ async def take_over_push(device_pk: IdPath, admin: RequireAdmin, db: Db) -> Devi
         device = await provision.take_over(db, device_pk, admin.id)
     except DeviceError as exc:
         raise service.device_error(exc) from None
-    return DeviceOut.model_validate(device)
+    return _out(device, await network.load(db))

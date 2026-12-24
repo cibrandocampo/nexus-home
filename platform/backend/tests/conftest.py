@@ -66,9 +66,10 @@ def fresh_state():
     from app.firmware import download, updates
 
     updating.reset()
-    from app.devices import push
+    from app.devices import link, push
 
     push.reset()
+    link.reset()
     download.reset()
     updates._tasks.clear()
     blocked_domains.cache_clear()
