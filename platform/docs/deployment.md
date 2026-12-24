@@ -5,15 +5,15 @@ described in [configuration.md](configuration.md); this page is the order to do 
 Docker host works the same way with `docker compose`.
 
 What runs: the app (one image: API, web app, device polling, firmware updates) and PostgreSQL, from
-`docker-compose.yml`. A one-off `firmware-perms` container starts first and exits.
+`docker-compose.yml`.
 
 ## 1. The folder
 
 1. In File Station, create a folder for the project, e.g. `/volume1/docker/nexus`.
 2. Put `docker-compose.yml` and `.env.example` (renamed `.env`) from `platform/` in it.
-3. Leave `DATA_PATH` at `./data` and create, inside the project folder, `data/postgres` and
-   `data/firmware` (Container Manager does not create a missing bind-mount folder: the project would
-   not start). Their owner does not matter: the containers give each one to the user that writes it.
+3. Leave `DATA_PATH` at `./data` and create `data/postgres` inside the project folder (Container
+   Manager does not create a missing bind-mount folder: the project would not start). Its owner does not
+   matter: the database gives it to the user that writes it.
 
 ## 2. `.env`
 
@@ -30,7 +30,7 @@ Fill in at least:
 | SMTP settings, `EMAIL_FROM` | Your mail provider (sign-in codes). |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The first administrator. |
 | `SCAN_RANGES` | The LAN where the boards live, e.g. `10.1.2.0/23`. |
-| `DEVICE_BASE_URL` | `http://<NAS LAN IP>:<APP_PORT>`, e.g. `http://10.1.1.20:8000`: where the boards download firmware updates and push their state (firmware 2.1.0+). An IPv4 address, not a hostname (a board cannot resolve names); plain HTTP on the LAN, not the HTTPS address. |
+| `DEVICE_BASE_URL` | `http://<NAS LAN IP>:<APP_PORT>`, e.g. `http://10.1.1.20:8000`: where the boards download firmware updates and push their state. An IPv4 address, not a hostname (a board cannot resolve names); plain HTTP on the LAN, not the HTTPS address. |
 | `TRUSTED_PROXIES` | The reverse proxy as the app sees it (step 5). |
 
 ## 3. The firewall
@@ -47,8 +47,8 @@ docker-compose.yml". Build and start. The app:
 - migrates the database and creates the first administrator from `ADMIN_EMAIL`;
 - checks GitHub for firmware releases (and again every `FIRMWARE_CHECK_HOURS`).
 
-Check: `http://<NAS LAN IP>:<APP_PORT>/api/health` answers `{"status": "ok", …}`. In the project's log
-the `firmware-perms` container ends with exit code 0.
+Check: `http://<NAS LAN IP>:<APP_PORT>/api/health` answers `{"status": "ok", …}`, and the project's two
+containers are healthy.
 
 ## 5. HTTPS
 
@@ -67,7 +67,7 @@ device's settings page installs one.
 
 - Schedule a database dump (Task Scheduler, daily) as in
   [configuration.md, Backups](configuration.md#backups).
-- Include `.env` (with `DEVICE_TOKEN_KEY`) and `data/firmware` (uploaded files) in Hyper Backup.
+- Include `.env` (with `DEVICE_TOKEN_KEY`) in Hyper Backup.
   Leave `data/postgres` out (the dumps cover it): copied while the stack runs it is not consistent.
 
 ## Updating
@@ -75,4 +75,4 @@ device's settings page installs one.
 From the project folder over SSH: `docker compose pull && docker compose up -d` (or, in Container
 Manager, stop the project, pull the image in Registry/Image, and start it again). The app migrates
 the database on start; updates running at that moment end as "interrupted" (check the device's
-version).
+version). A release whose notes ask for it also needs its `docker-compose.yml` copied over the old one.

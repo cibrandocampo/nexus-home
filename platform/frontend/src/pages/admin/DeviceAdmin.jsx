@@ -364,13 +364,13 @@ export function DeviceAdmin({ device }) {
   const { t } = useTranslation();
   // Never asked for by a user's page, even if one rendered this by mistake: the endpoint is admin-only.
   const settings = useDeviceSettings(device.id, { enabled: useAuth().user.role === 'admin' });
-  const { hash } = useLocation();
+  const { hash, key } = useLocation();
 
   // A link to `/devices/:id#firmware` arrives before these sections exist (they load on demand):
-  // jump to the section once they are in the page.
+  // jump to the section once they are in the page. `key`: the same link followed again.
   useEffect(() => {
     if (hash) document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView();
-  }, [hash]);
+  }, [hash, key]);
 
   return (
     <>
@@ -380,7 +380,7 @@ export function DeviceAdmin({ device }) {
           <Loader aria-label={t('common.loading')} />
         )}
         {settings.error && !isConnectionProblem(settings.error) && (
-          <DeviceErrorAlert error={settings.error} />
+          <DeviceErrorAlert error={settings.error} focused={false} />
         )}
         {settings.data && <SettingsForm device={device} settings={settings.data} />}
       </Section>

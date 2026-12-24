@@ -1,6 +1,7 @@
 // Host test for the door/light state machine. Run with ./run.sh
 #include "../firmware/config.h"
 #include "../firmware/garage.h"
+#include "../firmware/push.h"
 #include "../firmware/watchdog.h"
 #include "../firmware/settings.h"
 #include "../firmware/json.h"
@@ -24,6 +25,13 @@ static void sensor(bool closed) { pins[cfg::PIN_DOOR_SENSOR] = (closed == cfg::D
 static void night(bool n) { pins[cfg::PIN_LIGHT_LEVEL] = n ? 900 : 100; }  // read by begin()
 static void button(bool pressed) { pins[cfg::PIN_BUTTON] = (pressed == cfg::BUTTON_ACTIVE_LOW) ? LOW : HIGH; }
 static void press() { button(true); run(100); button(false); run(100); }
+// The newest entries, newest first; how many there were.
+static size_t recent(LogEntry* out, size_t max) {
+  size_t n = 0;
+  while (n < max && entry(lastSeq() - n, out[n])) ++n;
+  return n;
+}
+
 static bool lastIs(Event e, Source src, Reason why) {
   LogEntry x;
   return recent(&x, 1) == 1 && x.event == e && x.source == src && x.reason == why;
@@ -730,6 +738,104 @@ int main() {
     CHECK(len < sizeof js && jsonValid(js));
     CHECK(strstr(js, "\"name\":\"Garaxe \\\"1\\\"\"") && strstr(js, "\"auth\":true,\"push\":true,"));
     CHECK(strstr(js, "\"sw_version\":\"" FW_VERSION "\""));
+  }
+
+  // Dates: null until the board has the time, then in every place.
+  {
+    char js[1024];
+    boot(true, false);
+    lightOn(120);
+    run(2000);
+    const api::Network wifi{"10.1.3.114", -60, "home"};
+    api::stateJson(js, sizeof js, state(), true, wifi, api::Push{"off", 0});
+    CHECK(jsonValid(js) && strstr(js, "\"boot_id\":\"00000000\",\"uptime_s\":2,\"time\":null,\"booted_at\":null,"));
+    CHECK(strstr(js, "\"changed_at\":null,") && strstr(js, "\"remaining_s\":118,\"off_at\":null}"));
+    offerTime(1798045200000);  // 2026-12-23T17:00:00Z
+    api::stateJson(js, sizeof js, state(), true, wifi, api::Push{"off", 0});
+    CHECK(jsonValid(js) && strstr(js, "\"time\":\"2026-12-23T17:00:00Z\",\"booted_at\":\"2026-12-23T16:59:58Z\","));
+    CHECK(strstr(js, "\"changed_at\":\"2026-12-23T16:59:58Z\",") && strstr(js, "\"off_at\":\"2026-12-23T17:01:58Z\"}"));
+    lightOn(0);  // no limit: on, and no date to switch off
+    api::stateJson(js, sizeof js, state(), true, wifi, api::Push{"off", 0});
+    CHECK(strstr(js, "\"state\":\"on\",\"timed\":false,\"remaining_s\":0,\"off_at\":null}"));
+
+    LogEntry e{};
+    CHECK(entry(lastSeq(), e));
+    api::logEntryJson(js, sizeof js, lastSeq(), e);
+    CHECK(!strcmp(js, "{\"seq\":5,\"t\":2,\"at\":\"2026-12-23T17:00:00Z\",\"event\":\"light_on\",\"source\":\"api\",\"reason\":\"none\",\"value\":0}"));
+    size_t len = api::logHeadJson(js, sizeof js, state());  // the answer as http.cpp puts it together
+    for (uint32_t seq = lastSeq(); entry(seq, e); --seq) {
+      if (seq != lastSeq()) js[len++] = ',';
+      len += api::logEntryJson(js + len, sizeof js - len, seq, e);
+    }
+    strcpy(js + len, "]}");
+    const char* start = "{\"boot_id\":\"00000000\",\"uptime_s\":2,\"time\":\"2026-12-23T17:00:00Z\",\"events\":[{\"seq\":5,";
+    CHECK(jsonValid(js) && !strncmp(js, start, strlen(start)));
+  }
+
+  // The widest answers fit where they are written: a push that does not fit would be dropped.
+  {
+    constexpr uint32_t MAX = 4294967295u;
+    char js[1024], quotes[sizeof settings::Data::ssid];
+    memset(quotes, '"', sizeof quotes - 1);
+    quotes[sizeof quotes - 1] = 0;
+    State w{};
+    w.rev = w.uptimeS = w.doorSinceS = w.lightRemainingS = MAX;
+    w.now = w.bootedAt = w.doorChangedAt = 4102444799u;
+    w.door = Door::Opening;
+    w.doorSource = Source::Button;
+    w.stopped = Dir::Down;
+    w.light = w.lightTimed = true;
+    w.lightLevel = 65535;
+    size_t len = api::stateJson(js, sizeof js, w, false, {"255.255.255.255", -2147483647, quotes}, {"failing", MAX});
+    CHECK(len < sizeof js && jsonValid(js));
+    CHECK(strlen("{\"device_id\":\"garage-ddeeff\",\"state\":") + len + 2 <= push::BODY_MAX);
+    printf("widest state: %zu bytes\n", len);
+
+    size_t widest = 0;
+    for (int ev = 0; ev <= (int)Event::ClockSet; ++ev)
+      for (int why = 0; why <= (int)Reason::Startup; ++why) {
+        const LogEntry e{MAX, (Event)ev, Source::Button, (Reason)why, MAX, 4102444799u};
+        len = api::logEntryJson(js, sizeof js, MAX, e);
+        CHECK(jsonValid(js));
+        if (len > widest) widest = len;
+      }
+    CHECK(widest + 1 < api::LOG_PART);  // and its comma
+    CHECK(api::logHeadJson(js, sizeof js, w) < api::LOG_PART);
+    CHECK(api::stateJson(js, 100, w, false, {"", 0, quotes}, {"off", 0}) >= 100 && strlen(js) == 99);  // cut, never past the end
+
+    // Every answer written at once fits http.cpp's buffer, with what goes around it.
+    len = api::stateJson(js, sizeof js, w, false, {"255.255.255.255", -2147483647, quotes}, {"failing", MAX});
+    CHECK(strlen("{\"result\":\"testing_wifi\",\"state\":}") + len < api::ANSWER_MAX);
+    static char all[4096];
+    settings::Data d{};
+    memset(d.name, '"', sizeof d.name - 1);
+    memset(d.ssid, '"', sizeof d.ssid - 1);
+    memset(d.password, '"', sizeof d.password - 1);
+    memset(d.token, '"', sizeof d.token - 1);
+    memset(d.hubUrl, '"', sizeof d.hubUrl - 1);
+    d.openS = d.closeS = d.lightS = d.nightLevel = 65535;
+    len = api::settingsJson(all, sizeof all, d, true, false, false);
+    CHECK(jsonValid(all) && strstr(all, "\"token\":") && !strstr(all, "\"password\""));
+    CHECK(strlen("{\"result\":\"testing_wifi\",\"settings\":}") + len < api::ANSWER_MAX);
+    printf("widest settings: %zu bytes\n", len);
+    len = api::settingsJson(all, sizeof all, d, false, true, true);
+    CHECK(jsonValid(all) && !strstr(all, "\"token\":") && strstr(all, "\"token_set\":true"));
+    settings::Data one = settings::defaults();
+    strcpy(one.name, "Ga\"rage");
+    strcpy(one.ssid, "home");
+    strcpy(one.token, "12345678");
+    strcpy(one.hubUrl, "http://10.1.1.20:8000/x");
+    api::settingsJson(all, sizeof all, one, false, true, false);
+    CHECK(!strcmp(all, "{\"name\":\"Ga\\\"rage\",\"wifi_ssid\":\"home\",\"wifi_password_set\":false,\"token_set\":true,"
+                       "\"open_s\":20,\"close_s\":40,\"light_s\":120,\"night_level\":700,\"display\":true,"
+                       "\"hub_url\":\"http://10.1.1.20:8000/x\",\"stored\":true,\"wifi_trying\":false}"));
+    strcpy(one.password, "a password");
+    api::settingsJson(all, sizeof all, one, true, false, true);
+    CHECK(strstr(all, "\"wifi_password_set\":true,\"token_set\":true,\"token\":\"12345678\",\"open_s\":20,"));
+    CHECK(strstr(all, "\"stored\":false,\"wifi_trying\":true}") && !strstr(all, "a password"));
+    len = api::infoJson(all, sizeof all, {"garage-ddeeff", d.name, "unconfigured", "255.255.255-rc255", "independent_watchdog", "DE:AD:BE:EF:DE:AD", false});
+    CHECK(jsonValid(all) && len < api::ANSWER_MAX);
+    printf("widest info: %zu bytes\n", len);
   }
 
   // JSON field readers.

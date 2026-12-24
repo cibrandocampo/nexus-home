@@ -13,6 +13,8 @@ import random
 from collections import deque
 from dataclasses import dataclass, field
 
+from sim import clock
+
 TICK_HZ = 100
 LOG_SIZE = 64
 DOOR_PULSE_MS = 400
@@ -25,6 +27,8 @@ LIGHT_SAMPLE_MS = 1000
 NIGHT_HYSTERESIS = 30
 LAMP_SETTLE_MS = 10000
 LIGHT_MAX_S = 86400
+CLOCK_LOG_S = 10  # clock_set events: smaller corrections are not logged...
+CLOCK_LOG_EVERY_S = 3600  # ...and these at most this often
 
 
 def ticks_of(ms: int) -> int:
@@ -118,6 +122,8 @@ class LogEntry:
     source: str = "none"
     reason: str = "none"
     value: int = 0
+    seq: int = 0
+    at: int | None = None  # its date, in seconds since 1970
 
 
 def door_event(door: str) -> str:
@@ -138,6 +144,7 @@ class Garage:
     rng: random.Random = field(default_factory=random.Random)
 
     def __post_init__(self) -> None:
+        self.next_boot_id = None  # a hook sets it, to repeat one
         self.boot()
 
     # ---- boot (garage.cpp begin + configure) ----
@@ -145,6 +152,12 @@ class Garage:
     def boot(self) -> None:
         self.ticks = 0
         self.alive_s = 0.0  # real seconds since boot (uptime_s)
+        self.clock = clock.Clock()
+        self.clock_logged_at: float | None = None
+        self.boot_id = self.next_boot_id or f"{self.rng.getrandbits(32):08x}"
+        self.next_boot_id = None
+        self.booted_at: int | None = None
+        self.seq = 0  # entries logged since the boot
         self.rev = 0
         self.button_raw = False
         self.button_release_at = 0
@@ -153,6 +166,8 @@ class Garage:
         self.door = "closed" if self.closed.state else "open"
         self.door_source = "none"
         self.door_since = 0
+        self.door_changed_s = 0.0  # alive_s of the last door change, and its date
+        self.door_changed_at: int | None = None
         self.door_timer = 0
         self.left_closed = False
         self.close_failed = False
@@ -192,7 +207,31 @@ class Garage:
     def record(
         self, event: str, source: str = "none", reason: str = "none", value: int = 0
     ) -> None:
-        self.log.append(LogEntry(self.uptime_s, event, source, reason, value))
+        self.seq += 1
+        at = self.clock.at(self.alive_s)
+        self.log.append(LogEntry(self.uptime_s, event, source, reason, value, self.seq, at))
+
+    def offer_time(self, header: str | None) -> None:
+        """http.cpp takeTime and garage.cpp offerTime: the time a client sent with its request."""
+        ms = clock.parse(header) if header else None
+        if ms is None:
+            return
+        first = self.clock.offset is None
+        by = self.clock.offer(ms, self.alive_s)
+        if by is None:
+            return
+        if first:  # what happened before is dated backwards
+            for e in self.log:
+                e.at = self.clock.at(e.t)
+            self.door_changed_at = self.clock.at(self.door_changed_s)
+            self.booted_at = self.clock.at(0)
+        else:
+            last = self.clock_logged_at
+            recent = last is not None and self.alive_s - last < CLOCK_LOG_EVERY_S
+            if by < CLOCK_LOG_S or recent:
+                return
+            self.clock_logged_at = self.alive_s
+        self.record("clock_set", "api", value=by)  # not a change of state: rev stays
 
     def note(self, event: str, source: str = "none") -> None:
         self.record(event, source)
@@ -208,6 +247,8 @@ class Garage:
             return
         self.door = door
         self.door_since = self.ticks
+        self.door_changed_s = self.alive_s
+        self.door_changed_at = self.clock.at(self.alive_s)
         if door == "closed":
             self.close_failed = False
         self.rev += 1
@@ -440,9 +481,14 @@ class Garage:
 
     def state_json(self, ip: str, rssi: int, ssid: str, push: dict) -> dict:
         moving = self.door in ("opening", "closing")
+        now = self.clock.at(self.alive_s)
+        remaining_s = (self.light_ticks + TICK_HZ - 1) // TICK_HZ
         return {
             "rev": self.rev,
+            "boot_id": self.boot_id,
             "uptime_s": self.uptime_s,
+            "time": clock.text(now),
+            "booted_at": clock.text(self.booted_at),
             "door": {
                 "state": self.door,
                 "moving": moving,
@@ -450,12 +496,14 @@ class Garage:
                 "close_failed": self.close_failed,
                 "stopped": self.stopped,
                 "since_s": (self.ticks - self.door_since) // TICK_HZ,
+                "changed_at": clock.text(self.door_changed_at),
                 "last_source": self.door_source,
             },
             "light": {
                 "state": "on" if self.light else "off",
                 "timed": self.light_timed,
-                "remaining_s": (self.light_ticks + TICK_HZ - 1) // TICK_HZ,
+                "remaining_s": remaining_s,
+                "off_at": clock.text(now + remaining_s if now and self.light_timed else None),
             },
             "night": self.night.state,
             "light_level": self.light_level,
@@ -467,10 +515,14 @@ class Garage:
 
     def log_json(self) -> dict:
         return {
+            "boot_id": self.boot_id,
             "uptime_s": self.uptime_s,
+            "time": clock.text(self.clock.at(self.alive_s)),
             "events": [
                 {
+                    "seq": e.seq,
                     "t": e.t,
+                    "at": clock.text(e.at),
                     "event": e.event,
                     "source": e.source,
                     "reason": e.reason,

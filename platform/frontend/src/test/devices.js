@@ -22,6 +22,7 @@ export const ENTITIES = [
 export function garageState({ door = {}, light = {}, ...rest } = {}) {
   return {
     rev: 3,
+    boot_id: '5f0c1a9e',
     uptime_s: 3700,
     door: {
       state: 'closed',
@@ -52,7 +53,9 @@ export function makeDevice({ state, ...overrides } = {}) {
     model: 'Garage IoT Controller (UNO R4 WiFi)',
     host: '10.1.3.103',
     has_token: true,
+    token_refused: false,
     sw_version: '2.0.6',
+    firmware_outdated: false,
     modem_fw: '0.6.0',
     mode: 'normal',
     reset_reason: 'power',

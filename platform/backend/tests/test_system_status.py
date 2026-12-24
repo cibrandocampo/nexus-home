@@ -47,7 +47,7 @@ def firmware(version: str, *, test: bool = False, source: Source = Source.releas
         test=test,
         sha256="0" * 64,
         size=1,
-        filename=f"garage/{source.value}-{version}.ota",
+        data=b"x",
     )
 
 

@@ -4,13 +4,17 @@ from pathlib import Path
 
 import httpx
 import pytest
-from sqlalchemy import select
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import select, text
+from sqlalchemy.exc import InvalidRequestError
 
 from app.core import ratelimit
 from app.core.config import get_settings
+from app.core.db import get_engine
 from app.core.scheduler import sync_firmware
 from app.core.security import create_access_token
-from app.firmware import limits, store, sync
+from app.firmware import limits, service, sync, versions
 from app.firmware.limits import PATH as PATH_UPLOAD
 from app.firmware.limits import UploadLimitMiddleware
 from app.firmware.models import FirmwareFile, FirmwareSync, Source
@@ -27,7 +31,7 @@ DL = "https://github.com/cibrandocampo/nexus-home/releases/download"
 def release(version, *, prerelease=False, draft=False, kind="garage", ota_bytes=OTA, sums=None):
     tag = f"{kind}-v{version}"
     name = f"{kind}-{version}.ota"
-    sums_text = sums if sums is not None else f"{store.sha256(ota_bytes)}  {name}\n"
+    sums_text = sums if sums is not None else f"{versions.sha256(ota_bytes)}  {name}\n"
     return {
         "tag_name": tag,
         "draft": draft,
@@ -92,6 +96,10 @@ async def rows(db) -> list[FirmwareFile]:
     return list(await db.scalars(select(FirmwareFile).order_by(FirmwareFile.id)))
 
 
+async def content(db, file_id):
+    return await db.scalar(select(FirmwareFile.data).where(FirmwareFile.id == file_id))
+
+
 # ---- access ----
 
 
@@ -130,10 +138,10 @@ async def test_a_sync_stores_new_releases_and_marks_pre_releases(client, db, git
     ]
     stored = {r.version: r for r in await rows(db)}
     row = stored["2.0.7"]
-    assert (row.source, row.size, row.sha256) == (Source.release, len(OTA), store.sha256(OTA))
+    assert (row.source, row.size, row.sha256) == (Source.release, len(OTA), versions.sha256(OTA))
     assert row.notes == "Notes of 2.0.7"
     assert row.release_url.endswith("/tag/garage-v2.0.7")
-    assert store.path_of(row.filename).read_bytes() == OTA
+    assert await content(db, row.id) == OTA
     assert all(r.headers["User-Agent"] == "nexusHome-platform" for r in github.requests)
     assert all("Authorization" not in r.headers for r in github.requests)
 
@@ -168,7 +176,6 @@ async def test_only_valid_releases_of_known_devices_are_kept(client, db, github,
     assert "Release garage-v2.0.9 skipped: the hash does not match SHA256SUMS" in caplog.text
     assert "Release garage-v2.0.10 skipped: not a valid .ota file" in caplog.text
     assert "Release garage-v2.0.11 skipped: missing" in caplog.text
-    assert not any(store.root().rglob("*2.0.9*"))
 
 
 async def test_an_asset_that_does_not_download_is_skipped(client, db, github, admin):
@@ -274,7 +281,7 @@ async def test_an_unexpected_failure_is_recorded_without_its_text(db, github, mo
         code = "e3q8"  # SQLAlchemy's errors carry codes of their own: they are not ours
 
     async def broken(_db):
-        raise Coded("disk full at /data/firmware")
+        raise Coded("disk full at /var/lib/postgresql")
 
     monkeypatch.setattr(sync, "sync", broken)
 
@@ -291,8 +298,6 @@ async def test_the_scheduler_records_its_checks(db, github):
 
 
 async def test_a_refused_second_sync_records_nothing(client, db, github, admin, monkeypatch):
-    from app.firmware import service
-
     monkeypatch.setattr(service, "_syncing", True)
 
     response = await client.post("/api/firmware/sync", headers=admin[1])
@@ -331,7 +336,7 @@ async def test_a_bin_is_converted_and_kept_as_a_test_version(client, db, admin):
         {"id": user.id, "name": "Ada Lovelace"},  # never the email
     )
     (row,) = await rows(db)
-    assert store.path_of(row.filename).read_bytes() == OTA  # the same bytes the tool makes
+    assert await content(db, row.id) == OTA  # the same bytes the tool makes
 
 
 async def test_an_ota_is_checked_and_kept_as_it_is(client, db, admin):
@@ -339,7 +344,7 @@ async def test_an_ota_is_checked_and_kept_as_it_is(client, db, admin):
 
     assert (await upload(client, headers, name="x.ota", data=OTA)).status_code == 201
     (row,) = await rows(db)
-    assert store.path_of(row.filename).read_bytes() == OTA
+    assert await content(db, row.id) == OTA
 
 
 @pytest.mark.parametrize(
@@ -428,7 +433,7 @@ async def test_uploads_can_be_removed_releases_cannot(client, db, github, admin)
     assert (
         await client.delete(f"/api/firmware/{uploaded['id']}", headers=headers)
     ).status_code == 204
-    assert not store.path_of(stored[Source.upload].filename).exists()
+    assert await content(db, stored[Source.upload].id) is None
     refused = await client.delete(f"/api/firmware/{stored[Source.release].id}", headers=headers)
     assert (refused.status_code, refused.json()["error"]["code"]) == (403, "release_firmware")
     missing = await client.delete("/api/firmware/999", headers=headers)
@@ -436,7 +441,7 @@ async def test_uploads_can_be_removed_releases_cannot(client, db, github, admin)
 
 
 def test_version_order():
-    versions = [
+    unsorted = [
         "2.0.10",
         "2.0.9",
         "2.1.0-rc1",
@@ -447,7 +452,7 @@ def test_version_order():
         "2.1.0-beta",
     ]
 
-    assert sorted(versions, key=store.version_key) == [
+    assert sorted(unsorted, key=versions.version_key) == [
         "x",
         "2.0.9",
         "2.0.10",
@@ -462,7 +467,7 @@ def test_version_order():
 async def test_sums_files_with_other_lines_and_answers_without_an_etag(client, db, github, admin):
     _, headers = admin
     github.etag = None
-    good = f"{store.sha256(OTA)} *garage-2.0.7.ota"  # binary-mode mark, as sha256sum -b writes it
+    good = f"{versions.sha256(OTA)} *garage-2.0.7.ota"  # the mark of sha256sum -b
     github.releases = [release("2.0.7", sums=f"# made by CI\n\n{good}\nnot a hash  x.bin\n")]
 
     added = (await client.post("/api/firmware/sync", headers=headers)).json()["added"]
@@ -649,16 +654,64 @@ async def test_odd_release_fields_do_not_break_the_sync(client, db, github, admi
     assert f"Release garage-v{long_version} skipped: the version is too long" in caplog.text
 
 
-async def test_a_failed_commit_leaves_no_files(db, github, monkeypatch):
+async def test_a_failed_save_leaves_nothing_and_the_next_check_brings_it(db, github, monkeypatch):
     github.releases = [release("2.0.7")]
+    commit = db.commit
 
     async def fail():
+        await db.flush()
         raise RuntimeError("database gone")
 
     monkeypatch.setattr(db, "commit", fail)
     with pytest.raises(RuntimeError):
         await sync.sync(db)
-    assert not any(store.root().rglob("*.ota"))
+    await db.rollback()
+    monkeypatch.setattr(db, "commit", commit)
+    assert await rows(db) == []
+
+    assert [row.version for row in await sync.sync(db)] == ["2.0.7"]
+
+
+async def test_a_listing_never_loads_the_files(db, github):
+    github.releases = [release("2.0.7")]
+    await sync.sync(db)
+    db.expunge_all()
+
+    ((row, _),) = await service.list_firmware(db, None)
+    with pytest.raises(InvalidRequestError):
+        _ = row.data
+
+
+# ---- migration ----
+
+
+async def test_the_catalogue_starts_again_when_the_files_move_to_the_database(db, github):
+    async def run(statement):
+        async with get_engine().begin() as conn:
+            return await conn.execute(text(statement))
+
+    config = Config("alembic.ini")
+    insert = (
+        "INSERT INTO firmware_files"
+        " (device_type, version, source, test, sha256, size, notes, {}) VALUES"
+        " ('garage', '2.0.7', 'release', false, '', 1, '', 'x')"
+    )
+    await asyncio.to_thread(command.downgrade, config, "f6c2d8e40b17")  # 1.3.0
+    try:
+        await run(insert.format("filename"))
+        await asyncio.to_thread(command.upgrade, config, "head")
+        assert await rows(db) == []
+        await db.rollback()
+        await run(insert.format("data"))
+        await asyncio.to_thread(command.downgrade, config, "f6c2d8e40b17")
+        assert (await run("SELECT count(*) FROM firmware_files")).scalar() == 0
+    finally:
+        await asyncio.to_thread(command.upgrade, config, "head")
+
+    github.releases = [release("2.0.7")]
+    await sync_firmware()  # what the app does when it starts
+    (row,) = await rows(db)
+    assert await content(db, row.id) == OTA
 
 
 async def test_syncs_are_rate_limited(client, github, admin, monkeypatch):
@@ -677,7 +730,7 @@ async def test_unicode_digits_are_not_a_version(client, admin):
     response = await upload(client, headers, version="٢.0.6")
 
     assert (response.status_code, response.json()["error"]["code"]) == (422, "validation_error")
-    assert store.version_key("٢.0.6")[0] == -1
+    assert versions.version_key("٢.0.6")[0] == -1
 
 
 async def test_after_the_cut_and_on_a_client_disconnect_the_app_only_sees_disconnects(monkeypatch):

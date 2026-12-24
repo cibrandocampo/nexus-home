@@ -403,6 +403,22 @@
       "weak": "Weak",
       "poor": "Poor",
       "value": "{{quality}} ({{rssi}} dBm)"
+    },
+    "notices": {
+      "token": {
+        "badge": "Token refused",
+        "title": "The device refuses its access token",
+        "text": "The token stored here is no longer valid: commands do not work, and what this page shows may be old.",
+        "solve": "Enter the token again",
+        "ask": "Ask an administrator to enter it again."
+      },
+      "firmware": {
+        "badge": "Update needed",
+        "title": "Firmware update needed",
+        "text": "This device's firmware is older than 3.0.0. You can see its state and use it, but its history is not kept until it is updated.",
+        "solve": "Go to its firmware",
+        "ask": "Ask an administrator to update it."
+      }
     }
   },
   "entities": {
@@ -464,6 +480,8 @@
       "watchdog_reset": "Restarted by the watchdog",
       "settings_changed": "Settings changed",
       "settings_save_failed": "Settings not saved",
+      "firmware_update_failed": "Firmware update failed",
+      "clock_set": "Clock set or corrected",
       "setup_mode": "Setup mode"
     },
     "events": {
@@ -487,6 +505,9 @@
       "watchdog_reset": "Restarted by the watchdog",
       "settings_changed": "Settings changed",
       "settings_save_failed": "Settings could not be saved",
+      "firmware_update_failed": "The firmware update failed",
+      "clock_set": "Clock set",
+      "clock_corrected": "Clock corrected by {{time}}",
       "setup_mode": "Setup mode started"
     },
     "sources": {
@@ -526,6 +547,7 @@
     "actions": "Actions",
     "actionsFor": "Actions for {{name}}",
     "where": "{{id}} at {{host}}, firmware {{version}}",
+    "whereNoVersion": "{{id}} at {{host}}",
     "added": "{{name}} added.",
     "removed": "{{name}} removed.",
     "stored": "Stored on the device",

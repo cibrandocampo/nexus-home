@@ -25,6 +25,9 @@ class Device(Base):
     # admin with the current one, and settled (service.settle_token) by the next rotation, command,
     # settings read or change, restart, or a re-entered token.
     token_previous_encrypted: Mapped[str | None] = mapped_column(String(512))
+    # The board answers but refuses the stored token: it is online, and an admin must re-enter it.
+    token_refused: Mapped[bool] = mapped_column(default=False, server_default="false")
+    # Empty until /info could be read (a board added while /info failed): the poller reads it.
     sw_version: Mapped[str] = mapped_column(String(48), default="")
     modem_fw: Mapped[str] = mapped_column(String(32), default="")
     mode: Mapped[str] = mapped_column(String(16), default="")
@@ -36,6 +39,9 @@ class Device(Base):
     online: Mapped[bool] = mapped_column(default=True)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     uptime_s: Mapped[int | None]
+    # The run of the board the stored `state` belongs to (`/state.boot_id`); null: firmware before
+    # 3.0.0, or no state yet.
+    boot_id: Mapped[str | None] = mapped_column(String(8))
     # When the stored `state` (and its `uptime_s`) was read from the board; `last_seen_at` also
     # moves on answers that were not stored (an older `rev`).
     state_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -57,6 +63,11 @@ class Device(Base):
         return self.token_encrypted is not None
 
     @property
+    def firmware_outdated(self) -> bool:
+        """Its firmware is older than 3.0.0: it keeps no dates and says nothing of its restarts."""
+        return self.state is not None and self.boot_id is None
+
+    @property
     def state_age_s(self) -> float | None:
         """Seconds since the stored state was read from the board."""
         if self.state_at is None:
@@ -65,20 +76,24 @@ class Device(Base):
 
 
 class DeviceBoot(Base):
-    """One run of a board between two restarts: its log times (`t`) count from `started_at`."""
+    """One run of a board between two restarts, created with the first state stored of it."""
 
     __tablename__ = "device_boots"
+    __table_args__ = (Index("ix_device_boots_device_pk_board", "device_pk", "board_boot_id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     device_pk: Mapped[int] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"), index=True)
-    # Estimated as read time - uptime; refreshed on every read (the board's clock drifts a little).
-    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    last_uptime_s: Mapped[int]
-    last_read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # The board's own `boot_id`. Null: from before firmware 3.0.0. Not unique: a board without
+    # randomness may repeat it, and the newest row is then the one that counts.
+    board_boot_id: Mapped[str | None] = mapped_column(String(8))
+    # The board's date of its start; null until it has one, then never changed.
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The last entry of its log dealt with (`/log` numbers them from 1).
+    last_seq: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
 
 
 class DeviceEvent(Base):
-    """An entry of a board's event log, stored once with its absolute time."""
+    """An entry of a board's event log, stored once with the date the board gave it."""
 
     __tablename__ = "device_events"
     __table_args__ = (Index("ix_device_events_device_pk_at", "device_pk", "at"),)
@@ -88,6 +103,7 @@ class DeviceEvent(Base):
     boot_id: Mapped[int] = mapped_column(
         ForeignKey("device_boots.id", ondelete="CASCADE"), index=True
     )
+    seq: Mapped[int | None] = mapped_column(BigInteger)  # its number in that boot; null: old rows
     t: Mapped[int]  # seconds since the boot, as the board logged it
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     event: Mapped[str] = mapped_column(String(32))

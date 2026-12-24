@@ -7,6 +7,7 @@
 
 namespace push {
 
+constexpr size_t BODY_MAX = 720;  // the JSON sent, terminator included: the widest state fits (host test)
 constexpr int      CONNECT_TIMEOUT_MS = 800;   // the module gives up connecting after this...
 constexpr int      CONNECT_WAIT_MS = CONNECT_TIMEOUT_MS + 500;  // ...and the board waits this for its answer
 constexpr uint32_t ANSWER_MS = 1000;           // the status line must arrive within this from the start

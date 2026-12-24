@@ -222,7 +222,7 @@ def test_push_is_off_without_a_token(hub):
     board.device.settings.hub_url = HUB
     step(board)
     assert hub.received == []
-    assert board.state()["push"]["state"] == "off"
+    assert board.device.state()["push"]["state"] == "off"
 
 
 def test_push_is_off_while_the_board_is_silent(board, hub):

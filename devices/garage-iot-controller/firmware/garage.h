@@ -15,7 +15,8 @@ enum class Source : uint8_t { None, Button, Api, Sensor, Auto };
 enum class Event : uint8_t {
   Boot, DoorClosed, DoorOpening, DoorOpen, DoorClosing, LightOn, LightOff, Night, Day, ButtonIgnored, WifiUp, WifiDown,
   CloseFailed, WatchdogReset,
-  SettingsChanged, SettingsSaveFailed, WifiChanged, WifiChangeFailed, SetupMode, FirmwareUpdateFailed
+  SettingsChanged, SettingsSaveFailed, WifiChanged, WifiChangeFailed, SetupMode, FirmwareUpdateFailed,
+  ClockSet
 };
 // Why a door event happened, so the log reads as cause -> effect.
 enum class Reason : uint8_t {
@@ -36,7 +37,8 @@ struct LogEntry {
   Event    event;
   Source   source;  // who caused it, when known
   Reason   reason;  // why, for door events
-  uint32_t value;   // light_on: timer in seconds (0 = no limit); close_failed: timeout in seconds
+  uint32_t value;   // light_on: timer in seconds (0 = no limit); close_failed: timeout; clock_set: correction
+  uint32_t at;      // date in seconds since 1970; 0 = the board had none yet (filled in when it gets one)
 };
 enum class Cmd : uint8_t { Ok, Noop, Busy };
 
@@ -47,6 +49,9 @@ struct State {
   Source   doorSource;        // what caused the last door movement
   Dir      stopped;           // open door stopped part way, and which way it was going
   uint32_t doorSinceS;        // seconds in the current door state
+  uint32_t doorChangedAt;     // date of the last door change, seconds since 1970; 0 = no date
+  uint32_t bootedAt;          // date of the start of the board, same
+  uint32_t now;               // date of this answer, same
   bool     sensorClosed;
   bool     closeFailed;       // a close was sent and the sensor did not confirm it in time
   bool     relayPulse;
@@ -86,8 +91,13 @@ Cmd  lightOff();
 void lightToggle();
 
 // Event log: the last cfg::LOG_SIZE events, kept in RAM only.
-size_t recent(LogEntry* out, size_t max);  // newest first; returns how many were copied
 void   note(Event e, Source src = Source::None);  // for events from outside the core (network, settings)
+// Each entry has a number: 1 for the first one after the boot, no gaps.
+uint32_t lastSeq();
+bool   entry(uint32_t seq, LogEntry& out);  // false: not in the log any more, or not yet
+
+// The time as a client gives it (milliseconds since 1970): dates what has no date yet and corrects the clock.
+void   offerTime(int64_t epochMs);
 
 const char* name(Door d);
 const char* name(Dir d);

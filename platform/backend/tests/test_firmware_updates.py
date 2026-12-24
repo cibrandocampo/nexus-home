@@ -9,16 +9,16 @@ from app.core import ratelimit
 from app.core.config import Settings, get_settings
 from app.core.db import get_sessionmaker
 from app.core.security import create_access_token
-from app.devices import updating
-from app.devices.bus import UpdateFinished, UpdateStarted, bus
+from app.devices import poller, updating
+from app.devices.bus import Rebooted, UpdateFinished, UpdateStarted, bus
 from app.devices.crypto import encrypt_token
 from app.devices.history import collect
 from app.devices.models import Device
 from app.devices.poller import DevicePoller
-from app.firmware import download, store, updates
+from app.firmware import download, updates, versions
 from app.firmware.models import FirmwareFile, FirmwareUpdate, Source
 from app.users.models import Role
-from tests.fakeboard import ENTITIES, garage_state
+from tests.fakeboard import BOOT, BOOT_2, ENTITIES, garage_state
 from tests.helpers import auth
 
 OTA = (Path(__file__).parent / "fixtures" / "firmware" / "synthetic.ota").read_bytes()
@@ -50,6 +50,7 @@ async def device(db, lan):
         entities=ENTITIES,
         state=garage_state(rev=1),
         rev=1,
+        boot_id=BOOT,
         online=True,
         uptime_s=100,
     )
@@ -63,8 +64,13 @@ def board(device, lan):
     return lan.boards[HOST]
 
 
+def content(version, source=Source.release):
+    return OTA + f"{source.value} {version}".encode()
+
+
 @pytest.fixture
 async def catalogue(db):
+    # Every file has its own content: a board that got another one would show.
     files = {}
     for version, source, test, notes in [
         ("2.0.7", Source.release, False, "Fixes the light.\n\nMore detail here."),
@@ -73,16 +79,15 @@ async def catalogue(db):
         ("2.2.0-bench", Source.upload, True, ""),
         ("2.0.7", Source.upload, True, ""),  # the same version uploaded too
     ]:
-        filename = f"garage/{source.value}-{version}.ota"
-        store.save(filename, OTA)
+        data = content(version, source)
         row = FirmwareFile(
             device_type="garage",
             version=version,
             source=source,
             test=test,
-            sha256=store.sha256(OTA),
-            size=len(OTA),
-            filename=filename,
+            sha256=versions.sha256(data),
+            size=len(data),
+            data=data,
             release_url=f"https://github.com/o/r/releases/tag/garage-v{version}",
             notes=notes,
         )
@@ -216,6 +221,18 @@ async def test_an_update_installs_the_version_and_follows_the_board(
     assert after["last_update"]["by"] == {"id": user.id, "name": "Ada"}
 
 
+async def test_the_board_is_read_as_soon_as_its_update_ends(
+    client, board, catalogue, admin, monkeypatch
+):
+    woken = []
+    monkeypatch.setattr(poller, "wake", lambda pk: woken.append((pk, updating.is_updating(pk))))
+
+    response = await install(client, admin[1])
+    await finished(response.json()["id"])
+
+    assert woken == [(1, False)]  # once it is free: a claimed device is not read
+
+
 async def test_a_test_version_or_an_upload_can_be_installed_on_purpose(
     client, board, catalogue, admin
 ):
@@ -225,6 +242,7 @@ async def test_a_test_version_or_an_upload_can_be_installed_on_purpose(
     assert response.json()["source"] == "upload"
     assert (await finished(response.json()["id"])).result == "ok"
 
+    board.boot_after = "0000000c"
     downgrade = await install(client, headers, "2.0.5")  # older: allowed (the UI warns)
     assert (await finished(downgrade.json()["id"])).result == "ok"
     assert (await stored_device()).sw_version == "2.0.5"
@@ -310,6 +328,20 @@ async def test_back_on_another_version(client, board, catalogue, admin):
 
     assert (await finished(response.json()["id"])).result == "wrong_version"
     assert (await stored_device()).sw_version == "2.0.5"  # what it runs
+
+
+async def test_another_board_takes_the_address_without_a_failed_request(
+    client, board, catalogue, admin
+):
+    _, headers = admin
+    board.ignore_firmware = True  # never silent: nothing makes the client ask again who it is
+
+    response = await install(client, headers)
+    board.device_id = "garage-ffffff"
+    board.state = {**board.state, "boot_id": BOOT_2}
+
+    assert (await finished(response.json()["id"])).result == "failed:device_mismatch"
+    assert (await stored_device()).sw_version == "2.0.6"
 
 
 async def test_another_board_answers_after_the_restart(client, board, catalogue, admin):
@@ -421,7 +453,7 @@ async def test_while_it_updates_the_device_is_left_alone(client, board, catalogu
     assert (await stored_device()).online is True
     await finished(started["id"])
     # Only the update's own watcher reached the board meanwhile.
-    assert all(r.url.path == "/api/v1/state" for r in board.requests[requests:])
+    assert {r.url.path for r in board.requests[requests:]} <= {"/api/v1/health", "/api/v1/state"}
 
 
 async def test_updates_are_rate_limited(client, board, catalogue, admin, monkeypatch):
@@ -452,22 +484,22 @@ async def test_the_ticket_serves_the_file_only_while_the_update_runs(
     wrong_name = await client.get(f"/api/firmware/download/{ticket}/garage-2.0.5.ota")
     other = await client.get("/api/firmware/download/nope/garage-2.0.7.ota")
 
-    assert (got.status_code, got.content) == (200, OTA)
+    assert (got.status_code, got.content) == (200, content("2.0.7"))
     # Spelled exactly: the WiFi module's HTTP client matches "Content-Length: " case-sensitively.
-    assert (b"Content-Length", str(len(OTA)).encode()) in got.headers.raw
+    assert (b"Content-Length", str(len(content("2.0.7"))).encode()) in got.headers.raw
     assert "authorization" not in {k.lower() for k in got.request.headers}
     assert head.status_code == 200
-    assert (b"Content-Length", str(len(OTA)).encode()) in head.headers.raw
+    assert (b"Content-Length", str(len(content("2.0.7"))).encode()) in head.headers.raw
     assert (wrong_name.status_code, other.status_code) == (404, 404)
     await finished(started["id"])
     assert (await client.get(path)).status_code == 404
 
 
-async def test_a_ticket_expires_and_a_missing_file_is_a_404(client, monkeypatch, tmp_path):
+async def test_a_ticket_expires_and_a_removed_file_is_a_404(client, monkeypatch):
     monkeypatch.setattr(download, "TICKET_MAX_S", -1)
-    expired = download.issue("garage/x.ota", "garage-1.0.0.ota")
+    expired = download.issue(1, "garage-1.0.0.ota")
     monkeypatch.setattr(download, "TICKET_MAX_S", 600)
-    missing = download.issue("garage/none.ota", "garage-1.0.0.ota")
+    missing = download.issue(999, "garage-1.0.0.ota")
 
     for ticket in (expired, missing):
         response = await client.get(f"/api/firmware/download/{ticket}/garage-1.0.0.ota")
@@ -565,22 +597,63 @@ async def test_a_poll_racing_the_claim_is_skipped_not_failed(device, board, monk
     assert (await stored_device()).online is True
 
 
-async def test_a_restart_is_seen_by_an_uptime_below_the_last_one_read(
-    client, board, catalogue, admin
-):
-    """A board whose clock runs fast (the simulators at SIM_SPEED 10) is back with an uptime above
-    the time since the request, but below the uptime read before it (100 s)."""
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        (None, BOOT),  # 2.2.0 → 3.0.0
+        (BOOT, BOOT_2),  # 3.0.0 → 3.0.x
+        (BOOT, None),  # 3.0.0 → 2.2.0
+    ],
+)
+async def test_the_board_is_back_when_it_runs_again(client, board, catalogue, admin, before, after):
     _, headers = admin
-    board.boot_uptime = 50
+    board.state, board.boot_after = garage_state(rev=1, boot=before), after
+    await DevicePoller(1).poll_once()
 
     response = await install(client, headers)
 
     assert (await finished(response.json()["id"])).result == "ok"
+    assert (await stored_device()).sw_version == "2.0.7"
+    events = bus.subscribe()
+    await DevicePoller(1).poll_once()  # the restart, for everybody else
+    assert Rebooted(1) in [events.get_nowait() for _ in range(events.qsize())]
 
 
-async def test_an_uptime_above_both_is_not_a_restart(client, board, catalogue, admin):
+async def test_the_same_run_is_not_back_whatever_its_uptime(client, board, catalogue, admin):
     _, headers = admin
-    board.boot_uptime = 500
+    board.boot_after = BOOT
+
+    response = await install(client, headers)
+
+    assert (await finished(response.json()["id"])).result == "timeout"
+
+
+@pytest.mark.parametrize(
+    ("status", "result"), [(None, "failed:no_answer"), (500, "failed:internal")]
+)
+async def test_nothing_is_sent_when_the_state_cannot_be_read_before(
+    client, board, catalogue, admin, status, result
+):
+    _, headers = admin
+    if status is None:
+        board.unreachable = True
+    else:
+        board.failures["state"] = (status, "internal")
+
+    response = await install(client, headers)
+
+    assert (response.status_code, response.json()["result"]) == (202, result)
+    assert board.firmware_urls == []
+    assert not updating.is_updating(1)
+
+
+async def test_the_run_before_the_update_is_the_one_read_not_the_stored_one(
+    client, board, catalogue, admin
+):
+    """It restarted since the last poll: that is not the restart of the update."""
+    _, headers = admin
+    board.state = garage_state(rev=1, boot="0000000c")
+    board.ignore_firmware = True
 
     response = await install(client, headers)
 

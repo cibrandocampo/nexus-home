@@ -149,7 +149,8 @@ theme and time zone, Docker, end-to-end tests and CI.
   (e.g. minisign) is the step up if that changes.
 - **Catalogue list (2026-11-28)**: `GET /api/firmware` is not paginated: a handful of files per device
   type, kept by hand.
-- **Firmware storage (2026-11-28, user)**: `$DATA_PATH/firmware`, inside the folder that is backed up
+- **Firmware storage (2026-12-24, user)**: in the database (`firmware_files.data`), since 1.3.1: about 100 KB a file did not
+  justify a folder, its owner and a container to set it. Before that (2026-11-28): `$DATA_PATH/firmware`, inside the folder that is backed up
   with Postgres; a one-off `firmware-perms` service (same image, only `CHOWN`, no network) gives it to
   the app's user before the app starts.
 

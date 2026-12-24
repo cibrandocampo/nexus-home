@@ -6,6 +6,7 @@ import { Link, useParams } from 'react-router';
 
 import { isConnectionProblem } from '../api/client';
 import { useAuth } from '../auth/useAuth';
+import { DeviceNotices } from '../devices/DeviceNotices';
 import { useDevice, useRefresh } from '../devices/devicesApi';
 import { DoorControl } from '../devices/DoorControl';
 import { formatDateTime, formatSeconds, valueAt } from '../devices/format';
@@ -163,6 +164,7 @@ export function DevicePage() {
         </Stack>
         <RefreshButton device={device} />
       </Group>
+      <DeviceNotices device={device} admin={admin} />
       <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
         {covers.map((entity) => (
           <Section key={entity.id} title={t('device.door')}>

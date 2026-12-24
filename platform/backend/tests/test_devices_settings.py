@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 import httpx
@@ -8,8 +9,10 @@ from app.core import ratelimit
 from app.core.config import get_settings
 from app.core.db import get_sessionmaker
 from app.core.security import create_access_token
+from app.devices import updating
 from app.devices.crypto import decrypt_token, encrypt_token
 from app.devices.models import Device, DeviceCommand
+from app.devices.poller import DevicePoller
 from app.users.models import Role
 from tests.fakeboard import ENTITIES, FakeBoard, error
 from tests.helpers import auth
@@ -602,3 +605,95 @@ async def test_a_board_that_accepts_neither_keeps_both_until_it_answers(
 
     assert response.json()["error"]["code"] == "device_unreachable"
     assert (await fresh(device.id)).token_previous_encrypted is not None
+
+
+# ---- firmware 3.0.0, and who gets the token ----
+
+
+async def test_a_new_host_with_3_0_0_must_be_the_same_board(client, lan, device, admin):
+    _, headers = admin
+    other = lan.add("10.1.3.52", FakeBoard(device_id="garage-ffffff", firmware3=True))
+    lan.add("10.1.3.53", FakeBoard(firmware3=True))
+
+    refused = await client.patch("/api/devices/1", json={"host": "10.1.3.52"}, headers=headers)
+    moved = await client.patch("/api/devices/1", json={"host": "10.1.3.53"}, headers=headers)
+
+    assert (refused.status_code, refused.json()["error"]["code"]) == (409, "device_mismatch")
+    assert all("Authorization" not in r.headers for r in other.requests)
+    assert (moved.status_code, moved.json()["host"]) == (200, "10.1.3.53")
+
+
+async def test_another_board_at_the_address_is_reported_as_such(client, lan, device, admin):
+    lan.add(HOST, FakeBoard(device_id="garage-ffffff", firmware3=True))
+
+    response = await client.post("/api/devices/1/restart", headers=admin[1])
+
+    assert (response.status_code, response.json()["error"]["code"]) == (409, "device_mismatch")
+
+
+async def test_re_entering_the_token_clears_the_refusal(client, db, lan, device, admin):
+    lan.add(HOST, FakeBoard(firmware3=True, token="the-right-token"))
+    device.token_refused = True
+    await db.commit()
+
+    response = await client.patch(
+        "/api/devices/1", json={"token": "the-right-token"}, headers=admin[1]
+    )
+
+    assert response.json()["token_refused"] is False
+
+
+async def test_polling_while_a_rotation_runs_marks_nothing(client, lan, device, admin):
+    board = lan.add(HOST, FakeBoard(firmware3=True))
+    board.delay_s = 0.02
+    p = DevicePoller(device.id)
+
+    async def poll():
+        for _ in range(12):
+            await p.poll_once()
+            assert (await fresh(device.id)).token_refused is False
+
+    response, _ = await asyncio.gather(
+        client.post("/api/devices/1/rotate-token", headers=admin[1]), poll()
+    )
+
+    assert response.status_code < 300
+    assert decrypt_token((await fresh(device.id)).token_encrypted) == board.token
+    assert not updating.is_rotating(device.id)
+
+
+async def test_a_failed_rotation_releases_the_device(client, lan, device, admin):
+    lan.boards[HOST].unreachable = True
+
+    await client.post("/api/devices/1/rotate-token", headers=admin[1])
+
+    assert not updating.is_rotating(device.id)
+
+
+@pytest.mark.parametrize("then_silent", [False, True])
+async def test_a_rotation_with_an_unreadable_answer_never_loses_the_token(
+    client, lan, device, admin, then_silent
+):
+    board = lan.add(HOST, FakeBoard(firmware3=True))
+
+    def take_and_mumble(body):
+        board.token = body["token"]
+        board.unreachable = then_silent
+        return httpx.Response(200, text="{cut")
+
+    board.post_settings = take_and_mumble
+
+    response = await client.post("/api/devices/1/rotate-token", headers=admin[1])
+
+    assert (response.status_code < 300) is not then_silent
+    stored = await fresh(device.id)
+    assert decrypt_token(stored.token_encrypted) == board.token
+    assert (stored.token_previous_encrypted is None) is not then_silent
+
+
+async def test_a_board_that_lost_its_token_refuses_the_stored_one(client, lan, device, admin):
+    lan.add(HOST, FakeBoard(firmware3=True, token=None))
+
+    response = await client.post("/api/devices/1/restart", headers=admin[1])
+
+    assert (response.status_code, response.json()["error"]["code"]) == (409, "device_token_invalid")

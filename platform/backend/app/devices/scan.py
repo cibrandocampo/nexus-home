@@ -1,4 +1,4 @@
-"""Discovery: probe `GET /api/v1/info` on every address of some IPv4 ranges.
+"""Discovery: ask who answers (`service.identify`) on every address of some IPv4 ranges.
 
 Boards are slow WiFi modules: few probes at a time (SCAN_CONCURRENCY), a short timeout
 (SCAN_TIMEOUT_S), and one scan at a time in the app.
@@ -16,9 +16,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.errors import AppError
-from app.devices.client import DeviceClient, DeviceError
+from app.devices.client import DeviceClient, DeviceError, Health
 from app.devices.models import Device
-from app.devices.service import check_info
+from app.devices.service import identify
 
 log = logging.getLogger(__name__)
 
@@ -37,7 +37,7 @@ _scanning = False  # one scan at a time (one app instance, one event loop)
 @dataclass
 class Found:
     host: str
-    info: dict[str, Any]
+    board: Health
 
 
 def parse_range(value: str) -> ipaddress.IPv4Network:
@@ -69,10 +69,10 @@ def addresses(ranges: list[str]) -> list[str]:
 async def _probe(host: str, gate: asyncio.Semaphore, wait_s: float) -> Found | None:
     async with gate:
         try:
-            info = check_info(await DeviceClient(host, timeout=wait_s).info())
-        except DeviceError, AppError:  # silent, or something else answers HTTP there
+            board = await identify(host, wait_s=wait_s)
+        except AppError:  # silent, or something else answers HTTP there
             return None
-    return Found(host, info)
+    return Found(host, board)
 
 
 async def probe_all(hosts: list[str]) -> list[Found]:
@@ -93,20 +93,20 @@ def _is_ip(host: str) -> bool:
 async def _still_there(device: Device) -> bool:
     """Whether the board still answers at its stored host as itself."""
     try:
-        info = await DeviceClient(device.host, timeout=get_settings().scan_timeout_s).info()
+        board = await DeviceClient(device.host, timeout=get_settings().scan_timeout_s).health()
     except DeviceError:
         return False
-    return info.get("id") == device.device_id
+    return board.id == device.device_id
 
 
 async def _follow_moves(db: AsyncSession, found: list[Found]) -> dict[str, Device]:
     """Registered devices among `found`, by device id. A board registered by IP that answered at
     one other IP (DHCP) gets its new host. Never moved (the stored token would go to whoever
-    copies a board's /info): when its id answers at several addresses, or when it still answers
+    copies a board's id): when its id answers at several addresses, or when it still answers
     at its stored host. A hostname is kept: it already follows the board."""
     hosts: dict[str, list[str]] = {}
     for f in found:
-        hosts.setdefault(f.info["id"], []).append(f.host)
+        hosts.setdefault(f.board.id, []).append(f.host)
     devices = {
         d.device_id: d
         for d in await db.scalars(select(Device).where(Device.device_id.in_(list(hosts))))
@@ -136,23 +136,26 @@ async def scan(db: AsyncSession, ranges: list[str]) -> tuple[list[dict[str, Any]
     finally:
         _scanning = False
     registered = await _follow_moves(db, found)
-    items = [_item(f, registered.get(f.info["id"])) for f in found]
+    items = [_item(f, registered.get(f.board.id)) for f in found]
     items.sort(key=lambda i: (i["registered"], ipaddress.IPv4Address(i["host"])))
     return items, len(hosts), round(time.monotonic() - started, 2)
 
 
 def _item(f: Found, device: Device | None) -> dict[str, Any]:
+    info = f.board.info
+
     def text(key: str) -> str:
-        value = f.info.get(key)
+        """From /info; firmware 3.0.0 only says its id: what its row knows, or nothing."""
+        value = info.get(key) if info is not None else getattr(device, key, "")
         return value[:128] if isinstance(value, str) else ""
 
     return {
-        "device_id": f.info["id"],
+        "device_id": f.board.id,
         "name": text("name"),
         "model": text("model"),
         "sw_version": text("sw_version"),
         "host": f.host,
-        "auth": f.info.get("auth") is not False,
+        "auth": info is None or info.get("auth") is not False,
         "registered": device is not None,
         "id": device.id if device else None,
     }

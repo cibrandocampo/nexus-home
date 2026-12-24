@@ -51,8 +51,6 @@ services:
       SMTP_USER: ""
       SMTP_PASSWORD: ""
       SITE_URL: http://localhost:15173
-      # Firmware files in the bind-mounted backend folder (owned by you; git ignores it).
-      FIRMWARE_DIR: /app/.firmware
       # The boards (the simulators, or bench boards on the LAN) download updates from and push their
       # state to this address: an IPv4 (a board cannot resolve names). A LAN-reachable one for bench
       # checks: DEV_DEVICE_BASE_URL in .env.
@@ -110,7 +108,7 @@ services:
       SIM_TOKEN: ${SIM_GARAGE_A_TOKEN:-sim-garage-a-token}
       SIM_SPEED: ${SIM_SPEED:-1}
     healthcheck: &sim-health
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost/api/v1/info')"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost/api/v1/health')"]
       interval: 5s
       timeout: 3s
       retries: 20

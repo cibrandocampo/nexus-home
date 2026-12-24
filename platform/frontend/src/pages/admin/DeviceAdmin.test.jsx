@@ -174,6 +174,7 @@ describe('device page, administration sections', () => {
     expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Restart' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('The door is moving');
+    expect(within(dialog).getByRole('alert')).toHaveFocus(); // the button was disabled and lost it
     await userEvent.click(within(dialog).getByRole('button', { name: 'Restart' }));
     expect(await screen.findByText('Restarting.')).toBeInTheDocument();
   });

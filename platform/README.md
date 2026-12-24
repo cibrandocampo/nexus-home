@@ -20,8 +20,8 @@ Five tabs in a bar at the bottom, the same for `user` and `admin`: **Overview**,
   uptime, versions) and "Refresh". Admins also scan the LAN or add a board by address (a new board
   without an access token gets one), remove boards, and on the device page change its stored settings,
   restart it, show or change its token. Device tokens are stored encrypted (`DEVICE_TOKEN_KEY`).
-- **History**: the boards' event logs, collected as they happen and kept for a year
-  (`EVENT_RETENTION_DAYS`), by day in each user's time zone, with who sent each command; filters by
+- **History**: the boards' event logs, collected as they happen, with the date each board gave them, and kept
+  for a year (`EVENT_RETENTION_DAYS`), by day in each user's time zone, with who sent each command; filters by
   device, event and date.
 - **Settings**: the platform's status for everyone (version, running since, devices online, the last
   firmware check); admins also see how email, scanning and firmware downloads are configured, and manage
@@ -45,6 +45,17 @@ polled every `POLL_INTERVAL_S` (2 s). Each device's page says how it is followed
 another platform), and Settings counts the devices that push. Between two reads the pages advance the
 door's "for …", the light's countdown and the uptime by themselves. The boards' own API is described in
 each device's README (`devices/garage-iot-controller/README.md`).
+
+The platform follows boards on **firmware 3.0.0 or later**. An older one still shows its state and takes commands and
+updates, marked "Firmware update needed", but its history is not kept until it is updated.
+
+- Boards have no clock: every request the platform sends one, except the open `/health`, carries its access token and the time
+  (`Nexus-Time`, UTC),
+  and the board dates its own events with it, also those the platform reads hours later. Keep the server's clock right.
+- Which state is the newest and which events are new come from what the board counts (`boot_id`, `rev`, `seq`), never from
+  comparing clocks: a board whose uptime falls behind is followed as usual.
+- A board that refuses the stored token stays online with the notice "The device refuses its access token": an admin enters
+  the new one on its page ("Change address or token").
 
 ## Development
 
