@@ -410,10 +410,11 @@ Bench results (2026-11-17, module firmware 0.6.0):
   which goes through the module) for several minutes at least. Seen once with a closed port. Mitigation: the
   board checks the URL with a HEAD request first (`server_unreachable` in 10 s, about 4 s since 2.0.7; `file_not_found` at once);
   tested with a closed port, a missing host and a missing file: the board kept answering in all three.
-- **Seen once, cause unknown (2026-12-24, 3.0.0)**: an update ordered right after registering the freshly flashed bench
-  board with the platform ended as `wrong_version`: the board made its HEAD request (200), never the GET, and restarted
-  on its old version about 8 s later (`reset_reason: pin`). It kept working, and the next five updates (one of them also
-  right after a USB flash, but not right after registering) took 31 s each. Ordering the update again is the remedy.
+- **Seen once in ten updates, cause unknown (2026-12-24, 3.0.0)**: the first update, ordered right after flashing the
+  bench board over USB and registering it with the platform, ended as `wrong_version`: the board made its HEAD request
+  (200), never the GET, and restarted on its old version about 8 s later (`reset_reason: pin`). It kept working. The nine
+  that followed were `ok` in 31–33 s, four of them right after registering, one of those also right after a USB flash.
+  Ordering the update again is the remedy.
 - **Library bug — a failed connect always takes 10 s** (WiFiS3 1.6.0, still on the core's main branch):
   `Modem.cpp` defines `RESULT_ERROR` as `"OK\r\n"`, so the board never recognises the module's `ERROR`
   answer and waits for the whole modem timeout (`MODEM_TIMEOUT`, 10 s), whatever
