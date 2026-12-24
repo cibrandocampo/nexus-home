@@ -45,11 +45,11 @@ describe('settings page', () => {
     expect(await screen.findByRole('region', { name: 'Platform status' })).toBeInTheDocument();
     expect(rows('Platform status')).toEqual([
       ['Version', '1.4.0'],
-      ['Running since', 'Dec 14, 2026, 10:00 AM (3 hours ago)'],
+      ['Running since', 'Dec 14, 2026, 10:00 (3 hours ago)'],
       ['Devices', '2 of 2 online'],
       ['Push', '0 of 2 devices push their state'],
       ['Tracking', 'Push with a heartbeat every 60 s; other devices every 2 s'],
-      ['Last firmware check', 'Dec 14, 2026, 12:55 PM (5 minutes ago)'],
+      ['Last firmware check', 'Dec 14, 2026, 12:55 (5 minutes ago)'],
       ['Result', 'OK'],
       ['Latest release, Garage controller', '2.0.6'],
     ]);
@@ -148,7 +148,7 @@ describe('settings page', () => {
     expect(rows('Platform status')).toContainEqual(['Result', text]);
     expect(rows('Platform status')).toContainEqual([
       'Last firmware check',
-      'Dec 14, 2026, 10:00 AM (2 hours ago)',
+      'Dec 14, 2026, 10:00 (2 hours ago)',
     ]);
   });
 

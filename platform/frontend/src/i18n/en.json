@@ -459,13 +459,6 @@
         "text": "The token stored here is no longer valid: commands do not work, and what this page shows may be old.",
         "solve": "Enter the token again",
         "ask": "Ask an administrator to enter it again."
-      },
-      "firmware": {
-        "badge": "Update needed",
-        "title": "Firmware update needed",
-        "text": "This device's firmware is older than 3.0.0. You can see its state and use it, but its history is not kept until it is updated.",
-        "solve": "Go to its firmware",
-        "ask": "Ask an administrator to update it."
       }
     }
   },
@@ -680,7 +673,13 @@
   "firmware": {
     "title": "Firmware",
     "available": "Update available: {{version}}",
-    "availableFor": "{{name}}: update available ({{version}}). Open its settings.",
+    "update": "Update",
+    "updateDevice": "Update {{name}}",
+    "updating": "Updating to {{version}}",
+    "updatingText": "The device restarts by itself; this takes about a minute.",
+    "needed": "Firmware update needed",
+    "neededText": "Its history is not kept until it is updated.",
+    "ask": "Ask an administrator to update it.",
     "installed": "Installed: {{version}}",
     "unknown": "unknown",
     "latest": "Latest release: {{version}}.",

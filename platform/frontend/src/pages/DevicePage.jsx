@@ -1,12 +1,12 @@
 import { Anchor, Button, Group, Loader, SimpleGrid, Stack, Title } from '@mantine/core';
 import { Moon, RefreshCw, Sun } from 'lucide-react';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 
 import { isConnectionProblem } from '../api/client';
 import { useAuth } from '../auth/useAuth';
-import { DeviceNotices } from '../devices/DeviceNotices';
+import { TokenNotice } from '../devices/DeviceNotices';
 import { useDevice, useRefresh } from '../devices/devicesApi';
 import { DoorControl } from '../devices/DoorControl';
 import { formatDateTime, formatSeconds, valueAt } from '../devices/format';
@@ -17,13 +17,32 @@ import { SignalValue } from '../devices/SignalValue';
 import { Tracking } from '../devices/Tracking';
 import { useTicking } from '../devices/useTicking';
 import { useDeviceFirmware } from '../firmware/firmwareApi';
-import { UpdateBadge } from '../firmware/UpdateBadge';
+import { updateMessage } from '../firmware/updateMessage';
+import { UpdateNotice } from '../firmware/UpdateNotice';
 import classes from './DevicePage.module.css';
 
 // The admin sections load on demand: users never download them.
 const DeviceAdmin = lazy(() =>
   import('./admin/DeviceAdmin').then((module) => ({ default: module.DeviceAdmin })),
 );
+const FirmwareSection = lazy(() =>
+  import('./admin/FirmwareSection').then((module) => ({ default: module.FirmwareSection })),
+);
+
+// Where the firmware goes: first on the page when it needs an update or one is running, else among the admin
+// sections. Its place is settled once, until the page is left: when an update ends, its result must not jump
+// away from who is reading it. `stay` settles it below, as soon as an install is started from there.
+function useFirmwarePlace(id, admin, device) {
+  const { data } = useDeviceFirmware(id, { enabled: admin });
+  const [settled, setSettled] = useState({});
+  const place = settled.id === id ? settled.place : null;
+  const needed = admin && Boolean(device && updateMessage(() => '', { device, firmware: data }));
+  if (needed && !place) setSettled({ id, place: 'first' });
+  return {
+    first: place ? place === 'first' : needed,
+    stay: () => place || setSettled({ id, place: 'below' }),
+  };
+}
 
 // A binary sensor or a sensor, in words.
 function reading(t, entity, value) {
@@ -68,7 +87,6 @@ function Sensors({ device }) {
 function Information({ device, admin }) {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
-  const firmware = useDeviceFirmware(device.id, { enabled: admin });
   const wifi = device.state?.wifi ?? {};
   const { uptimeS } = useTicking(device);
   const rows = [
@@ -80,15 +98,7 @@ function Information({ device, admin }) {
     ],
     ['uptime', uptimeS != null ? formatSeconds(uptimeS, i18n.language) : null],
     ['tracking', <Tracking device={device} admin={admin} />],
-    [
-      'firmware',
-      device.sw_version && (
-        <span className={classes.version}>
-          {device.sw_version}
-          {admin && <UpdateBadge firmware={firmware.data} />}
-        </span>
-      ),
-    ],
+    ['firmware', device.sw_version],
     ['modem', device.modem_fw],
     ['ip', wifi.ip],
     // The registered address, when the device was added by name or the board moved.
@@ -136,6 +146,7 @@ export function DevicePage() {
   const { user } = useAuth();
   const admin = user.role === 'admin';
   const { data: device, isPending, error } = useDevice(id);
+  const firmware = useFirmwarePlace(id, admin, device);
 
   // A connection problem is not this page's answer: keep the device on screen, or wait (the connection
   // store checks and the recovery asks again).
@@ -154,6 +165,7 @@ export function DevicePage() {
   }
   const covers = device.entities.filter((e) => e.type === 'cover');
   const lights = device.entities.filter((e) => e.type === 'light');
+  const update = admin ? null : updateMessage(t, { device });
 
   return (
     <Stack>
@@ -164,7 +176,15 @@ export function DevicePage() {
         </Stack>
         <RefreshButton device={device} />
       </Group>
-      <DeviceNotices device={device} admin={admin} />
+      <TokenNotice device={device} admin={admin} />
+      {update && (
+        <UpdateNotice title={update.title} detail={`${update.detail} ${t('firmware.ask')}`} />
+      )}
+      {firmware.first && (
+        <Suspense fallback={<Loader aria-label={t('common.loading')} />}>
+          <FirmwareSection device={device} />
+        </Suspense>
+      )}
       <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
         {covers.map((entity) => (
           <Section key={entity.id} title={t('device.door')}>
@@ -184,7 +204,7 @@ export function DevicePage() {
       </Anchor>
       {admin && (
         <Suspense fallback={<Loader aria-label={t('common.loading')} />}>
-          <DeviceAdmin device={device} />
+          <DeviceAdmin device={device} firmwareFirst={firmware.first} onInstall={firmware.stay} />
         </Suspense>
       )}
     </Stack>

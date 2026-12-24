@@ -459,13 +459,6 @@
         "text": "El token guardado aquí ya no es válido: los comandos no funcionan y lo que muestra esta página puede ser antiguo.",
         "solve": "Volver a introducir el token",
         "ask": "Pide a un administrador que vuelva a introducirlo."
-      },
-      "firmware": {
-        "badge": "Falta actualizar",
-        "title": "Hay que actualizar el firmware",
-        "text": "El firmware de este dispositivo es anterior a la versión 3.0.0. Puedes ver su estado y usarlo, pero no se guarda su historial hasta que se actualice.",
-        "solve": "Ir a su firmware",
-        "ask": "Pide a un administrador que lo actualice."
       }
     }
   },
@@ -680,7 +673,13 @@
   "firmware": {
     "title": "Firmware",
     "available": "Actualización disponible: {{version}}",
-    "availableFor": "{{name}}: actualización disponible ({{version}}). Abre sus ajustes.",
+    "update": "Actualizar",
+    "updateDevice": "Actualizar {{name}}",
+    "updating": "Actualizando a la {{version}}",
+    "updatingText": "El dispositivo se reinicia solo; tarda un minuto más o menos.",
+    "needed": "Hay que actualizar el firmware",
+    "neededText": "Su historial no se guarda hasta que se actualice.",
+    "ask": "Pide a un administrador que lo actualice.",
     "installed": "Instalada: {{version}}",
     "unknown": "desconocida",
     "latest": "Última release: {{version}}.",

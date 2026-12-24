@@ -91,12 +91,49 @@ describe('firmware section of the device settings', () => {
 
     expect(await within(firmware).findByText('Installed: 2.0.6')).toBeInTheDocument();
     expect(within(firmware).getByText('Update available: 2.0.7')).toBeInTheDocument();
-    expect(within(firmware).getByText(/Latest release: 2.0.7/)).toBeInTheDocument();
+    expect(within(firmware).queryByText(/Latest release/)).toBeNull(); // said once
     expect(within(firmware).getByText('Fixes the light.')).toBeInTheDocument();
     expect(within(firmware).getByRole('link', { name: 'Release notes' })).toHaveAttribute(
       'href',
       'https://github.com/o/r/releases/tag/garage-v2.0.7',
     );
+  });
+
+  it('updates from the notice: the latest release is the one chosen', async () => {
+    const sent = setup();
+    const notice = await within(await section()).findByRole('group', {
+      name: 'Update available: 2.0.7',
+    });
+
+    await userEvent.click(within(notice).getByRole('button', { name: 'Update' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Install firmware on Garage' });
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Install 2.0.7' }));
+
+    expect(sent).toEqual([{ version: '2.0.7', source: 'release' }]);
+  });
+
+  it('has nothing to press in the notice of an offline device', async () => {
+    setup({ device: makeDevice({ online: false }) });
+    const notice = await within(await section()).findByRole('group', {
+      name: 'Update available: 2.0.7',
+    });
+
+    expect(notice).toHaveTextContent('The device is offline: updates wait until it is back.');
+    expect(within(notice).queryByRole('button')).toBeNull();
+    expect(screen.getAllByText(/The device is offline: updates wait/)).toHaveLength(1);
+  });
+
+  it('says an old firmware needs an update when no release is known', async () => {
+    setup({
+      answers: [noUpdate({ latest_version: null })],
+      device: makeDevice({ firmware_outdated: true }),
+    });
+    const notice = await within(await section()).findByRole('group', {
+      name: 'Firmware update needed',
+    });
+
+    expect(notice).toHaveTextContent('Its history is not kept until it is updated.');
+    expect(within(notice).queryByRole('button')).toBeNull();
   });
 
   it('says when there is no release and no known version', async () => {
@@ -114,7 +151,7 @@ describe('firmware section of the device settings', () => {
 
     await waitFor(() => expect(versionField(dialog)).toHaveValue('2.0.7'));
     await userEvent.click(versionField(dialog));
-    const groups = await screen.findAllByRole('group');
+    const groups = within(await screen.findByRole('listbox')).getAllByRole('group');
     expect(groups.map((g) => g.textContent)).toEqual([
       'Releases2.0.72.0.5',
       'Test versions2.1.0-rc12.2.0-bench (uploaded)',
@@ -167,6 +204,7 @@ describe('firmware section of the device settings', () => {
     const firmware = await section();
     const status = await within(firmware).findByRole('status');
     await waitFor(() => expect(status).toHaveTextContent(/Installing 2.0.7/));
+    expect(within(firmware).queryByRole('group')).toBeNull(); // the status says it
     expect(within(firmware).getByRole('button', { name: 'Install a version…' })).toBeDisabled();
     await waitFor(() => expect(status).toHaveTextContent('Installed 2.0.7 (was 2.0.6).'));
     expect(status).toHaveTextContent('by Ana Pérez');

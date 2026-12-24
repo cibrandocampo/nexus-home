@@ -20,6 +20,10 @@ describe('days in a time zone', () => {
     expect(dayOf('2026-11-26T23:30:00Z', 'Europe/Madrid')).toBe('2026-11-27');
     expect(dayOf('2026-11-26T23:30:00Z', 'UTC')).toBe('2026-11-26');
     expect(formatDay('2026-11-27', 'en')).toBe('Friday, November 27, 2026');
-    expect(formatTime('2026-11-27T10:05:00Z', 'en', 'Europe/Madrid')).toBe('11:05 AM');
+    expect(formatTime('2026-11-27T10:05:00Z', 'en', 'Europe/Madrid')).toBe('11:05');
+    for (const locale of ['en', 'es', 'gl']) {
+      expect(formatTime('2026-11-27T20:05:00Z', locale, 'Europe/Madrid')).toBe('21:05');
+      expect(formatTime('2026-11-27T23:05:00Z', locale, 'Europe/Madrid')).toMatch(/^0?0:05$/);
+    }
   });
 });

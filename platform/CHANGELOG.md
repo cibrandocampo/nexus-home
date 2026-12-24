@@ -17,6 +17,8 @@ a4e19c70d3f2`; then `DOCKER_NEXUS_VERSION=1.3.1`, with the `SMTP_*` lines in `.e
 - An optional start for the subject of every email, such as `[nexus-home]`.
 - Without a mail server, the sign-in page says that email is not set up.
 
+## 1.3.1 — 2026-12-24
+
 **Upgrading**: take a database dump first (`docs/configuration.md`, Backups). Copy the new `docker-compose.yml` over the old one, then
 `docker compose pull && docker compose up -d --remove-orphans` (it removes the old `firmware-perms` container): the project is two
 containers, both healthy. Releases come back from GitHub by themselves when the app starts (if it could not reach GitHub: Firmware →
@@ -28,9 +30,16 @@ f6c2d8e40b17`; create an empty `data/firmware` if you deleted it (Container Mana
 `DOCKER_NEXUS_VERSION=1.3.0`, and start.
 
 ### Changed
+- Firmware updates are hard to miss: the dashboard's card shows one amber notice, "Update available: 3.1.0", with an Update button, instead
+  of two badges. On the device page the firmware goes first, highlighted, with its own Update button, and stays there until the page is left.
+- Times are always on the 24-hour clock, in every language.
 - Firmware files are kept in the database, no longer in `data/firmware`: the database dump includes them (`.env`, with
   `DEVICE_TOKEN_KEY`, still needs its own backup), and the app writes nothing on the disk. The `firmware-perms` container and
   `FIRMWARE_DIR` are gone.
+
+### Fixed
+- The profile is centred on wide screens.
+- A link to a section of a page no longer leaves its title under the header.
 
 ## 1.3.0 — 2026-12-24
 

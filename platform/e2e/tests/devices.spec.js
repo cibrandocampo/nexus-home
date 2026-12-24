@@ -244,6 +244,32 @@ test('only administrators reach the device administration', async ({ page, brows
   await visitor.close();
 });
 
+// A newer release (its answer is made up: the stack has no releases): the dashboard's button leads to the
+// firmware, first on the device page and clear of the fixed header.
+test('the dashboard takes an administrator to the update', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await loginAsAdmin(page);
+  await page.route(/\/api\/devices\/\d+\/firmware$/, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), latest_version: '9.0.0', update_available: true },
+    });
+  });
+  await page.goto('/');
+  const notice = card(page).getByRole('group', { name: 'Update available: 9.0.0' });
+  await notice.getByRole('link', { name: 'Update E2E Garage' }).click();
+
+  const firmware = page.getByRole('region', { name: 'Firmware' });
+  await expect(firmware.getByRole('button', { name: 'Update', exact: true })).toBeInViewport();
+  await expect(page.getByRole('region', { name: 'Stored on the device' })).toBeAttached();
+  const header = await page.getByRole('banner').boundingBox();
+  const title = await firmware.getByRole('heading', { name: 'Firmware' }).boundingBox();
+  expect(title.y).toBeGreaterThanOrEqual(header.y + header.height);
+  const doorBlock = await page.getByRole('region', { name: 'Door' }).boundingBox();
+  expect(title.y).toBeLessThan(doorBlock.y);
+});
+
 // Firmware: an uploaded test build is installed on E2E Garage through the platform, which serves the
 // file to the simulator (DEVICE_BASE_URL is the server itself here) and follows it to the end.
 const OTA = new URL('./fixtures/garage-synthetic.ota', import.meta.url).pathname;

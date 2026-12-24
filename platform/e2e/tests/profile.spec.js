@@ -111,3 +111,15 @@ test('a password account changes its password and signs in with the new one', as
   await loginWithPassword(page, email, 'e2e-new-password-1');
   await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
 });
+
+test('the profile is centred on a wide screen', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await loginAsAdmin(page);
+  await page.goto('/profile');
+  const main = await page.getByRole('main').boundingBox();
+  const field = await page.getByRole('button', { name: 'Time zone' }).boundingBox();
+  const left = field.x - main.x;
+  const right = main.x + main.width - field.x - field.width;
+  expect(Math.abs(left - right)).toBeLessThanOrEqual(1);
+  expect(left).toBeGreaterThan(100);
+});

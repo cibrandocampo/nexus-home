@@ -78,8 +78,8 @@ anchor-positioning pill and the `useSlidingPill` measurement go away.
 
 1. Header: name, online status, **Actualizar** button.
 2. Controls: door and light (as today).
-3. **Información** (everyone): online / last seen, uptime, firmware version (with the update badge for
-   admins), modem firmware, IP (and the registered host when different), MAC, network (SSID, once the
+3. **Información** (everyone): online / last seen, uptime, firmware version (the update badge for
+   admins gave way to the notice of 1.3.1), modem firmware, IP (and the registered host when different), MAC, network (SSID, once the
    board sends it), signal (quality word from RSSI — e.g. excellent ≥ −55, good ≥ −67, weak ≥ −80,
    poor below — plus the dBm), device id, reset reason; after phase B also how it is followed (push or
    polling).

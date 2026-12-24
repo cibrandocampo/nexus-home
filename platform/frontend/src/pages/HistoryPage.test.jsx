@@ -75,12 +75,12 @@ describe('history', () => {
     ]);
     const friday = within(days[0]).getAllByRole('listitem');
     expect(friday.map((li) => li.textContent)).toEqual([
-      '11:05 AMDoor openingGarage, app, the door was still, by Ana Pérez',
-      '10:00 AMLight on for 2 minShed, automatic',
-      '12:30 AMDoor closedGarage, button or remote, the door was stopped',
+      '11:05Door openingGarage, app, the door was still, by Ana Pérez',
+      '10:00Light on for 2 minShed, automatic',
+      '00:30Door closedGarage, button or remote, the door was stopped',
     ]);
     expect(within(days[1]).getByRole('listitem')).toHaveTextContent(
-      '9:00 PMDevice startedGarage, by a user without a name',
+      '21:00Device startedGarage, by a user without a name',
     );
     expect(screen.getByRole('link', { name: 'History' })).toHaveAttribute('aria-current', 'page');
   });
