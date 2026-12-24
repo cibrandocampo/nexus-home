@@ -10,8 +10,8 @@ limits off).
 
 1. Copy `docker-compose.yml` and `.env.example` (as `.env`) to the server, for example a folder on a
    Synology NAS used as a Container Manager project.
-2. Fill in `.env`: at least `POSTGRES_PASSWORD`, `SECRET_KEY`, `DEVICE_TOKEN_KEY`, `SITE_URL`, the SMTP
-   settings, `ADMIN_EMAIL` and `ADMIN_PASSWORD`.
+2. Fill in `.env`: at least `POSTGRES_PASSWORD`, `SECRET_KEY`, `DEVICE_TOKEN_KEY`, `SITE_URL`,
+   `ADMIN_EMAIL` and `ADMIN_PASSWORD`. The mail server is set later, in Settings → Email.
 3. Start it: `docker compose up -d` (or create the project in Container Manager). The app migrates the
    database on start and creates the first administrator from `ADMIN_EMAIL`.
 4. Point the reverse proxy at `APP_PORT` (see [HTTPS](#https-behind-a-reverse-proxy)).
@@ -63,12 +63,16 @@ which writes in `$DATA_PATH/postgres`. Step by step on a Synology:
 | Variable | Default | Purpose |
 |---|---|---|
 | `SITE_URL` | `http://localhost:15173` | Public address of the app, used in email links. |
-| `EMAIL_FROM` | `nexusHome <no-reply@example.com>` | Sender of every email. |
-| `SMTP_HOST`, `SMTP_PORT` | `localhost`, `587` | SMTP server. |
-| `SMTP_USER`, `SMTP_PASSWORD` | empty | SMTP credentials (empty: no authentication). |
-| `SMTP_TLS` | `starttls` | `none`, `starttls` or `ssl`. |
 | `SMTP_TIMEOUT_SECONDS` | `10` | Give up on the SMTP server after this long. |
 | `EMAIL_BACKEND` | `smtp` | `memory` keeps emails in memory without sending them (tests only). |
+
+The mail server is not a variable: an administrator sets it in **Settings → Email** (server, port, security, user,
+password, sender and, if wanted, the start of every subject, such as `[nexus-home]`), and can send a test email before
+saving. The password is stored encrypted, is never shown again and only goes to the server it was saved for.
+
+`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_TLS` (`none`, `starttls` or `ssl`) and `EMAIL_FROM`, which
+set it until 1.3, are only a seed now: read when the app starts and the database has no email settings yet (an upgrade,
+a scripted installation, the development and end-to-end stacks).
 
 ### Login
 
@@ -101,7 +105,7 @@ which writes in `$DATA_PATH/postgres`. Step by step on a Synology:
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `DEVICE_TOKEN_KEY` | the development key | Fernet key (url-safe base64 of 32 bytes) that encrypts the device tokens in the database. **Production refuses to start** with the development key or a malformed one. Generate one: `openssl rand -base64 32 \| tr '+/' '-_'`. Back it up with the database: if it is lost or changed, every stored token becomes unreadable and each device answers `device_token_unreadable` until an admin re-enters its token. |
+| `DEVICE_TOKEN_KEY` | the development key | Fernet key (url-safe base64 of 32 bytes) that encrypts the device tokens and the mail server's password in the database. **Production refuses to start** with the development key or a malformed one. Generate one: `openssl rand -base64 32 \| tr '+/' '-_'`. Back it up with the database: if it is lost or changed, every stored token becomes unreadable and each device answers `device_token_unreadable` until an admin re-enters its token, and Settings → Email asks for the mail password again. |
 | `DEVICE_TIMEOUT_S` | `3` | Seconds to wait for a board's answer before it counts as unreachable. |
 | `SCAN_RANGES` | `10.1.2.0/23` | Default ranges of the discovery scan (admins can edit them before each scan): comma-separated IPv4 CIDRs or addresses, at most 1024 addresses in all (`scan_too_large`). |
 | `SCAN_CONCURRENCY` | `64` | Addresses probed at once (1 to 256). Each address gets one probe, so no board ever sees more than one request from the scan. |

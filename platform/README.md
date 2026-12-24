@@ -24,7 +24,7 @@ Five tabs in a bar at the bottom, the same for `user` and `admin`: **Overview**,
   for a year (`EVENT_RETENTION_DAYS`), by day in each user's time zone, with who sent each command; filters by
   device, event and date.
 - **Settings**: the platform's status for everyone (version, running since, devices online, the last
-  firmware check); admins also see how email, scanning and firmware downloads are configured, and manage
+  firmware check); admins also set the mail server, see how scanning and firmware downloads are configured, and manage
   the users (`/settings/users`).
 - **Firmware** (role `admin`, `/devices/firmware`): releases from GitHub (`garage-v<version>`, checked
   every few hours) and uploaded builds (test versions, apart); a device's page installs one: the board

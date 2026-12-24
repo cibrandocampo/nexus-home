@@ -18,6 +18,8 @@ Admin (`loginAsAdmin`): Settings shows the imported Mailpit server; change the s
 it arrives from the new sender. `afterEach` puts the seeded sender back through the API (shared database,
 `workers: 1`). A wrong host (`nope.invalid`) → the connect reason on screen.
 
+The spec also sets the start of the subject (`[nexus-home]`) and checks it in both emails.
+
 ## Step 2 — Docs and config
 - `platform/.env.example`: remove the SMTP block; one comment "Email server: Settings → Email (an older .env's
   SMTP_* values are imported once on the first start)".
@@ -53,3 +55,19 @@ it arrives from the new sender. `afterEach` puts the seeded sender back through 
 | `platform/e2e/tests/email-settings.spec.js` | Create |
 | `platform/.env.example`, `platform/docs/{configuration,deployment}.md`, `platform/CHANGELOG.md` | Modify |
 | `.claude/skills/{platform-backend,platform-security,platform-api}/SKILL.md` | Modify |
+
+## Execution evidence
+**Date**: 2026-12-24
+**Files**: `e2e/tests/email-settings.spec.js` — new; `e2e/tests/helpers.js` (`mailTo`); `.env.example`, `docs/{configuration,deployment}.md`,
+`README.md`, `CHANGELOG.md`; skills `platform-{backend,security,architecture,api}`.
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | Lint + e2e | `docs/tasks/evidence/T054/e2e.txt` | pass |
+| 2 | Docs | `docs/tasks/evidence/T054/greps.txt` | as described |
+
+QA round 1 (RETURNED, 2026-12-24): B1 `clear` alone does not last while the mail lines are in `.env` → `deployment.md` says to
+delete them first; B2 `.env.example` named `EMAIL_FROM` → reworded, the grep finds nothing.
+
+## QA — round 2: APPROVED (2026-12-24)
+Complete end-to-end suite (54 + 44); upgrade, recovery, turning email off and the way back to 1.3.1 followed literally.
