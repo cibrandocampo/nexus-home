@@ -49,6 +49,14 @@
       "sync_failed": "Non se puido actualizar o catálogo",
       "error": "Erro"
     },
+    "problems": {
+      "check": "A última comprobación de firmware fallou: {{reason}}",
+      "push_one": "{{count}} dispositivo non pode enviar o seu estado á plataforma",
+      "push_other": "{{count}} dispositivos non poden enviar o seu estado á plataforma"
+    },
+    "showMore": "Ver máis",
+    "showLess": "Ver menos",
+    "unsaved": "Hai cambios sen gardar. Garda ou cancela para pechar.",
     "scanRangesNone": "Ningunha",
     "deviceBaseUrlNone": "Sen configurar — non se pode actualizar o firmware",
     "pushReady": {
@@ -58,9 +66,10 @@
       "no": "Non dispoñible"
     },
     "usersText": "Quen pode entrar e que pode facer cada conta.",
-    "manageUsers": "Xestionar usuarios",
     "emailServer": {
       "title": "Correo",
+      "edit": "Editar correo",
+      "none": "Sen configurar",
       "help": "O servidor de correo que envía os códigos de acceso.",
       "host": "Servidor",
       "hostHelp": "Déixao baleiro para desactivar o correo.",

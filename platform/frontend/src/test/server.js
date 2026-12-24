@@ -52,7 +52,7 @@ export function systemStatus(overrides = {}) {
   return {
     version: '1.4.0',
     started_at: '2026-12-14T09:00:00Z',
-    devices: { total: 2, online: 2, push: 0 },
+    devices: { total: 2, online: 2, push: 0, push_failing: 0 },
     poll_interval_s: 2,
     heartbeat_s: 60,
     firmware: {

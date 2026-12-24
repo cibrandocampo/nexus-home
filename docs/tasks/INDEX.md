@@ -203,7 +203,7 @@ Plan: [docs/plans/settings-page.md](../plans/settings-page.md) · Branch: `feat/
 |----|-------|------------|--------|----|
 | T069 | Networks and address for the boards: storage, import, API | — | Completed | Approved |
 | T070 | A new address reaches the boards and proves itself | T069 | Completed | Approved |
-| T071 | Settings page: order, short status, services with a pencil | T070 | Pending | — |
+| T071 | Settings page: order, short status, services with a pencil | T070 | Completed | Approved |
 | T072 | Networks and address for the boards in the web | T071 | Pending | — |
 | T073 | Settings page: end to end, bench board and docs | T072 | Pending | — |
 

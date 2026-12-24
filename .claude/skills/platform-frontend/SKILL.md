@@ -144,7 +144,10 @@ Minimal and professional, from nudge's palette; made with the `frontend-design` 
   same height (`SegmentedControl` for short choices such as language and colour scheme, a searchable
   `Select` for long lists such as the time zone). Lists keep the frequent action visible (search; "Grant access" on a waiting account) and fold the
   rest: secondary filters in a "Filters (n)" popover, row actions in one "⋯" menu (destructive last, in
-  red, after a divider). Tables fit a phone without scrolling sideways: combine cells (name over email),
+  red, after a divider). The settings page is a list of what matters: the
+  status shows a few rows and the problems, "Show more" unfolds the rest; each service is a row (name, value, pencil) whose dialog
+  edits it. A dialog with unsaved changes ignores Escape and clicks outside, and says so next to Cancel, which takes the focus
+  (`EmailDialog.jsx`; the changes are read when the key arrives, not from state). Tables fit a phone without scrolling sideways: combine cells (name over email),
   show states as badges, narrow columns on small screens.
 - **One message, with its action** (user decision 2026-12-24): a device's firmware says one thing (`firmware/updateMessage.js`: updating, update
   available or update needed), with its button. While it does, `DevicePage` shows the firmware section first; it stays there until the page is left.
@@ -195,7 +198,7 @@ Minimal and professional, from nudge's palette; made with the `frontend-design` 
   | | `/devices/firmware` | admin | `FirmwarePage`: the firmware catalogue |
   | History | `/history`, `/devices/:id/history` | user | `HistoryPage` |
   | Profile | `/profile` | none | `ProfilePage` |
-  | Settings | `/settings` | user | `SettingsPage`: platform status; services and users entry for admins |
+  | Settings | `/settings` | user | `SettingsPage`: users link (admins), platform status, services (admins) |
   | | `/settings/users` | admin | `UsersPage` (lazy) |
 
   The old `/admin/users`, `/admin/devices`, `/admin/devices/:id` and `/admin/firmware` redirect (`App.jsx`).

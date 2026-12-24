@@ -49,6 +49,14 @@
       "sync_failed": "The catalogue could not be updated",
       "error": "Error"
     },
+    "problems": {
+      "check": "The last firmware check failed: {{reason}}",
+      "push_one": "{{count}} device cannot send its state to the platform",
+      "push_other": "{{count}} devices cannot send their state to the platform"
+    },
+    "showMore": "Show more",
+    "showLess": "Show less",
+    "unsaved": "There are changes you have not saved. Save or cancel to close.",
     "scanRangesNone": "None",
     "deviceBaseUrlNone": "Not set — firmware updates unavailable",
     "pushReady": {
@@ -58,9 +66,10 @@
       "no": "Not available"
     },
     "usersText": "Who can sign in, and what each account may do.",
-    "manageUsers": "Manage users",
     "emailServer": {
       "title": "Email",
+      "edit": "Edit email",
+      "none": "Not set up",
       "help": "The mail server that sends the sign-in codes.",
       "host": "Server",
       "hostHelp": "Leave it empty to turn email off.",

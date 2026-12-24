@@ -44,10 +44,14 @@ async function open(settings = SAVED, user = {}) {
     }),
   );
   renderWithProviders(<AppRoutes />, { route: '/settings' });
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit email' }));
   await screen.findByRole('form', { name: 'Email' });
   return sent;
 }
 
+const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+// The dialog's own region for results; the page has none of its own.
+const results = () => screen.getAllByRole('status');
 const field = (name) => screen.getByRole('textbox', { name });
 const password = () => screen.getByLabelText('Password');
 const press = (name) => userEvent.click(screen.getByRole('button', { name }));
@@ -61,7 +65,7 @@ const failTest = (body, status = 400) =>
     http.post('/api/settings/email/test', () => HttpResponse.json({ error: body }, { status })),
   );
 
-describe('email section', () => {
+describe('email dialog', () => {
   it('shows what is stored, without the password', async () => {
     await open();
 
@@ -85,6 +89,9 @@ describe('email section', () => {
 
     expect(await screen.findByText('Email settings saved.')).toBeInTheDocument();
     expect(sent.saved).toEqual([{ ...BODY, subject_prefix: '[casa]' }]);
+    await closed();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit email' })).toHaveFocus());
+    await press('Edit email'); // what was saved, not what was there before
     expect(field('Start of the subject')).toHaveValue('[casa]');
     expect(password()).toHaveAttribute('placeholder', 'Saved');
   });
@@ -113,6 +120,9 @@ describe('email section', () => {
         subject_prefix: '',
       },
     ]);
+    await closed();
+    expect(screen.getByText('smtp.new.test')).toBeInTheDocument(); // the row says it at once
+    await press('Edit email');
     expect(password()).toHaveValue('');
   });
 
@@ -171,7 +181,6 @@ describe('email section', () => {
 
     await screen.findByText('Email settings saved.');
     expect(sent.saved).toEqual([{ ...BODY, password: '' }]);
-    expect(screen.queryByRole('button', { name: 'Keep it' })).not.toBeInTheDocument();
   });
 
   it('removes the password with its user, and wants a user for a password', async () => {
@@ -206,7 +215,7 @@ describe('email section', () => {
   it('says when the stored password can no longer be read', async () => {
     const sent = await open({ ...SAVED, password_unreadable: true });
 
-    expect(screen.getByText(/can no longer be read/)).toBeInTheDocument();
+    expect(within(screen.getByRole('dialog')).getByText(/can no longer be read/)).toBeVisible();
     await press('Save changes');
     expect(await screen.findByText('Type the password again.')).toBeInTheDocument();
     expect(sent.saved).toEqual([]);
@@ -278,7 +287,8 @@ describe('test email', () => {
     await press('Send test email');
 
     const text = 'Sent to admin@example.com. Check your inbox.';
-    expect(await within(screen.getByRole('status')).findByText(text)).toBeInTheDocument();
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(results().some((region) => region.textContent === text)).toBe(true);
     expect(sent).toEqual({ saved: [], tested: [{ ...BODY, subject_prefix: '[x]' }] });
 
     await userEvent.type(field('Sender'), 'x');
@@ -341,7 +351,6 @@ describe('an admin who signs in with an emailed code', () => {
     await press('Save changes'); // a warning, not a wall
     await screen.findByText('Email settings saved.');
     expect(sent.saved).toHaveLength(1);
-    expect(screen.queryByText(RISK)).not.toBeInTheDocument();
   });
 
   it('is told what turning email off means', async () => {
@@ -361,8 +370,69 @@ describe('an admin who signs in with an emailed code', () => {
   });
 });
 
-describe('email section, loading', () => {
-  it('waits, then says on the page that it cannot be read', async () => {
+describe('closing the email dialog', () => {
+  const STAYED = /changes you have not saved/;
+
+  it('starts on the server and gives the focus back', async () => {
+    await open();
+    await waitFor(() => expect(field('Server')).toHaveFocus());
+
+    await userEvent.keyboard('{Escape}'); // nothing was changed
+
+    await closed();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit email' })).toHaveFocus());
+  });
+
+  it('stays open with changes, says why, and closes with its buttons', async () => {
+    const sent = await open();
+    await type(field('Sender'), 'me@new.test');
+
+    await userEvent.keyboard('{Escape}');
+    expect(await screen.findByText(STAYED)).toBeInTheDocument();
+    expect(field('Sender')).toHaveValue('me@new.test');
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    expect(cancel).toHaveFocus(); // so the reason is in view and read out
+    expect(cancel).toHaveAccessibleDescription(STAYED);
+
+    await press('Cancel');
+    await closed();
+    await press('Edit email');
+    expect(field('Sender')).toHaveValue(SAVED.sender);
+    expect(screen.queryByText(STAYED)).not.toBeInTheDocument();
+
+    await press('Remove the saved password'); // a change too
+    await userEvent.keyboard('{Escape}');
+    expect(await screen.findByText(STAYED)).toBeInTheDocument();
+    await press('Close');
+    await closed();
+    expect(sent.saved).toEqual([]);
+  });
+});
+
+describe('email row', () => {
+  const show = (settings) => {
+    server.use(
+      withSession(makeUser({ role: 'admin' })),
+      http.get('/api/settings/email', () => HttpResponse.json(settings)),
+    );
+    renderWithProviders(<AppRoutes />, { route: '/settings' });
+  };
+
+  it.each([
+    [SAVED, 'smtp.mail.test'],
+    [emailSettings(), 'Not set up'],
+    [
+      { ...SAVED, password_unreadable: true },
+      'The saved password can no longer be read. Type it again.',
+    ],
+  ])('says how email is (%#)', async (settings, text) => {
+    show(settings);
+
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('waits, then says on the page that it cannot be read, with nothing to edit', async () => {
     server.use(
       withSession(makeUser({ role: 'admin' })),
       http.get('/api/settings/email', async () => {
@@ -372,9 +442,10 @@ describe('email section, loading', () => {
     );
     renderWithProviders(<AppRoutes />, { route: '/settings' });
 
-    const section = await screen.findByRole('region', { name: 'Email' });
+    const section = await screen.findByRole('region', { name: 'Services' });
     expect(within(section).getByLabelText('Loading')).toBeInTheDocument();
     expect(await within(section).findByRole('alert')).toHaveTextContent(/Unexpected error/);
+    expect(screen.queryByRole('button', { name: 'Edit email' })).not.toBeInTheDocument();
   });
 
   it('is not there for a user, who never asks for it', async () => {
@@ -389,7 +460,7 @@ describe('email section, loading', () => {
     renderWithProviders(<AppRoutes />, { route: '/settings' });
 
     await screen.findByRole('region', { name: 'Platform status' });
-    expect(screen.queryByRole('region', { name: 'Email' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Services' })).not.toBeInTheDocument();
     expect(asked).toBe(false);
   });
 });

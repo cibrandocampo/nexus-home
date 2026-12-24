@@ -16,13 +16,21 @@ const ADMIN = {
   push_blocked: null,
 };
 
-// The rows of a section's list, as [term, value].
+// The rows on show of the status, as [term, value].
 function rows(name) {
   const section = screen.getByRole('region', { name });
   return within(section)
     .getAllByRole('term')
     .map((term) => [term.textContent, term.nextElementSibling.textContent]);
 }
+
+// The services, as [name, value].
+const services = () =>
+  within(screen.getByRole('region', { name: 'Services' }))
+    .getAllByRole('listitem')
+    .map((item) => [...item.querySelectorAll('p')].map((p) => p.textContent));
+
+const more = (name = 'Show more') => userEvent.click(screen.getByRole('button', { name }));
 
 function show(user, status = systemStatus()) {
   server.use(
@@ -43,19 +51,31 @@ describe('settings page', () => {
     show(makeUser({ role: 'user', timezone: 'Europe/Madrid' }));
 
     expect(await screen.findByRole('region', { name: 'Platform status' })).toBeInTheDocument();
-    expect(rows('Platform status')).toEqual([
+    const SHORT = [
       ['Version', '1.4.0'],
-      ['Running since', 'Dec 14, 2026, 10:00 (3 hours ago)'],
       ['Devices', '2 of 2 online'],
+      ['Latest release, Garage controller', '2.0.6'],
+    ];
+    expect(rows('Platform status')).toEqual(SHORT);
+    const button = screen.getByRole('button', { name: 'Show more' });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+
+    await more();
+    expect(button).toHaveAccessibleName('Show less');
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(document.getElementById(button.getAttribute('aria-controls'))).toBeVisible();
+    expect(rows('Platform status')).toEqual([
+      ...SHORT,
+      ['Running since', 'Dec 14, 2026, 10:00 (3 hours ago)'],
       ['Push', '0 of 2 devices push their state'],
       ['Tracking', 'Push with a heartbeat every 60 s; other devices every 2 s'],
       ['Last firmware check', 'Dec 14, 2026, 12:55 (5 minutes ago)'],
       ['Result', 'OK'],
-      ['Latest release, Garage controller', '2.0.6'],
     ]);
+    await more('Show less');
+    expect(rows('Platform status')).toEqual(SHORT);
     expect(screen.queryByRole('region', { name: 'Services' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Users' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Manage users' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument();
   });
 
   it('shows an admin the services and the way to the users', async () => {
@@ -64,21 +84,25 @@ describe('settings page', () => {
       systemStatus({ admin: ADMIN }),
     );
 
-    expect(await screen.findByRole('region', { name: 'Services' })).toBeInTheDocument();
-    expect(rows('Services')).toEqual([
+    const section = await screen.findByRole('region', { name: 'Services' });
+    await within(section).findByText('Not set up');
+    expect(services()).toEqual([
+      ['Email', 'Not set up'],
       ['Scanned networks', '10.1.2.0/23'],
       ['Firmware download address', 'http://10.1.2.5:8000'],
       ['Push from the boards', 'Ready'],
     ]);
-    expect(await screen.findByRole('region', { name: 'Email' })).toBeInTheDocument();
-    expect(
-      within(screen.getByRole('region', { name: 'Users' })).getByText(/who can sign in/i),
-    ).toBeInTheDocument();
+    const users = screen.getByRole('link', { name: 'Users' });
+    expect(users).toHaveAccessibleDescription('Who can sign in, and what each account may do.');
+    // Users, then the status, then the services.
+    const status = screen.getByRole('region', { name: 'Platform status' });
+    expect(users.compareDocumentPosition(status)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(status.compareDocumentPosition(section)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 
     server.use(
       http.get('/api/users', () => HttpResponse.json({ items: [], total: 0, page: 1, size: 20 })),
     );
-    await userEvent.click(screen.getByRole('link', { name: 'Manage users' }));
+    await userEvent.click(users);
     expect(await screen.findByRole('heading', { name: 'Users', level: 1 })).toBeInTheDocument();
     expect(router.location.pathname).toBe('/settings/users');
   });
@@ -97,8 +121,8 @@ describe('settings page', () => {
       }),
     );
 
-    await screen.findByRole('region', { name: 'Services' });
-    expect(rows('Services')).toEqual([
+    await screen.findByText('Push from the boards');
+    expect(services().slice(1)).toEqual([
       ['Scanned networks', 'None'],
       ['Firmware download address', 'Not set — firmware updates unavailable'],
       ['Push from the boards', 'Not available: set DEVICE_BASE_URL'],
@@ -116,14 +140,16 @@ describe('settings page', () => {
     );
 
     await screen.findByRole('region', { name: 'Platform status' });
+    await more();
     expect(rows('Platform status')).toEqual([
       ['Version', '1.4.0'],
       ['Devices', '1 of 3 online'],
+      ['Latest release, Garage controller', 'None yet'],
       ['Push', '0 of 3 devices push their state'],
       ['Tracking', 'Push with a heartbeat every 60 s; other devices every 2 s'],
       ['Last firmware check', 'Never checked'],
-      ['Latest release, Garage controller', 'None yet'],
     ]);
+    expect(screen.queryByText(/firmware check failed/)).not.toBeInTheDocument();
   });
 
   it.each([
@@ -145,6 +171,8 @@ describe('settings page', () => {
     );
 
     await screen.findByRole('region', { name: 'Platform status' });
+    expect(screen.getByText(`The last firmware check failed: ${text}`)).toBeVisible(); // folded
+    await more();
     expect(rows('Platform status')).toContainEqual(['Result', text]);
     expect(rows('Platform status')).toContainEqual([
       'Last firmware check',
@@ -223,14 +251,27 @@ describe('settings page, push', () => {
       systemStatus({ admin: { ...ADMIN, push_ready: false, push_blocked: blocked } }),
     );
 
-    await screen.findByRole('region', { name: 'Services' });
-    expect(rows('Services')).toContainEqual(['Push from the boards', text]);
+    await screen.findByText('Push from the boards');
+    expect(services()).toContainEqual(['Push from the boards', text]);
+  });
+
+  it.each([
+    [1, '1 device cannot send its state to the platform'],
+    [2, '2 devices cannot send their state to the platform'],
+  ])('tells everybody that boards cannot push (%i)', async (count, text) => {
+    show(
+      makeUser(),
+      systemStatus({ devices: { total: 3, online: 3, push: 0, push_failing: count } }),
+    );
+
+    expect(await screen.findByText(text)).toBeVisible();
   });
 
   it('counts the devices that push', async () => {
     show(makeUser(), systemStatus({ devices: { total: 3, online: 3, push: 2 }, heartbeat_s: 30 }));
 
     await screen.findByRole('region', { name: 'Platform status' });
+    await more();
     expect(rows('Platform status')).toContainEqual(['Push', '2 of 3 devices push their state']);
     expect(rows('Platform status')).toContainEqual([
       'Tracking',

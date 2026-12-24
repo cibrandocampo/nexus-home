@@ -43,3 +43,44 @@ The `email-settings`, `navigation` and `push` end-to-end specs break here and ar
 | `platform/frontend/src/pages/admin/EmailSection.jsx` → `EmailDialog.jsx`, and its test | Rework |
 | `platform/frontend/src/i18n/{en,es,gl}.json`, `src/test/server.js` | Change |
 | `.claude/skills/platform-frontend/SKILL.md` | The page's structure |
+
+## Execution evidence
+**Date**: 2026-12-24
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | eslint, prettier, build, full suite with coverage | `T071/frontend.txt` | 524 passed, changed files 100 % |
+| 2 | Built app with a mocked API, 360 px and 1200 px, both schemes | `T071/*.png` | looked at |
+
+### Decisions
+- The services live in `pages/admin/ServicesSection.jsx` (new), and show without waiting for the status.
+- Trying to close with changes moves the focus to Cancel, described by the reason: on a phone the reason would be out of sight otherwise.
+- Found in the browser, not in jsdom: Escape right after typing closed the dialog (1 in 48), as the changes were known one render late. They
+  are now read when it is closed: 120 of 120.
+- A version is never cut in two on a phone (it was, before this task too).
+
+## QA — APPROVED (round 1)
+
+**Date**: 2026-12-24
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | eslint (0 warnings) and prettier, whole frontend | `docs/tasks/evidence/T071/qa/lint-all.txt` | PASS |
+| 2 | Frontend suite, three runs, 524 tests each; changed files 100 % covered | `docs/tasks/evidence/T071/qa/tests.txt`, `tests-run2.txt`, `tests-run3.txt` | PASS |
+| 3 | Production build of the web app | `docs/tasks/evidence/T071/qa/build.txt` | PASS |
+| 4 | Backend suite of the snapshot (1218 passed), firmware host tests, simulator tests | `docs/tasks/evidence/T071/qa/backend.txt`, `firmware.txt`, `simulator.txt` | PASS |
+| 5 | Tests notice a broken rule: 9 mutations, 7 caught (see observations 1 and 4) | `docs/tasks/evidence/T071/qa/mutations.txt` | PASS |
+| 6 | Chromium: focus in and back; Escape and a click outside with and without changes; Cancel, close button, save; typing then Escape 60 of 60 stays open | `docs/tasks/evidence/T071/qa/browser-probes.txt` | PASS |
+| 7 | Chromium: whole users row is the link; status folded again on return; no sideways scroll at 320 and 360 px in three languages; no address cut in two at 360 px | `docs/tasks/evidence/T071/qa/browser-probes.txt` | PASS |
+| 8 | Screens built again, both schemes, 360 and 1200 px; a sample of six looked at | `docs/tasks/evidence/T071/qa/shots/`, `extra/` | PASS |
+
+End to end not run: `email-settings`, `navigation` and `push` are known to break here and are mended in T073.
+
+### Observations        (non-blocking)
+1. `EmailDialog.test.jsx`: only Escape is tested with unsaved changes. A click outside works in the browser, but making it close the
+   dialog leaves the suite green. Worth one test, more so as T072 copies the pattern.
+2. `EmailDialog.jsx`, Cancel while a save is on its way: the dialog closes, the save goes through and no message says so (reproduced with
+   an 800 ms answer). The row does show the new value.
+3. `EmailDialog.jsx`, `guard.current.isDirty()`: an Escape about 1 ms after opening, before the form mounts, throws `Cannot read properties of null`
+   in the console; the dialog just stays open. Only with synthetic events, never with real keys. `guard.current?.` avoids it.
+4. No test notices if the unreadable password loses the error colour (seen right in the screenshots).
+5. On a 900 px high desktop, the focus on Cancel scrolls the dialog just enough: the bottom of the buttons and of the focus ring touch its edge.
