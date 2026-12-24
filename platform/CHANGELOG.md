@@ -5,6 +5,8 @@ a published GitHub release `platform-vX.Y.Z` publishes the image tags `X.Y.Z` an
 
 ## Unreleased
 
+## 1.5.0 — 2026-12-24
+
 **Upgrading**: take a database dump first (`docs/configuration.md`, Backups). The networks to scan and the address the boards use for
 the app move from `.env` to Settings → Services. `SCAN_RANGES` and `DEVICE_BASE_URL` are imported on the first start: check them there.
 Nothing is written on the boards. Then those two lines can be deleted from `.env` (keep them to go back to 1.4).
