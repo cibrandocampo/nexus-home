@@ -25,9 +25,8 @@ Fill in at least:
 | `APP_PORT` | The port the app listens on, e.g. `8000`. |
 | `POSTGRES_PASSWORD` | `openssl rand -hex 24`. |
 | `SECRET_KEY` | `openssl rand -hex 32`. |
-| `DEVICE_TOKEN_KEY` | `openssl rand -base64 32 \| tr '+/' '-_'`. **Keep a copy with the backups**: it decrypts the device tokens. |
+| `DEVICE_TOKEN_KEY` | `openssl rand -base64 32 \| tr '+/' '-_'`. **Keep a copy with the backups**: it decrypts the device tokens and the mail password. |
 | `SITE_URL` | The public address, `https://home.example.com`. |
-| SMTP settings, `EMAIL_FROM` | Your mail provider (sign-in codes). |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The first administrator. |
 | `SCAN_RANGES` | The LAN where the boards live, e.g. `10.1.2.0/23`. |
 | `DEVICE_BASE_URL` | `http://<NAS LAN IP>:<APP_PORT>`, e.g. `http://10.1.1.20:8000`: where the boards download firmware updates and push their state. An IPv4 address, not a hostname (a board cannot resolve names); plain HTTP on the LAN, not the HTTPS address. |
@@ -63,7 +62,23 @@ Sign in as the administrator, Devices → Scan the network, and add each board (
 none: the platform gives a new board one). Firmware → Check GitHub now lists the published releases; a
 device's settings page installs one.
 
-## 7. Backups
+## 7. Email
+
+Settings → Email: the mail server that sends the sign-in codes. Fill it in, **Send test email**, and save. Without it
+only accounts with a password can sign in, the first administrator among them.
+
+If a wrong server leaves everybody out (all the administrators sign in with a code), put a working server in `.env`
+(`SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM`), then:
+
+```sh
+docker compose up -d   # the container gets the new variables
+docker compose exec app python -m app.emails.settings clear --from-env
+```
+
+It forgets the stored server and takes the one in `.env`, at once. To turn email off instead, delete those lines from
+`.env`, run `docker compose up -d` and use `clear` without `--from-env` (with them there, the next start imports them again).
+
+## 8. Backups
 
 - Schedule a database dump (Task Scheduler, daily) as in
   [configuration.md, Backups](configuration.md#backups).

@@ -66,11 +66,11 @@ describe('settings page', () => {
 
     expect(await screen.findByRole('region', { name: 'Services' })).toBeInTheDocument();
     expect(rows('Services')).toEqual([
-      ['Email', 'Configured'],
       ['Scanned networks', '10.1.2.0/23'],
       ['Firmware download address', 'http://10.1.2.5:8000'],
       ['Push from the boards', 'Ready'],
     ]);
+    expect(await screen.findByRole('region', { name: 'Email' })).toBeInTheDocument();
     expect(
       within(screen.getByRole('region', { name: 'Users' })).getByText(/who can sign in/i),
     ).toBeInTheDocument();
@@ -99,7 +99,6 @@ describe('settings page', () => {
 
     await screen.findByRole('region', { name: 'Services' });
     expect(rows('Services')).toEqual([
-      ['Email', 'Not configured'],
       ['Scanned networks', 'None'],
       ['Firmware download address', 'Not set — firmware updates unavailable'],
       ['Push from the boards', 'Not available: set DEVICE_BASE_URL'],

@@ -17,6 +17,8 @@ from app.devices import history, poller
 from app.devices import push as device_push
 from app.devices.router import events_router
 from app.devices.router import router as devices_router
+from app.emails import settings as email_settings
+from app.emails.router import router as email_settings_router
 from app.firmware import updates as firmware_updates
 from app.firmware.download import router as firmware_download_router
 from app.firmware.limits import UploadLimitMiddleware
@@ -30,6 +32,8 @@ from app.users.router import router as users_router
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     async with get_sessionmaker()() as db:
         await ensure_admin(db)
+        # An upgrade from SMTP_* in .env, or a fresh dev or e2e database.
+        await email_settings.import_from_env(db)
     system.mark_started()
     await device_push.instance_id()  # created on the first start, then kept in memory
     await firmware_updates.recover()
@@ -71,6 +75,7 @@ def create_app() -> FastAPI:
     app.include_router(system.router, prefix="/api")
     app.include_router(auth_router, prefix="/api")
     app.include_router(users_router, prefix="/api")
+    app.include_router(email_settings_router, prefix="/api")
     app.include_router(device_push.router, prefix="/api")  # before /devices/{device_pk}
     app.include_router(devices_router, prefix="/api")
     app.include_router(events_router, prefix="/api")

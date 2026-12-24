@@ -1,0 +1,5 @@
+Esto es una prueba de {{ app_name }}: el correo funciona.
+
+Se ha pedido desde Ajustes. No tienes que hacer nada más.
+
+{{ site_url }}

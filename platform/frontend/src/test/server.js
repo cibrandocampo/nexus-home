@@ -64,6 +64,22 @@ export function systemStatus(overrides = {}) {
   };
 }
 
+// GET /api/settings/email (admins): nothing set yet.
+export function emailSettings(overrides = {}) {
+  return {
+    host: '',
+    port: 587,
+    security: 'starttls',
+    username: '',
+    sender: '',
+    subject_prefix: '',
+    password_set: false,
+    password_unreadable: false,
+    updated_at: null,
+    ...overrides,
+  };
+}
+
 // Defaults: nobody is logged in and sign-up is closed. Tests override with server.use(...).
 export const server = setupServer(
   // The platform answers its health check: a failed request in a test asks it (api/connection.js).
@@ -74,6 +90,7 @@ export const server = setupServer(
   // A device with nothing to update (pages show the firmware next to the version).
   http.get('/api/devices/:id/firmware', () => HttpResponse.json(noUpdate())),
   http.get('/api/system/status', () => HttpResponse.json(systemStatus())),
+  http.get('/api/settings/email', () => HttpResponse.json(emailSettings())),
 );
 
 // A health check that takes a while, as on a phone: the page lives through the check before the

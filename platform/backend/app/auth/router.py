@@ -27,6 +27,7 @@ from app.core.config import get_settings
 from app.core.db import get_session
 from app.core.errors import AppError
 from app.core.security import hash_password_async, validate_password, verify_password_async
+from app.emails import settings as email_settings
 from app.emails.sender import LANGUAGES, send_email
 from app.users.models import AuthMethod, Language, Role, User, normalise_email
 from app.users.schemas import ProfileUpdate, UserOut
@@ -66,11 +67,19 @@ async def _user_by_email(db: AsyncSession, email: str) -> User | None:
     return await db.scalar(select(User).where(User.email == normalise_email(email)))
 
 
+async def _require_email(db: AsyncSession) -> None:
+    """503 email_not_configured when no code can be sent: checked before anything is spent (the
+    address's emails per hour, a stored code, a new account)."""
+    if get_settings().email_backend != "memory":
+        await email_settings.require(db)
+
+
 async def _send_code(db: AsyncSession, user: User, template: str) -> None:
+    await _require_email(db)
     ratelimit.LOGIN_EMAIL.hit(user.email)
     code = await otp.issue_code(db, user)
     context = {"code": code, "minutes": get_settings().otp_minutes, "first_name": user.first_name}
-    await send_email(user.email, template, user.language.value, context)
+    await send_email(db, user.email, template, user.language.value, context)
 
 
 def _session_body(response: Response, session: sessions.Session, **extra) -> dict:
@@ -93,6 +102,7 @@ async def login_start(body: LoginStart, request: Request, db: Db) -> LoginStartR
             raise AppError(404, "user_not_found", "No account with this email")
         if is_disposable(body.email):
             raise AppError(400, "disposable_email", "Disposable email addresses are not accepted")
+        await _require_email(db)  # no account that could never receive its code
         found = await _sign_up(db, body.email, request)
         if found is None:  # created by a parallel request (double click): continue as existing
             found = await _user_by_email(db, body.email)

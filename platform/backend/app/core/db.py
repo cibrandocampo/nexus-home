@@ -34,7 +34,8 @@ def get_engine() -> AsyncEngine:
     settings = get_settings()
     # Tests run each test in its own event loop: pooled asyncpg connections cannot cross loops.
     pool = {"poolclass": NullPool} if settings.env == "test" else {"pool_pre_ping": True}
-    return create_async_engine(settings.database_url, **pool)
+    # hide_parameters: a database error's message, which goes to the log, never quotes the values.
+    return create_async_engine(settings.database_url, hide_parameters=True, **pool)
 
 
 @lru_cache

@@ -7,8 +7,10 @@ from pathlib import Path
 
 import aiosmtplib
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.emails import settings as email_settings
 
 log = logging.getLogger(__name__)
 
@@ -25,6 +27,8 @@ _env = Environment(
 
 # Messages kept by the "memory" backend (tests and local experiments).
 outbox: list[EmailMessage] = []
+# The From of the memory backend when no server is set (backend tests start with an empty table).
+DEFAULT_SENDER = "nexusHome <no-reply@localhost>"
 
 
 def render(template: str, lang: str, context: dict) -> tuple[str, str, str]:
@@ -38,9 +42,12 @@ def render(template: str, lang: str, context: dict) -> tuple[str, str, str]:
     return subject, text, html
 
 
-def build_message(to: str, template: str, lang: str, context: dict) -> EmailMessage:
+def build_message(
+    to: str, template: str, lang: str, context: dict, sender: str, subject_prefix: str = ""
+) -> EmailMessage:
     subject, text, html = render(template, lang, context)
-    sender = get_settings().email_from
+    if subject_prefix:
+        subject = f"{subject_prefix} {subject}"
     domain = parseaddr(sender)[1].rpartition("@")[2] or None
     message = EmailMessage()
     message["From"] = sender
@@ -57,23 +64,35 @@ def build_message(to: str, template: str, lang: str, context: dict) -> EmailMess
     return message
 
 
-async def send_email(to: str, template: str, lang: str, context: dict) -> None:
-    """Render and send. Raises aiosmtplib.SMTPException (or OSError) when sending fails."""
-    settings = get_settings()
-    message = build_message(to, template, lang, context)
-    if settings.email_backend == "memory":
-        outbox.append(message)
+async def send_email(db: AsyncSession, to: str, template: str, lang: str, context: dict) -> None:
+    """Render and send with the stored server (Settings → Email).
+
+    Raises EMAIL_NOT_CONFIGURED (503) without a usable server, aiosmtplib.SMTPException (or OSError)
+    when sending fails.
+    """
+    if get_settings().email_backend == "memory":
+        config = await email_settings.load(db)
+        sender = config.sender if config and config.sender else DEFAULT_SENDER
+        prefix = config.subject_prefix if config else ""
+        outbox.append(build_message(to, template, lang, context, sender, prefix))
         return
+    config = await email_settings.require(db)
+    message = build_message(to, template, lang, context, config.sender, config.subject_prefix)
+    await deliver(message, config, template)
+
+
+async def deliver(message: EmailMessage, config: email_settings.EmailConfig, template: str) -> None:
+    """Send one message through `config`'s server; errors are logged by type and raised."""
     try:
         await aiosmtplib.send(
             message,
-            hostname=settings.smtp_host,
-            port=settings.smtp_port,
-            username=settings.smtp_user or None,
-            password=settings.smtp_password or None,
-            use_tls=settings.smtp_tls == "ssl",
-            start_tls=settings.smtp_tls == "starttls",
-            timeout=settings.smtp_timeout_seconds,
+            hostname=config.host,
+            port=config.port,
+            username=config.username or None,
+            password=config.password or None,
+            use_tls=config.security == "ssl",
+            start_tls=config.security == "starttls",
+            timeout=get_settings().smtp_timeout_seconds,
         )
     except (aiosmtplib.SMTPException, OSError) as exc:
         # SMTP errors can quote the recipient address: log the error type, not its text.

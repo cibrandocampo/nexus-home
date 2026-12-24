@@ -1,0 +1,5 @@
+This is a test from {{ app_name }}: email works.
+
+An administrator asked for it in Settings. There is nothing else to do.
+
+{{ site_url }}
