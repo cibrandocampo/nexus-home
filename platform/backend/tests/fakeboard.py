@@ -9,9 +9,12 @@ import asyncio
 import json
 import re
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
+
+from app.devices.history import Entry, Log
 
 ENTITIES = [
     {
@@ -138,6 +141,20 @@ class FakeBoard:
             **({"push": True} if self.push else {}),
         }
 
+    def log_answer(self) -> dict[str, Any]:
+        """`log` (newest first), numbered and dated as the board does where a test did not."""
+        uptime, now = self.state["uptime_s"], datetime.now(UTC)
+        events = [
+            {
+                "seq": len(self.log) - i,
+                "at": iso(now - timedelta(seconds=uptime - e["t"])) if _dated(e, uptime) else None,
+                **e,
+            }
+            for i, e in enumerate(self.log)
+        ]
+        boot = {"boot_id": self.state["boot_id"]} if "boot_id" in self.state else {}
+        return {**boot, "uptime_s": uptime, "time": iso(now), "events": events}
+
     def authorised(self, request: httpx.Request) -> bool:
         return self.token is None or request.headers.get("Authorization") == f"Bearer {self.token}"
 
@@ -187,7 +204,7 @@ class FakeBoard:
             body = {
                 "info": self.info,
                 "state": lambda: self.state,
-                "log": lambda: {"uptime_s": self.state["uptime_s"], "events": self.log},
+                "log": self.log_answer,
                 "settings": lambda: self.settings,
             }.get(path)
             return httpx.Response(200, json=body()) if body else error(404, "not_found")
@@ -238,6 +255,28 @@ class FakeBoard:
         if "name" in body:
             self.name = body["name"]
         return httpx.Response(200, json={"result": "ok", "settings": self.settings})
+
+
+def iso(at: datetime) -> str:
+    return at.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _dated(entry: dict[str, Any], uptime: int) -> bool:
+    return isinstance(entry.get("t"), int) and 0 <= entry["t"] <= uptime
+
+
+def board_log(
+    uptime: int, entries: list[tuple], now: datetime, boot: str = BOOT, first: int = 1
+) -> Log:
+    """A parsed log read at `now` from (t, event, source, reason, value), oldest first."""
+    start = now - timedelta(seconds=uptime)
+    return Log(
+        boot,
+        [
+            Entry(first + i, e[0], start + timedelta(seconds=e[0]), *e[1:])
+            for i, e in enumerate(entries)
+        ],
+    )
 
 
 def error(status: int, code: str) -> httpx.Response:

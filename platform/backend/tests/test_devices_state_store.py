@@ -6,13 +6,13 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from app.core.db import get_engine, get_sessionmaker
 from app.core.security import create_access_token
 from app.devices.bus import Rebooted, StateChanged, WentOnline
 from app.devices.crypto import encrypt_token
-from app.devices.models import Device
+from app.devices.models import Device, DeviceBoot
 from app.devices.poller import Answer, _answered
 from app.devices.state import LATE, SUSPECT, Stored, boot_id, received, store_state
 from app.users.models import Role
@@ -204,6 +204,59 @@ async def test_an_uptime_that_falls_behind_is_not_a_restart(device):
     result = await write(device.id, garage_state(rev=5, uptime_s=900), T0 + timedelta(seconds=60))
 
     assert result == Stored(accepted=True, changed_rev=False, restarted=False)
+
+
+# ---- the boots ----
+
+
+async def boots() -> list[tuple]:
+    async with get_sessionmaker()() as fresh:
+        rows = await fresh.scalars(select(DeviceBoot).order_by(DeviceBoot.id))
+        return [(b.board_boot_id, b.started_at, b.last_seq) for b in rows]
+
+
+def dated(state, booted_at):
+    return {**state, "booted_at": booted_at}
+
+
+async def test_a_new_run_has_its_boot_also_with_a_repeated_id(device):
+    await write(device.id, garage_state(rev=1, boot=BOOT_2), T0)  # suspect: none
+    assert await boots() == []
+
+    for rev in (5, 6):  # the current run, from before the boots were kept: one, once
+        await write(device.id, garage_state(rev=rev), T0)
+    assert await boots() == [(BOOT, None, 0)]
+
+    for rev in (2, 1):  # the second: the same id, but rev went back
+        await write(device.id, garage_state(rev=rev, boot=BOOT_2), T0, new_boot=True)
+    assert [b[0] for b in await boots()] == [BOOT, BOOT_2, BOOT_2]
+
+
+async def test_the_first_state_ever_has_its_boot(db, device):
+    device.rev = device.state = device.boot_id = None
+    await db.commit()
+
+    await write(device.id, dated(garage_state(), "2026-12-15T11:00:00Z"), T0)
+
+    assert await boots() == [(BOOT, datetime(2026, 12, 15, 11, 0, tzinfo=UTC), 0)]
+
+
+async def test_the_start_of_a_boot_is_filled_in_once(device):
+    for booted_at in (None, "yesterday", "2026-02-30T00:00:00Z"):
+        await write(device.id, dated(garage_state(rev=5), booted_at), T0)
+        assert await boots() == [(BOOT, None, 0)]
+    for booted_at in ("2026-12-15T11:00:00Z", "2026-12-15T11:00:07Z"):
+        await write(device.id, dated(garage_state(rev=5), booted_at), T0)
+        assert await boots() == [(BOOT, datetime(2026, 12, 15, 11, 0, tzinfo=UTC), 0)]
+
+
+async def test_an_old_firmware_has_no_boots(db, device):
+    device.state, device.boot_id = garage_state(rev=5, boot=None), None
+    await db.commit()
+
+    await write(device.id, garage_state(rev=6, boot=None), T0)
+
+    assert await boots() == []
 
 
 # ---- firmware before 3.0.0 ----

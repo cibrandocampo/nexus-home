@@ -42,6 +42,8 @@ PARAMS = {("light", "on"): {"duration"}}
 # An event the command caused right away is logged within a second or two of it (board times are
 # whole seconds); a door movement's end belongs to the movement that started it.
 IMMEDIATE_S = 5
+# The board's clock may be a little behind ours: its event is dated before the command.
+BEHIND_S = 4
 ENDS = {"door_open", "door_closed", "close_failed"}
 STARTS = {"door_opening", "door_closing"}
 # What each command can cause right away, and the event that uses it up. A reversal (open a door
@@ -145,7 +147,7 @@ async def attribute(db: AsyncSession, device_pk: int, events: list[DeviceEvent])
 
     - An event a command causes right away (the door starting or stopping, the light switching)
       takes the user of the oldest successful command on that entity, not yet used up, sent between
-      IMMEDIATE_S before and 2 s after it (board times are whole seconds), and only if that command
+      IMMEDIATE_S before and BEHIND_S after it (board times are whole seconds), and only if it
       can cause that event (EXPECTS). Its target event uses the command up: one command names the
       events it caused, never a later one sent from elsewhere.
     - The end of a door movement (open at the end of the travel, closed by the sensor, close failed)
@@ -176,7 +178,7 @@ async def _credit(db: AsyncSession, device_pk: int, entity: str, ev: DeviceEvent
             DeviceCommand.result == "ok",
             DeviceCommand.used.is_(False),
             DeviceCommand.at >= ev.at - timedelta(seconds=IMMEDIATE_S),
-            DeviceCommand.at <= ev.at + timedelta(seconds=2),
+            DeviceCommand.at <= ev.at + timedelta(seconds=BEHIND_S),
         )
         .order_by(DeviceCommand.at, DeviceCommand.id)
     )

@@ -32,7 +32,7 @@ from app.devices.client import storable
 from app.devices.crypto import decrypt_token
 from app.devices.models import Device, PlatformInstance
 from app.devices.service import DEVICE_ID
-from app.devices.state import received, store_state
+from app.devices.state import board_date, received, store_state
 from app.devices.updating import is_updating
 
 log = logging.getLogger(__name__)
@@ -188,10 +188,10 @@ async def _authenticate(db: AsyncSession, device: Device | None, token: str | No
 
 def _check_clock(device: Device, state: dict[str, Any], now: datetime) -> None:
     """Warn when the board's date is off: only the log needs it, nothing here depends on it."""
-    try:
-        off_s = (datetime.fromisoformat(state["time"]) - now).total_seconds()
-    except KeyError, TypeError, ValueError:  # no date yet, or none we understand
+    date = board_date(state.get("time"))
+    if date is None:
         return
+    off_s = (date - now).total_seconds()
     last = _clock_warned.get(device.id)
     if abs(off_s) <= CLOCK_WARN_S or (
         last is not None and time.monotonic() - last < CLOCK_WARN_EVERY_S

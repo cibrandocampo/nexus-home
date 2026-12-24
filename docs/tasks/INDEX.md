@@ -159,7 +159,7 @@ Plan: [docs/plans/board-time.md](../plans/board-time.md) · Branch: `feat/board-
 | T058 | Firmware and simulator: dates, boot_id and seq in the answers | T055, T057 | Completed | Approved |
 | T059 | Board web page: ask for the token, send the time, relative times | T058 | Completed | Approved |
 | T060 | Platform: state and restarts by boot_id, no clocks | T056, T058 | Completed | Approved |
-| T061 | Platform: history by boot and seq, with the board's dates | T060 | Pending | — |
+| T061 | Platform: history by boot and seq, with the board's dates | T060 | Completed | Approved |
 | T062 | Platform pages: outdated firmware, refused token, clock events | T060, T061 | Pending | — |
 | T063 | End to end and documentation | T059, T062 | Pending | — |
 | T065 | Firmware: free RAM for what comes next | T063 | Pending | — |

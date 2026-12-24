@@ -59,3 +59,50 @@ board 2 s behind; old firmware skipped; migration up and down with existing rows
 | `platform/backend/app/devices/{history,state,commands,models}.py` | Modify |
 | `platform/backend/alembic/versions/<date>_device_events_seq.py` | Create |
 | `platform/backend/tests/` (`fakeboard`, history, commands, state store) | Modify |
+
+## Execution evidence
+**Date**: 2026-12-24
+**Files**:
+- `app/devices/history.py` — `Entry`/`Log`, `parse_log` with `boot_id`, `seq` and `at`; `store_log` stores what is after `last_seq`.
+- `app/devices/state.py` — `board_date`, the `device_boots` row written with the state, `newest_boot`.
+- `app/devices/{models,commands,push}.py`, `alembic/versions/20261224_f6c2d8e40b17_device_events_seq.py`, tests, `platform-architecture` skill.
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | `make lint`, backend (coverage), frontend and simulator tests | `docs/tasks/evidence/T061/qa.txt` | pass: 954 backend, 449 frontend, 186 simulator |
+| 2 | `make e2e` | `docs/tasks/evidence/T061/e2e.txt` | 51 passed |
+| 3 | Migration down to `c41f6a8d2e57`, up, down, up with 3 old boots and 120 old events (dev database, rows removed afterwards) | `docs/tasks/evidence/T061/migration.txt` | no errors, same events (count and checksum) |
+
+### Decisions
+- `store_log` locks the device (`FOR KEY SHARE`) before the boot row, the order `store_state` uses; the other order deadlocks (a test holds it).
+- `parse_log` no longer compares an entry's `t` with the uptime, nor needs the uptime: with an uptime that fell behind, the events from
+  before were skipped and, as `seq` went on, lost for good. The end-to-end spec being written for T063 found it.
+- `core/scheduler.py` needs no change: the latest boot of a device is still the one with the highest id, and it is the one new states use.
+
+## QA — APPROVED (round 1)
+
+**Date**: 2026-12-24
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | `make lint` | `docs/tasks/evidence/T061/qa/lint.txt` | PASS |
+| 2 | Backend tests with coverage | `docs/tasks/evidence/T061/qa/coverage-backend.txt` | PASS (954; every file of this task at 100 %) |
+| 3 | Frontend and simulator tests | `docs/tasks/evidence/T061/qa/test-frontend.txt`, `test-simulator.txt` | PASS (449, 186) |
+| 4 | `make e2e` (builds the production image) | `docs/tasks/evidence/T061/qa/e2e.txt` | PASS (51) |
+| 5 | Migration on a throwaway database: up to `c41f6a8d2e57`, up, down, up; 6 old boots, 300 old events, one new boot without a start; `alembic check` | `docs/tasks/evidence/T061/qa/migration.txt` | PASS: same events (count and checksum), no drift from the models |
+| 6 | Device tests, 3 runs in a row | `docs/tasks/evidence/T061/qa/repeat3.txt` | PASS (193 each) |
+| 7 | 13 mutations of `history.py`, `state.py`, `commands.py` | `docs/tasks/evidence/T061/qa/mutations.txt` | PASS: 12 fail a test; `m3` survives (observations) |
+| 8 | Extra cases: only expired entries, a gap behind an undated entry, a removed device | `docs/tasks/evidence/T061/qa/probes.txt` | PASS |
+| 9 | Garage host tests | `docs/tasks/evidence/T061/qa/firmware-host-tests.txt` | PASS |
+
+### Observations
+- `history.py`, `boot.last_seq = last`: that expired entries move `last_seq` is right (check 8), but no test of the repository holds it.
+  `test_a_board_up_for_longer_than_the_retention_gets_nothing_back` ends in a stored entry, so taking `last_seq` from the last *stored*
+  one passes too (`m3`). A log with only expired entries, expecting `last_seq` to move, would hold it.
+- `poller.py` 110->112 (provisioning that returns None) shows as uncovered in some runs and not in others, also without this change
+  (`docs/tasks/evidence/T061/qa/poller-coverage.txt`): only timing covers it. Not from this task; a direct test would settle it.
+- `commands._last_start_user` and the history list order by `at`. When a correction sets the board's clock back between a door's start and
+  its end, the end can be dated before the start and lose its user. The plan accepts dates that go back a few seconds; ordering by `seq`
+  within a boot would avoid it.
+
+After the QA: `test_a_board_up_for_longer_than_the_retention_gets_nothing_back` now also reads a log with only expired entries (its `m3`).

@@ -13,16 +13,17 @@ slow, and on 2026-12-23 a rule based on its uptime froze the stored state for go
 import itertools
 import re
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.types import MAX_DB_INT
-from app.devices.models import Device
+from app.devices.models import Device, DeviceBoot
 
 BOOT_ID = re.compile(r"[0-9a-f]{8}")
+DATE = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", re.ASCII)
 
 _arrivals = itertools.count(1)
 _last_stored: dict[int, int] = {}  # device pk → number of its stored state, while this process runs
@@ -38,6 +39,16 @@ def boot_id(state: dict[str, Any]) -> str | None:
     """The run of the board a state belongs to; None from firmware before 3.0.0."""
     value = state.get("boot_id")
     return value if isinstance(value, str) and BOOT_ID.fullmatch(value) else None
+
+
+def board_date(value: object) -> datetime | None:
+    """A date as the boards write it (`2026-12-23T17:00:00Z`); None for null or anything else."""
+    if not isinstance(value, str) or not DATE.fullmatch(value):
+        return None
+    try:
+        return datetime.fromisoformat(value).astimezone(UTC)
+    except ValueError:  # the 30th of February
+        return None
 
 
 @dataclass(frozen=True)
@@ -76,6 +87,30 @@ def _push_status(device: Device, state: dict[str, Any]) -> None:
     device.push_state = status if status in PUSH_STATES else None
     ok = isinstance(fails, int) and not isinstance(fails, bool) and 0 <= fails <= 65535
     device.push_fails = fails if ok else None
+
+
+async def _store_boot(
+    db: AsyncSession, device_pk: int, boot: str, state: dict[str, Any], *, new: bool
+) -> None:
+    """The `DeviceBoot` of a stored state, which the history hangs its events on. A new run has a
+    row of its own, also when the board repeats a `boot_id`."""
+    row = None
+    if not new:  # there may be none yet: a device from before the boots were kept this way
+        row = await db.scalar(newest_boot(device_pk, boot))
+    if row is None:
+        row = DeviceBoot(device_pk=device_pk, board_boot_id=boot)
+        db.add(row)
+    if row.started_at is None:
+        row.started_at = board_date(state.get("booted_at"))
+
+
+def newest_boot(device_pk: int, boot: str) -> Select[tuple[DeviceBoot]]:
+    return (
+        select(DeviceBoot)
+        .where(DeviceBoot.device_pk == device_pk, DeviceBoot.board_boot_id == boot)
+        .order_by(DeviceBoot.id.desc())
+        .limit(1)
+    )
 
 
 async def store_state(
@@ -125,5 +160,7 @@ async def store_state(
     device.uptime_s = _uptime(state)
     device.state_at = read_at
     _push_status(device, state)
+    if boot is not None:
+        await _store_boot(db, device.id, boot, state, new=first or restarted)
     _last_stored[device_pk] = number
     return Stored(accepted=True, changed_rev=changed, restarted=restarted)
