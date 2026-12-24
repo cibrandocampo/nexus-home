@@ -5,6 +5,11 @@ a published GitHub release `platform-vX.Y.Z` publishes the image tags `X.Y.Z` an
 
 ## Unreleased
 
+## 1.4.0 — 2026-12-24
+
+**Upgrading**: take a database dump first (`docs/configuration.md`, Backups). From 1.3.0 or earlier, follow the steps of 1.3.1 below too (the
+new `docker-compose.yml`): both versions can be taken in one go.
+
 **Upgrading (email)**: the mail server moves from `.env` to Settings → Email. The `SMTP_*` and `EMAIL_FROM` values are imported on the
 first start: check them there, send a test email, and then those lines can be deleted from `.env` (keep them to go back to 1.3).
 
