@@ -5,6 +5,15 @@ a published GitHub release `platform-vX.Y.Z` publishes the image tags `X.Y.Z` an
 
 ## Unreleased
 
+### Changed
+- Firmware updates are hard to miss: the dashboard's card shows one amber notice, "Update available: 3.1.0", with an Update button, instead
+  of two badges. On the device page the firmware goes first, highlighted, with its own Update button, and stays there until the page is left.
+- Times are always on the 24-hour clock, in every language.
+
+### Fixed
+- The profile is centred on wide screens.
+- A link to a section of a page no longer leaves its title under the header.
+
 ## 1.3.0 — 2026-12-24
 
 **Deploy it before updating any board to firmware 3.0.0**: 1.2.x cannot read those boards. This version still reads, commands and updates

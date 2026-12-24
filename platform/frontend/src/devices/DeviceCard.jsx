@@ -5,10 +5,11 @@ import { Link } from 'react-router';
 
 import { useAuth } from '../auth/useAuth';
 import { useDeviceFirmware } from '../firmware/firmwareApi';
-import { UpdateBadge } from '../firmware/UpdateBadge';
+import { updateMessage } from '../firmware/updateMessage';
+import { UpdateLink, UpdateNotice } from '../firmware/UpdateNotice';
 
 import classes from './DeviceCard.module.css';
-import { DeviceBadges } from './DeviceNotices';
+import { TokenBadge } from './DeviceNotices';
 import { DoorControl } from './DoorControl';
 import { LightControl } from './LightControl';
 import { OnlineStatus } from './OnlineStatus';
@@ -18,8 +19,11 @@ export function DeviceCard({ device }) {
   const { t } = useTranslation();
   const { user } = useAuth();
   const admin = user.role === 'admin';
-  // Admins see that a newer release exists, with the way to install it.
+  // Admins see that a newer release exists, with the way to install it. One message: for an admin it waits
+  // for the answer, which may name the version.
   const firmware = useDeviceFirmware(device.id, { enabled: admin });
+  const update =
+    admin && firmware.isPending ? null : updateMessage(t, { device, firmware: firmware.data });
   const covers = device.entities.filter((e) => e.type === 'cover');
   const lights = device.entities.filter((e) => e.type === 'light');
 
@@ -48,19 +52,21 @@ export function DeviceCard({ device }) {
             <ChevronRight size={18} aria-hidden className={classes.chevron} />
           </Group>
         </Link>
-        <DeviceBadges device={device} />
-        {admin && firmware.data?.update_available && (
-          <Anchor
-            component={Link}
-            to={`/devices/${device.id}#firmware`}
-            size="sm"
-            aria-label={t('firmware.availableFor', {
-              name: device.name,
-              version: firmware.data.latest_version,
-            })}
+        <TokenBadge device={device} />
+        {update && (
+          <UpdateNotice
+            title={update.title}
+            detail={admin ? update.detail : `${update.detail} ${t('firmware.ask')}`}
           >
-            <UpdateBadge firmware={firmware.data} />
-          </Anchor>
+            {admin && update.kind !== 'running' && (
+              <UpdateLink
+                to={`/devices/${device.id}#firmware`}
+                aria-label={t('firmware.updateDevice', { name: device.name })}
+              >
+                {t('firmware.update')}
+              </UpdateLink>
+            )}
+          </UpdateNotice>
         )}
         {covers.map((entity) => (
           <DoorControl key={entity.id} device={device} entity={entity} />

@@ -301,7 +301,7 @@ export function ProfilePage() {
   const { t } = useTranslation();
 
   return (
-    <Stack gap="xl" maw={560}>
+    <Stack gap="xl" maw={560} w="100%" mx="auto">
       <Title order={1}>{t('profile.title')}</Title>
       <Identity />
       <Preferences />

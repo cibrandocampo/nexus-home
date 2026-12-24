@@ -27,9 +27,11 @@ describe('device formats', () => {
 
   it('shows a time in the user time zone', () => {
     expect(formatDateTime('2026-11-27T10:00:00Z', 'en', 'Europe/Madrid')).toBe(
-      'Nov 27, 2026, 11:00 AM',
+      'Nov 27, 2026, 11:00',
     );
-    expect(formatDateTime('2026-11-27T10:00:00Z', 'en', 'UTC')).toBe('Nov 27, 2026, 10:00 AM');
+    expect(formatDateTime('2026-11-27T10:00:00Z', 'en', 'UTC')).toBe('Nov 27, 2026, 10:00');
+    expect(formatDateTime('2026-11-27T20:00:00Z', 'en', 'UTC')).toBe('Nov 27, 2026, 20:00');
+    expect(formatDateTime('2026-11-27T00:30:00Z', 'en', 'UTC')).toBe('Nov 27, 2026, 00:30');
   });
 });
 

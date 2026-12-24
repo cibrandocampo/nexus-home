@@ -1,56 +1,41 @@
 import { Alert, Anchor, Badge, Group, Stack, Text } from '@mantine/core';
-import { KeyRound, TriangleAlert } from 'lucide-react';
+import { KeyRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
-// Why a board is not being followed as it should. The token first: without it there is no update.
-const NOTICES = [
-  { key: 'token', when: 'token_refused', color: 'red', icon: KeyRound, section: 'connection' },
-  {
-    key: 'firmware',
-    when: 'firmware_outdated',
-    color: 'slate',
-    icon: TriangleAlert,
-    section: 'firmware',
-  },
-];
-
-// The device page's notices, with the way to solve each for admins.
-export function DeviceNotices({ device, admin }) {
+// The device page's notice of a refused token, with the way to solve it for admins.
+export function TokenNotice({ device, admin }) {
   const { t } = useTranslation();
-  return NOTICES.filter(({ when }) => device[when]).map(({ key, color, icon: Icon, section }) => (
+  if (!device.token_refused) return null;
+  return (
     <Alert
-      key={key}
-      color={color}
-      icon={<Icon aria-hidden size={18} />}
-      title={t(`device.notices.${key}.title`)}
+      color="red"
+      icon={<KeyRound aria-hidden size={18} />}
+      title={t('device.notices.token.title')}
     >
       <Stack gap="xs" align="flex-start">
-        <Text size="sm">{t(`device.notices.${key}.text`)}</Text>
+        <Text size="sm">{t('device.notices.token.text')}</Text>
         {admin ? (
-          <Anchor component={Link} to={`/devices/${device.id}#${section}`} size="sm">
-            {t(`device.notices.${key}.solve`)}
+          <Anchor component={Link} to={`/devices/${device.id}#connection`} size="sm">
+            {t('device.notices.token.solve')}
           </Anchor>
         ) : (
-          <Text size="sm">{t(`device.notices.${key}.ask`)}</Text>
+          <Text size="sm">{t('device.notices.token.ask')}</Text>
         )}
       </Stack>
     </Alert>
-  ));
+  );
 }
 
 // The same in a word or two, for the dashboard's card.
-export function DeviceBadges({ device }) {
+export function TokenBadge({ device }) {
   const { t } = useTranslation();
-  const shown = NOTICES.filter(({ when }) => device[when]);
-  if (shown.length === 0) return null;
+  if (!device.token_refused) return null;
   return (
-    <Group gap="xs">
-      {shown.map(({ key, color }) => (
-        <Badge key={key} variant="light" color={color}>
-          {t(`device.notices.${key}.badge`)}
-        </Badge>
-      ))}
+    <Group>
+      <Badge variant="light" color="red">
+        {t('device.notices.token.badge')}
+      </Badge>
     </Group>
   );
 }

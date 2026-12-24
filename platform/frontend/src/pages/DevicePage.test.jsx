@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -39,7 +39,7 @@ describe('device page', () => {
     ]);
     await waitFor(() =>
       expect(rows(screen.getByRole('region', { name: 'Information' }))).toEqual([
-        ['Last seen', 'Nov 27, 2026, 11:00 AM'],
+        ['Last seen', 'Nov 27, 2026, 11:00'],
         ['Running for', '1 hr, 1 min'],
         ['Tracking', 'Polled every 2 s'],
         ['Firmware', '2.0.6'],
@@ -68,15 +68,16 @@ describe('device page', () => {
     showDevice(makeDevice({ token_refused: true, firmware_outdated: true }));
     renderWithProviders(<AppRoutes />, { route: '/devices/1' });
 
-    const [token, firmware, ...others] = await screen.findAllByRole('alert');
-    expect(others).toEqual([]);
+    const token = await screen.findByRole('alert');
     expect(token).toHaveAccessibleName('The device refuses its access token');
     expect(token).toHaveTextContent('Ask an administrator to enter it again.');
-    expect(firmware).toHaveAccessibleName('Firmware update needed');
-    expect(firmware).toHaveTextContent('its history is not kept until it is updated');
+    const firmware = screen.getByRole('group', { name: 'Firmware update needed' });
+    expect(firmware).toHaveTextContent('Its history is not kept until it is updated.');
     expect(firmware).toHaveTextContent('Ask an administrator to update it.');
-    for (const alert of [token, firmware]) {
-      expect(within(alert).queryByRole('link')).not.toBeInTheDocument();
+    expect(token.compareDocumentPosition(firmware)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    for (const notice of [token, firmware]) {
+      expect(within(notice).queryByRole('link')).not.toBeInTheDocument();
+      expect(within(notice).queryByRole('button')).not.toBeInTheDocument();
     }
   });
 
@@ -96,22 +97,18 @@ describe('device page', () => {
     }
   });
 
-  it.each([
-    ['token_refused', 'Enter the token again', '/devices/1#connection', 'Access token'],
-    ['firmware_outdated', 'Go to its firmware', '/devices/1#firmware', 'Firmware'],
-  ])('takes an admin to what solves %s, again too', async (flag, name, href, section) => {
+  it('takes an admin to the token, again too', async () => {
     const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
     server.use(
       withSession(makeUser({ role: 'admin' })),
       http.get('/api/devices/1/settings', () => apiError(409, 'device_token_invalid')),
-      http.get('/api/firmware', () => HttpResponse.json({ items: [] })),
     );
-    showDevice(makeDevice({ [flag]: true }));
+    showDevice(makeDevice({ token_refused: true }));
     renderWithProviders(<AppRoutes />, { route: '/devices/1' });
 
-    const link = await screen.findByRole('link', { name });
-    expect(link).toHaveAttribute('href', href);
-    const target = await screen.findByRole('region', { name: section });
+    const link = await screen.findByRole('link', { name: 'Enter the token again' });
+    expect(link).toHaveAttribute('href', '/devices/1#connection');
+    const target = await screen.findByRole('region', { name: 'Access token' });
     scrolled.mockClear();
     for (const times of [1, 2]) {
       await userEvent.click(link);
@@ -279,19 +276,76 @@ describe('device page', () => {
 });
 
 describe('device page firmware notice', () => {
-  it('shows admins that an update is available next to the version', async () => {
+  // The page's sections, in order.
+  const sections = () => screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'));
+  function showFirmware(answer, device) {
     server.use(
       withSession(makeUser({ role: 'admin' })),
       http.get('/api/devices/1/settings', () => apiError(409, 'device_offline')),
-      http.get('/api/devices/1/firmware', () =>
-        HttpResponse.json(noUpdate({ latest_version: '2.0.7', update_available: true })),
-      ),
+      http.get('/api/devices/1/firmware', () => HttpResponse.json(answer())),
     );
-    showDevice();
-    renderWithProviders(<AppRoutes />, { route: '/devices/1' });
+    showDevice(device);
+    return renderWithProviders(<AppRoutes />, { route: '/devices/1#firmware' });
+  }
+  const available = noUpdate({ latest_version: '2.0.7', update_available: true });
 
-    const about = await screen.findByRole('region', { name: 'Information' });
-    expect(await within(about).findByText('Update available: 2.0.7')).toBeInTheDocument();
+  it('puts the firmware first while there is an update, and keeps it there when it ends', async () => {
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+    let answer = available;
+    const { queryClient } = showFirmware(() => answer);
+
+    expect(
+      await screen.findByRole('group', { name: 'Update available: 2.0.7' }),
+    ).toBeInTheDocument();
+    await screen.findByRole('region', { name: 'Stored on the device' });
+    expect(sections()[0]).toBe('Firmware');
+    expect(sections().filter((name) => name === 'Firmware')).toHaveLength(1);
+    expect(screen.getAllByText(/Update available/)).toHaveLength(1);
+    // The dashboard's button leads here: to the section where it ends up.
+    expect(scrolled.mock.contexts.at(-1)).toBe(screen.getByRole('region', { name: 'Firmware' }));
+
+    answer = noUpdate({ installed_version: '2.0.7', latest_version: '2.0.7' });
+    await act(() => queryClient.refetchQueries({ queryKey: ['firmware'] }));
+    expect(await screen.findByText('Installed: 2.0.7')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: /update/i })).toBeNull();
+    expect(sections()[0]).toBe('Firmware');
+    scrolled.mockRestore();
+  });
+
+  it('leaves the firmware among the settings when it is current', async () => {
+    showFirmware(() => noUpdate());
+
+    expect(await screen.findByText('Installed: 2.0.6')).toBeInTheDocument();
+    expect(sections().indexOf('Firmware')).toBeGreaterThan(sections().indexOf('Information'));
+  });
+
+  it('keeps the firmware where an install was started, with its status and the focus', async () => {
+    let answer = noUpdate();
+    const file = { device_type: 'garage', version: '2.0.7', source: 'release', test: false, id: 1 };
+    server.use(
+      http.get('/api/firmware', () => HttpResponse.json({ items: [file] })),
+      http.post('/api/devices/1/firmware', () => {
+        answer = noUpdate({ in_progress: true, last_update: { to_version: '2.0.7' } });
+        return HttpResponse.json({}, { status: 202 });
+      }),
+    );
+    const { queryClient } = showFirmware(() => answer);
+    const firmware = await screen.findByRole('region', { name: 'Firmware' });
+    await userEvent.click(
+      await within(firmware).findByRole('button', { name: 'Install a version…' }),
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Install firmware on Garage' });
+
+    // A release found meanwhile does not take the dialog away.
+    answer = noUpdate({ latest_version: '2.0.7', update_available: true });
+    await act(() => queryClient.refetchQueries({ queryKey: ['firmware', 'device'] }));
+    expect(await screen.findByText('Update available: 2.0.7')).toBeInTheDocument();
+    expect(dialog).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Install 2.0.7' }));
+
+    expect(await within(firmware).findByText(/^Installing 2.0.7/)).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Firmware' })).toBe(firmware);
+    await waitFor(() => expect(within(firmware).getByText('Installed: 2.0.6')).toHaveFocus());
   });
 
   it('does not ask on behalf of a user', async () => {
@@ -307,7 +361,7 @@ describe('device page firmware notice', () => {
     renderWithProviders(<AppRoutes />, { route: '/devices/1' });
 
     await screen.findByRole('region', { name: 'Information' });
-    expect(screen.queryByText('Update available: 2.0.7')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Update available/)).not.toBeInTheDocument();
     expect(asked).toEqual([]);
   });
 });
