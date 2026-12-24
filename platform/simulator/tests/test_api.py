@@ -42,38 +42,57 @@ def test_state_reports_the_wifi(board: Board):
 
 
 def test_methods_and_paths(board: Board):
-    assert code(board.client.post("/api/v1/info")) == (405, "method_not_allowed")
-    assert code(board.client.post("/api/v1/state", headers=board.auth)) == (
+    assert code(board.post("info")) == (405, "method_not_allowed")
+    assert code(board.post("state")) == (
         405,
         "method_not_allowed",
     )
-    assert code(board.client.get("/api/v1/door/open")) == (405, "method_not_allowed")
-    assert code(board.client.put("/api/v1/light/on")) == (405, "method_not_allowed")
+    assert code(board.get("door/open")) == (405, "method_not_allowed")
+    assert code(board.client.put("/api/v1/light/on", headers=board.auth)) == (
+        405,
+        "method_not_allowed",
+    )
     assert code(board.post("door/nope")) == (404, "not_found")
     assert code(board.client.get("/elsewhere")) == (404, "not_found")
     assert board.client.get("/").headers["content-type"].startswith("text/html")
     assert code(board.client.post("/")) == (405, "method_not_allowed")
 
 
-def test_posts_and_settings_need_the_token(board: Board):
-    assert code(board.post("light/on", auth=False)) == (401, "unauthorized")
-    assert code(board.post("light/on", headers={"Authorization": "Bearer wrong-token"})) == (
-        401,
-        "unauthorized",
-    )
-    assert code(board.post("light/on", headers={"Authorization": TOKEN})) == (401, "unauthorized")
-    assert code(board.get("settings")) == (401, "unauthorized")
-    assert board.get("settings", headers=board.auth).status_code == 200
+def test_health_is_the_only_answer_without_the_token(board: Board):
+    r = board.get("health", auth=False)
+    assert (r.status_code, r.json()) == (200, {"status": "ok", "id": "garage-abc123"})
+    assert code(board.post("health", auth=False)) == (405, "method_not_allowed")
+    for path in ("state", "info", "log", "settings", "nope"):
+        assert code(board.get(path, auth=False)) == (401, "unauthorized")
+        assert board.get(path).status_code == (405 if path == "nope" else 200)
+
+
+def test_a_token_that_is_not_the_stored_one(board: Board):
+    # Checked before the method, the origin and the path.
+    assert code(board.post("state", auth=False)) == (401, "unauthorized")
+    assert code(board.post("door/nope", auth=False)) == (401, "unauthorized")
+    evil = {"Origin": "http://evil.example"}
+    assert code(board.post("light/on", auth=False, headers=evil)) == (401, "unauthorized")
+    for header in ("Bearer wrong-token", TOKEN):
+        r = board.post("light/on", headers={"Authorization": header})
+        assert code(r) == (401, "unauthorized")
     ok = board.post("light/on", auth=False, headers={"Authorization": f"bearer {TOKEN}"})
     assert ok.status_code == 200
-    assert board.get("state").status_code == 200  # GETs are open
 
 
-def test_a_board_without_a_token_is_open():
+def test_a_board_without_a_token_only_takes_its_first_one():
     b = Board(token="")
-    assert b.post("light/on").status_code == 200
-    assert b.get("settings").status_code == 200
-    assert b.get("info").json()["auth"] is False
+    assert b.get("health").status_code == 200
+    for r in (b.get("state"), b.get("settings"), b.get("info"), b.post("light/on"), b.post("nope")):
+        assert code(r) == (401, "no_token")
+    evil = b.post("settings", json={"token": TOKEN}, headers={"Origin": "http://evil.example"})
+    assert code(evil) == (403, "forbidden")
+    assert code(b.post("settings", json={"name": "Mine"})) == (400, "invalid_token")
+
+    assert b.post("settings", json={"token": TOKEN}).status_code == 200
+
+    assert code(b.get("state")) == (401, "unauthorized")
+    assert b.get("info", headers={"Authorization": f"Bearer {TOKEN}"}).json()["auth"] is True
 
 
 def test_cross_origin_posts_are_rejected(board: Board):
@@ -340,7 +359,7 @@ def test_the_app_factory_and_its_background_clock(monkeypatch):
     monkeypatch.setattr(app_module, "SYNC_EVERY_S", 0.01)
     app = create_app()
     with TestClient(app) as client:
-        assert client.get("/api/v1/info").status_code == 200
+        assert client.get("/api/v1/health").status_code == 200
         assert client.post("/sim/button").status_code == 404
         before = app.state.device.garage.ticks
         client.portal.call(asyncio.sleep, 0.2)
@@ -356,7 +375,10 @@ def test_identity_mac_ends_with_the_id_as_on_the_board():
 def test_errors_are_not_cached_and_options_gets_the_envelope(board: Board):
     r = board.post("door/nope")
     assert r.headers["cache-control"] == "no-store"
-    assert code(board.client.options("/api/v1/state")) == (405, "method_not_allowed")
+    assert code(board.client.options("/api/v1/state", headers=board.auth)) == (
+        405,
+        "method_not_allowed",
+    )
 
 
 def test_hooks_refuse_a_malformed_body(board: Board):
@@ -373,7 +395,7 @@ def test_make_app_without_hooks_or_background():
     b = Board()
     app = make_app(b.device, hooks=False, background=False)
     with TestClient(app) as client:
-        assert client.get("/api/v1/state").status_code == 200
+        assert client.get("/api/v1/health").status_code == 200
 
 
 def test_hooks_refuse_invalid_json_and_display_reads_true(board: Board):

@@ -68,7 +68,7 @@ class Health:
 
 
 # After one of these the board at a host may be another one: it is identified again.
-_DOUBTFUL = {"device_unreachable", "device_bad_answer", "device_error", "unauthorized"}
+_DOUBTFUL = {"device_unreachable", "device_bad_answer", "device_error", "unauthorized", "no_token"}
 
 
 def _now() -> str:

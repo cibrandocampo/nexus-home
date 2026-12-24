@@ -40,8 +40,9 @@ class Board:
         self.clock.t += seconds
         self.device.sync()
 
-    def get(self, path: str, **kw):
-        return self.client.get(f"/api/v1/{path}", **kw)
+    def get(self, path: str, auth: bool = True, **kw):
+        headers = {**(self.auth if auth else {}), **kw.pop("headers", {})}
+        return self.client.get(f"/api/v1/{path}", headers=headers, **kw)
 
     def post(self, path: str, json=None, auth: bool = True, **kw):
         headers = {**(self.auth if auth else {}), **kw.pop("headers", {})}

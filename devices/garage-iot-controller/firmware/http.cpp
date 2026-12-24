@@ -1,5 +1,6 @@
 #include "http.h"
 #include "api.h"
+#include "clock.h"
 #include "config.h"
 #include "display.h"
 #include "garage.h"
@@ -102,13 +103,12 @@ void respondResult(const char* result) {
 }
 
 void respondLog() {
-  static garage::LogEntry entries[cfg::LOG_SIZE];
-  const size_t count = garage::recent(entries, cfg::LOG_SIZE);
   size_t n = snprintf(body, sizeof body, "{\"uptime_s\":%lu,\"events\":[", (unsigned long)garage::state().uptimeS);
-  for (size_t i = 0; i < count && n + 128 < sizeof body; ++i) {
-    const garage::LogEntry& e = entries[i];
+  const uint32_t newest = garage::lastSeq();
+  garage::LogEntry e;
+  for (uint32_t seq = newest; garage::entry(seq, e) && n + 128 < sizeof body; --seq) {
     n += snprintf(body + n, sizeof body - n, "%s{\"t\":%lu,\"event\":\"%s\",\"source\":\"%s\",\"reason\":\"%s\",\"value\":%lu}",
-                  i ? "," : "", (unsigned long)e.t, garage::name(e.event), garage::name(e.source), garage::name(e.reason),
+                  seq != newest ? "," : "", (unsigned long)e.t, garage::name(e.event), garage::name(e.source), garage::name(e.reason),
                   (unsigned long)e.value);
   }
   n += snprintf(body + n, sizeof body - n, "]}");
@@ -148,13 +148,21 @@ const char* header(const char* name, const char* headEnd, size_t& len) {
   return nullptr;
 }
 
+// Whether the request carries the stored token (there is one: handle() looks first).
 bool authorized(const char* headEnd) {
   const char* token = settings::get().token;
   const size_t tokenLen = strlen(token);
-  if (tokenLen == 0) return true;
   size_t len;
   const char* v = header("Authorization", headEnd, len);
   return v && len == tokenLen + 7 && strncasecmp(v, "Bearer ", 7) == 0 && memcmp(v + 7, token, tokenLen) == 0;
+}
+
+// The board has no clock: any client with the token tells it the time with its request.
+void takeTime(const char* headEnd) {
+  size_t len;
+  int64_t ms;
+  const char* v = header("Nexus-Time", headEnd, len);
+  if (v && clk::parse(v, len, ms)) garage::offerTime(ms);  // anything else is ignored
 }
 
 // Browsers send Origin on cross-site POSTs: reject them so other web pages cannot open the door.
@@ -297,7 +305,7 @@ bool doorBusy() {
   return st.door == garage::Door::Opening || st.door == garage::Door::Closing || st.relayPulse;
 }
 
-// POST /api/v1/settings (normal mode, token). Name, token and timings are saved at once;
+// POST /api/v1/settings (normal mode; token, unless the board has none yet). Name, token and timings are saved at once;
 // a new WiFi network is tried first and only saved once it connects (net::tryNetwork).
 void handleSettings(const char* payload) {
   const settings::Data old = settings::get();
@@ -385,14 +393,25 @@ void handle(char* headEnd, const char* payload) {
   if (strncmp(path, "/api/v1/", 8) != 0) return respondError(404, "not_found", "Not found");
   path += 8;
 
-  if (!strcmp(path, "info")) return get ? respondInfo() : respondError(405, "method_not_allowed", "Use GET");
-  if (!strcmp(path, "settings") && get) {
-    if (!setup && !authorized(headEnd)) return respondError(401, "unauthorized", "Missing or invalid bearer token");
-    return respondSettings(nullptr);
+  if (!strcmp(path, "health")) {  // the one answer without the token, so a client can tell which board this is
+    if (!get) return respondError(405, "method_not_allowed", "Use GET");
+    return respondJson(200, snprintf(body, sizeof body, "{\"status\":\"ok\",\"id\":\"%s\"}", net::deviceId()));
   }
+  if (!setup) {  // setup mode needs no token: the jumper on the setup pin is the protection
+    if (!settings::get().token[0]) {  // only its first token can be set, by the platform
+      if (!post || strcmp(path, "settings") != 0)
+        return respondError(401, "no_token", "This board has no access token yet: set one with POST /settings");
+    } else if (!authorized(headEnd)) {
+      return respondError(401, "unauthorized", "Missing or invalid bearer token");
+    } else {
+      takeTime(headEnd);  // before any answer is built, so this one already has the date
+    }
+  }
+
+  if (!strcmp(path, "info")) return get ? respondInfo() : respondError(405, "method_not_allowed", "Use GET");
+  if (!strcmp(path, "settings") && get) return respondSettings(nullptr);
   if (!strcmp(path, "networks")) {  // both modes: the network pickers of the setup page and Settings
     if (!get) return respondError(405, "method_not_allowed", "Use GET");
-    if (!setup && !authorized(headEnd)) return respondError(401, "unauthorized", "Missing or invalid bearer token");
     const scan::Table& t = scan::get(millis(), setup, scan::scanAsked(query));  // may scan: the board answers nothing meanwhile
     return respondJson(200, api::networksJson(body, sizeof body, t, millis()));
   }
@@ -409,7 +428,6 @@ void handle(char* headEnd, const char* payload) {
   }
   if (!post) return respondError(405, "method_not_allowed", "Use POST");
   if (!sameOrigin(headEnd)) return respondError(403, "forbidden", "Cross-origin request rejected");
-  if (!authorized(headEnd)) return respondError(401, "unauthorized", "Missing or invalid bearer token");
   if (!strcmp(path, "settings")) return handleSettings(payload);
   if (!strcmp(path, "restart")) return handleRestart();
   if (!strcmp(path, "firmware")) return handleFirmware(payload);

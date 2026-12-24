@@ -266,9 +266,9 @@ module firmware **0.6.0**, scans **not connected** to any network (connected-sta
 
 ### Security
 
-- Token from the stored settings required on POST and on `GET /settings`.
+- Token from the stored settings required on every request except `GET /health`.
 - POSTs whose `Origin` differs from `Host` are rejected (another web site open in a LAN browser cannot open the door).
-- GETs are open. Everything is plain HTTP.
+- Every request needs the token, reads included, except `GET /health` (user decision 2026-12-24, 3.0.0). Everything is plain HTTP.
 
 ### Language
 

@@ -38,8 +38,12 @@ NOTES.md    status, decisions with reasons, open items
 - One resource per entity with verb endpoints (`/door/open`, `/light/on?duration=`); commands are
   idempotent (`"result":"noop"`) and return the complete new state.
 - Errors: proper status + `{"error":{"code":"<code>","message":"<text>"}}` (e.g. 409 `door_busy`).
-- POST requires `Authorization: Bearer <token>` and rejects a foreign `Origin`. GETs are open,
-  except `GET /settings`, which needs the token.
+- **Every request needs `Authorization: Bearer <token>`**, reads included (user decision 2026-12-24), checked in one place before
+  the method and the path. The only exception is `GET /health` → `{"status":"ok","id":"<type>-<id>"}`, which clients use to
+  know which board is at an address before sending it a token. Without a stored token: 401 `no_token` to everything but
+  `POST /settings`. POST also rejects a foreign `Origin`.
+- **Time**: boards have no clock and no NTP. A request with the token may carry `Nexus-Time: 2026-12-23T17:00:00.123Z`; see the garage's
+  `clock.cpp` for the rules to accept it.
 - `GET /log`: recent events with uptime timestamps.
 - Changing the contract is a platform-visible change: update the device README, bump the version,
   and the platform's simulator/contract tests in the same plan.

@@ -59,8 +59,9 @@ test('an administrator scans the network and adds both boards', async ({ page })
     timeout: 30_000,
   });
 
+  // Without their token the boards only say their id.
   // The board with a token: a wrong one is refused, the right one accepted.
-  await page.getByRole('button', { name: 'Add E2E Garage' }).click();
+  await page.getByRole('button', { name: 'Add garage-e2e001' }).click();
   let dialog = page.getByRole('dialog', { name: 'Add a device' });
   await dialog.getByLabel('Access token').fill('not-the-token');
   await dialog.getByRole('button', { name: 'Add device' }).click();
@@ -72,7 +73,7 @@ test('an administrator scans the network and adds both boards', async ({ page })
   await expect(page.getByText('E2E Garage added.')).toBeVisible();
 
   // The new board without a token: the platform gives it one.
-  await page.getByRole('button', { name: 'Add New Garage' }).click();
+  await page.getByRole('button', { name: 'Add garage-e2e002' }).click();
   dialog = page.getByRole('dialog', { name: 'Add a device' });
   await dialog.getByRole('button', { name: 'Add device' }).click();
   await expect(page.getByText('New Garage added.')).toBeVisible();
@@ -265,15 +266,15 @@ test('an administrator uploads a build and installs it on a board', async ({ pag
   await page.goto('/devices');
   await page.getByRole('link', { name: 'Firmware catalogue' }).click();
   await expect(page.getByRole('heading', { name: 'Firmware', level: 1 })).toBeVisible();
-  await upload(page, '2.9.0-e2e');
+  await upload(page, '3.9.0-e2e');
   await upload(page, '2.0.5-e2e');
   const files = page.getByRole('region', { name: 'Garage controller' });
-  await expect(files.getByText('2.9.0-e2e', { exact: true })).toBeVisible();
+  await expect(files.getByText('3.9.0-e2e', { exact: true })).toBeVisible();
 
   await page.goto('/devices');
   await page.getByRole('table').getByRole('link', { name: 'E2E Garage' }).click();
   const firmware = page.getByRole('region', { name: 'Firmware' });
-  await expect(firmware.getByText('Installed: 2.0.6')).toBeVisible();
+  await expect(firmware.getByText('Installed: 3.0.0')).toBeVisible();
 
   // An older version is warned before installing; a test version too.
   await firmware.getByRole('button', { name: 'Install a version…' }).click();
@@ -287,12 +288,12 @@ test('an administrator uploads a build and installs it on a board', async ({ pag
   await firmware.getByRole('button', { name: 'Install a version…' }).click();
   dialog = page.getByRole('dialog', { name: 'Install firmware on E2E Garage' });
   await dialog.getByLabel('Version').click();
-  await page.getByRole('option', { name: '2.9.0-e2e (uploaded)' }).click();
+  await page.getByRole('option', { name: '3.9.0-e2e (uploaded)' }).click();
   await expect(dialog.getByText('Older version')).toHaveCount(0);
-  await dialog.getByRole('button', { name: 'Install 2.9.0-e2e' }).click();
+  await dialog.getByRole('button', { name: 'Install 3.9.0-e2e' }).click();
 
   const status = firmware.getByRole('status');
-  await expect(status).toHaveText(/Installing 2.9.0-e2e/);
+  await expect(status).toHaveText(/Installing 3.9.0-e2e/);
   await expect(firmware.getByRole('button', { name: 'Install a version…' })).toBeDisabled();
 
   // A second install while one runs is refused by the server too.
@@ -300,16 +301,16 @@ test('an administrator uploads a build and installs it on a board', async ({ pag
   const id = new URL(page.url()).pathname.split('/')[2]; // /devices/<id>
   const second = await page.request.post(`/api/devices/${id}/firmware`, {
     headers: { Authorization: `Bearer ${token}` },
-    data: { version: '2.9.0-e2e' },
+    data: { version: '3.9.0-e2e' },
   });
   expect(second.status()).toBe(409);
   expect((await second.json()).error.code).toBe('update_in_progress');
 
-  await expect(status).toHaveText(/Installed 2.9.0-e2e \(was 2.0.6\)/, { timeout: 45_000 });
-  await expect(firmware.getByText('Installed: 2.9.0-e2e')).toBeVisible();
+  await expect(status).toHaveText(/Installed 3.9.0-e2e \(was 3.0.0\)/, { timeout: 45_000 });
+  await expect(firmware.getByText('Installed: 3.9.0-e2e')).toBeVisible();
 
   // The device page shows the new version.
   await page.goto(`/devices/${id}`);
   const about = page.getByRole('region', { name: 'Information' });
-  await expect(about.getByText('2.9.0-e2e')).toBeVisible();
+  await expect(about.getByText('3.9.0-e2e')).toBeVisible();
 });

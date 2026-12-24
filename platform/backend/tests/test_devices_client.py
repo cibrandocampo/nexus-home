@@ -134,6 +134,7 @@ async def test_another_board_never_gets_the_token(lan, firmware3):
     [
         lambda b: setattr(b, "unreachable", True),
         lambda b: setattr(b, "token", "another-token"),
+        lambda b: setattr(b, "token", None),  # its settings were erased: 401 no_token
         lambda b: b.raw.update(state=httpx.Response(200, text="<html>router</html>")),
         lambda b: b.raw.update(state=httpx.Response(500, text="oops")),
     ],

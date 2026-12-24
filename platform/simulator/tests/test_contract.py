@@ -78,6 +78,13 @@ def test_command_answer_matches_the_readme(board: Board):
     assert shape(answer["state"]) == shape(example("### State"))
 
 
+def test_health_matches_the_readme(board: Board):
+    health = board.get("health", auth=False).json()
+    assert shape(health) == shape(example("### Health"))
+    line = next(x for x in HTTP_CPP.splitlines() if '\\"status\\":\\"ok\\"' in x)
+    assert set(health) == set(re.findall(r'\\"(\w+)\\":', line))
+
+
 def test_error_envelope_matches_the_readme(board: Board):
     documented = example("### Errors")
     assert shape(board.post("door/nope").json()) == shape(documented)
@@ -143,9 +150,10 @@ def produce(board: Board) -> dict[str, int]:
 
     keep(board.post("light/on?duration=x"))
     keep(board.post("light/on", auth=False))
+    keep(Board(token="").get("state"))
     keep(board.post("light/on", headers={"Origin": "http://evil.example"}))
     keep(board.post("door/nope"))
-    keep(board.client.post("/api/v1/info"))
+    keep(board.post("info"))
     board.post("door/open")
     keep(board.post("door/close"))
     for body in (

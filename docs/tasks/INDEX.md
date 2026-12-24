@@ -155,7 +155,7 @@ Plan: [docs/plans/board-time.md](../plans/board-time.md) · Branch: `feat/board-
 |----|-------|------------|--------|----|
 | T055 | Firmware: clock module, dated events and boot id | — | Completed | Approved |
 | T056 | Platform: token and time on every request, identity through /health | — | Completed | Approved |
-| T057 | Firmware and simulator: token on every endpoint, /health | T055, T056 | Pending | — |
+| T057 | Firmware and simulator: token on every endpoint, /health | T055, T056 | Completed | Approved |
 | T058 | Firmware and simulator: dates, boot_id and seq in the answers | T055, T057 | Pending | — |
 | T059 | Board web page: ask for the token, send the time, relative times | T058 | Pending | — |
 | T060 | Platform: state and restarts by boot_id, no clocks | T056, T058 | Pending | — |

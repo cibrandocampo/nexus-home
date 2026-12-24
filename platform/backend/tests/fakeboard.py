@@ -167,6 +167,8 @@ class FakeBoard:
             if not self.firmware3:
                 return error(405, "method_not_allowed")
             return httpx.Response(200, json={"status": "ok", "id": self.device_id})
+        if self.firmware3 and self.token is None and (request.method, path) != ("POST", "settings"):
+            return error(401, "no_token")
         needs_auth = self.firmware3 or request.method == "POST" or path == "settings"
         if needs_auth and not self.authorised(request):
             return error(401, "unauthorized")

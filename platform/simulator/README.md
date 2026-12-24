@@ -14,8 +14,10 @@ deployed.
   change, back-off 5, 10, 20, 40, then 60 s (scaled by `SIM_SPEED`) and retry of the current state until
   one push succeeds, any 2xx a success, `push: {state, fails}` in `/state`; off without a hub URL or a
   token and while the board is silent; when it is back, or with a new hub URL or token, it pushes at once.
-- `sim/app.py` routes like `http.cpp`: same paths, methods, order of checks (method, origin, token) and
+- `sim/app.py` routes like `http.cpp`: same paths, methods, order of checks (token, method, origin) and
   error envelope.
+- `sim/clock.py` ports `firmware/clock.cpp`: the date, from the `Nexus-Time` header of its clients. It counts real
+  seconds, whatever `SIM_SPEED`.
 
 Keep it in step with the firmware: `tests/test_contract.py` reads the garage README (JSON examples,
 event and reason names, error table) and `firmware/http.cpp` + `firmware/api.cpp` (the keys of every JSON
@@ -28,8 +30,8 @@ when the simulator drifts. The Platform workflow runs when either file changes.
 |---|---|---|
 | `SIM_ID` | `garage-5e1a00` | Device id (`garage-<6 hex>`), also its hostname |
 | `SIM_NAME` | `Garage` | Stored name |
-| `SIM_TOKEN` | empty | Access token; empty = no token, as a new board |
-| `SIM_VERSION` | `2.0.6` | `sw_version` |
+| `SIM_TOKEN` | empty | Access token; empty = no token, as a new board: 401 `no_token` until `POST /settings` gives it one |
+| `SIM_VERSION` | `3.0.0` | `sw_version` |
 | `SIM_SPEED` | `1` | Simulated seconds per real second for the door, the light and the push back-off. `uptime_s` and the log's times count real seconds, as on a board: the platform dates the log and detects restarts from them |
 | `SIM_LIGHT_LEVEL` | `400` | Light sensor level (higher = darker; night from 700) |
 | `SIM_IP` | the container's address | `wifi.ip` in the state |

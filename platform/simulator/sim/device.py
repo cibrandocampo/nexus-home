@@ -172,7 +172,7 @@ def valid_hub_url(url: str) -> bool:
 @dataclass
 class Identity:
     id: str
-    version: str = "2.0.6"
+    version: str = "3.0.0"
     modem_fw: str = "0.6.0"
     ip: str = "127.0.0.1"
 
@@ -305,9 +305,8 @@ class Device:
         }
 
     def authorized(self, header: str | None) -> bool:
+        """Whether the header carries the stored token (there is one: app.py looks first)."""
         token = self.settings.token
-        if not token:
-            return True
         return bool(header) and header[:7].lower() == "bearer " and header[7:] == token
 
     # ---- actions ----

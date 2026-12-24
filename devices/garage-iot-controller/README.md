@@ -219,10 +219,11 @@ Both the setup page and Settings pick the network from a list (`GET /networks`, 
 
 ## API
 
-Base path `/api/v1`. All answers are JSON.
+Base path `/api/v1`. All answers are JSON. Every request needs the token (see "Security"), except `GET /health`.
 
 | Method | Path | Purpose |
 |--------|------|---------|
+| GET | `/health` | Whether it answers, and which board it is (no token) |
 | GET | `/state` | Current state |
 | GET | `/info` | Device identity and entity list |
 | GET | `/log` | Recent events, newest first |
@@ -233,14 +234,41 @@ Base path `/api/v1`. All answers are JSON.
 | POST | `/light/on` | Light on. `duration` in seconds (default 120, `0` = no timer) |
 | POST | `/light/off` | Light off |
 | POST | `/light/toggle` | Toggle the light |
-| GET | `/settings` | Stored settings, without the WiFi password or the token (token required) |
-| GET | `/networks` | WiFi networks the board can see, for the network pickers (token required in normal mode; see "Networks") |
+| GET | `/settings` | Stored settings, without the WiFi password or the token |
+| GET | `/networks` | WiFi networks the board can see, for the network pickers (see "Networks") |
 | POST | `/settings` | Change settings: JSON body with any of `name`, `open_s`, `close_s`, `light_s`, `night_level`, `display` (true/false), `hub_url`, `token`, `wifi_ssid`, `wifi_password` |
 | POST | `/restart` | Restart the board; 409 `door_busy` while the door moves |
 | POST | `/setup` | Setup mode only, no token: save all settings from the setup page |
 | POST | `/firmware` | Network update: JSON body `{"url": "http://...ota"}` (see "Firmware update over the network") |
 
 `duration` is accepted as a query parameter (`?duration=600`) or in a JSON body (`{"duration": 600}`).
+
+### Health
+
+```json
+{"status": "ok", "id": "garage-ddeeff"}
+```
+
+The only answer without the token, in every mode: a client can check which board is at an address before sending it a
+token. It says nothing else about the board.
+
+### Time
+
+The board has no clock and asks nobody for the time: its clients tell it. Any request with the token may carry the
+client's time, in UTC with milliseconds, exactly in this form (anything else is ignored):
+
+```
+Nexus-Time: 2026-12-23T17:00:00.123Z
+```
+
+The platform sends it with every request. Without the header everything works the same, and the board simply does not learn
+the date from that request.
+
+- The first time after a start is taken as it is, and what happened before it is dated backwards.
+- Under 2 s of difference nothing changes.
+- A time ahead of the board's is taken at once. One behind it only when the next one agrees, because a request that waited
+  (behind a network scan, for example) arrives late but never early.
+- Every client with the token is trusted the same.
 
 ### State
 
@@ -288,7 +316,7 @@ Base path `/api/v1`. All answers are JSON.
 - Up to 20 networks, one per name (the best signal of its access points), strongest first. Hidden networks
   are not listed. `secure` is `false` only for an open network. `age_s` is how old the list is; `null` with an
   empty list when no scan has succeeded yet.
-- **Normal mode** (token required, 401 otherwise): a request scans unless the last scan is less than 10 s old,
+- **Normal mode**: a request scans unless the last scan is less than 10 s old,
   then it gets that list.
 - **Setup mode** (no token): the board scans once at start-up, before its setup network starts, and a plain
   request gets that list. `?scan=1` scans again (at most once every 10 s) with the setup network up: the setup
@@ -322,7 +350,8 @@ The web page shows them as "what happened" with the cause below, for example
 - `t` is the uptime in seconds when the event happened: `uptime_s - t` is how long ago.
 - `event`: `boot`, `door_closed`, `door_opening`, `door_open`, `door_closing`, `close_failed`, `light_on`,
   `light_off`, `night`, `day`, `button_ignored`, `wifi_up`, `wifi_down`, `watchdog_reset`, `settings_changed`,
-  `settings_save_failed`, `wifi_changed`, `wifi_change_failed`, `setup_mode` or `firmware_update_failed`.
+  `settings_save_failed`, `wifi_changed`, `wifi_change_failed`, `setup_mode`, `firmware_update_failed` or `clock_set`
+  (the first date after a start, and corrections of 10 s or more, at most one an hour).
   A button press that fires the relay is logged as the door event it causes; `button_ignored` is a press
   that came less than 1.2 s after the previous pulse. `close_failed` replaces `door_open` when a close times out.
 - `source`: `button` (push button or remote), `api`, `sensor` (detected by the closed sensor, not started by the board), `auto`
@@ -341,7 +370,8 @@ The web page shows them as "what happened" with the cause below, for example
 | `too_soon` | `button_ignored` | less than 1.2 s since the last pulse |
 | `startup` | `door_open`, `door_closed` | state read from the sensor at boot |
 
-- `value`: timer in seconds for `light_on` (`0` = no limit) and timeout in seconds for `close_failed`.
+- `value`: timer in seconds for `light_on` (`0` = no limit), timeout in seconds for `close_failed` and seconds corrected for
+  `clock_set` (`0` = the first date).
 
 ### Commands
 
@@ -362,7 +392,8 @@ Commands are idempotent and answer with the new state, so no second request is n
 | Status | Code | Meaning |
 |--------|------|---------|
 | 400 | `invalid_duration` | `duration` is not a number between 0 and 86400 |
-| 401 | `unauthorized` | Token missing or wrong |
+| 401 | `unauthorized` | Token missing or wrong (checked first: also for a wrong method or an unknown path) |
+| 401 | `no_token` | The board has no token yet: only `POST /settings` is accepted, to give it one |
 | 403 | `forbidden` | Cross-origin browser request |
 | 404 | `not_found` | Unknown path or command |
 | 405 | `method_not_allowed` | Wrong HTTP method |
@@ -376,11 +407,14 @@ network changes: the board then drops the connection to try the new network.
 
 ### Security
 
-- The access token from the settings is required as `Authorization: Bearer <token>` on every POST and on
-  `GET /settings`. The web page asks for it once and remembers it in the browser.
+- The access token from the settings is required as `Authorization: Bearer <token>` on every request, reads included. The
+  exceptions are `GET /health`, the web page itself (it holds no data) and setup mode, which needs a jumper on the board.
+  The web page asks for the token once and remembers it in the browser.
+- A board without a token answers 401 `no_token` to everything except `POST /settings`, so the platform can give it its first
+  one: whoever does it first on the network owns it. The setup page always sets a token.
 - POST requests carrying an `Origin` header that differs from `Host` are rejected, so
   another web site open in a browser on the LAN cannot operate the door.
-- GET requests are always open. The device speaks plain HTTP: keep it on a trusted network.
+- The device speaks plain HTTP: keep it on a trusted network.
 
 ### Home Assistant mapping
 

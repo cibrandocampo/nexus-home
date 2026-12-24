@@ -37,7 +37,7 @@ def device_error(exc: DeviceError) -> AppError | type[AppError]:
         return UNREACHABLE
     if exc.code == "device_mismatch":
         return OTHER_DEVICE
-    if exc.code == "unauthorized":
+    if exc.status == 401:  # another token, or none (`no_token`: its settings were erased)
         return AppError(409, "device_token_invalid", "The device refused the stored token")
     return AppError(502, "device_error", f"The device answered {exc.status} {exc.code}")
 

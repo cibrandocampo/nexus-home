@@ -43,7 +43,7 @@ def test_an_update_flashes_and_restarts_with_the_new_version(board, files):
 
     r = update(board, f"{BASE}/garage-2.0.7.ota")
 
-    assert (r.status_code, r.json()) == (200, {"result": "flashing", "from": "2.0.6"})
+    assert (r.status_code, r.json()) == (200, {"result": "flashing", "from": "3.0.0"})
     board.wait(21)
     info = board.get("info").json()
     assert (info["sw_version"], info["reset_reason"]) == ("2.0.7", "pin")
@@ -67,7 +67,7 @@ def test_a_file_with_another_name_keeps_the_version(board, files):
     update(board, f"{BASE}/build.ota")
     board.wait(21)
 
-    assert board.get("info").json()["sw_version"] == "2.0.6"
+    assert board.get("info").json()["sw_version"] == "3.0.0"
 
 
 @pytest.mark.parametrize(
@@ -117,7 +117,7 @@ def test_download_errors_are_the_board_s(board, files, served, code):
     e = board.events()[0]
     assert (e["event"], e["source"]) == ("firmware_update_failed", "api")
     board.wait(21)
-    assert board.get("info").json()["sw_version"] == "2.0.6"  # nothing flashed
+    assert board.get("info").json()["sw_version"] == "3.0.0"  # nothing flashed
 
 
 @pytest.mark.parametrize(

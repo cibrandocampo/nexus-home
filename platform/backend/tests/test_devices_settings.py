@@ -689,3 +689,11 @@ async def test_a_rotation_with_an_unreadable_answer_never_loses_the_token(
     stored = await fresh(device.id)
     assert decrypt_token(stored.token_encrypted) == board.token
     assert (stored.token_previous_encrypted is None) is not then_silent
+
+
+async def test_a_board_that_lost_its_token_refuses_the_stored_one(client, lan, device, admin):
+    lan.add(HOST, FakeBoard(firmware3=True, token=None))
+
+    response = await client.post("/api/devices/1/restart", headers=admin[1])
+
+    assert (response.status_code, response.json()["error"]["code"]) == (409, "device_token_invalid")

@@ -91,7 +91,7 @@ services:
       default:
         ipv4_address: 172.31.250.10
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost/api/v1/info')"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost/api/v1/health')"]
       interval: 2s
       timeout: 3s
       retries: 30

@@ -22,7 +22,7 @@ Use conditions with a deadline, never fixed waits (`test-discipline` skill).
 `platform/README.md`, `platform/simulator/README.md` (hooks), the root `README.md` if it describes this, and the `platform-architecture`,
 `platform-backend`, `platform-security` (token in clear with every poll, the identity check, `token_refused`) and `firmware-patterns` skills.
 Garage `NOTES.md` (decisions and reasons) and `NEXT_SESSION.md`.
-`grep -rniE "always open|reboot_slack|no overlap" --include=*.md` outside `docs/tasks` and `docs/plans` must find nothing outdated.
+`grep -rniE "always open|GETs are open|reboot_slack|no overlap" --include=*.md` outside `docs/tasks` and `docs/plans` must find nothing outdated.
 
 ## Constraints (from the refutation; they win over the steps above)
 - The incident spec uses `/sim/uptime_lag` with 60 s, not only `/sim/clock`. **It must be shown to fail with the old rule**: run it once against the

@@ -13,6 +13,8 @@ import random
 from collections import deque
 from dataclasses import dataclass, field
 
+from sim import clock
+
 TICK_HZ = 100
 LOG_SIZE = 64
 DOOR_PULSE_MS = 400
@@ -25,6 +27,8 @@ LIGHT_SAMPLE_MS = 1000
 NIGHT_HYSTERESIS = 30
 LAMP_SETTLE_MS = 10000
 LIGHT_MAX_S = 86400
+CLOCK_LOG_S = 10  # clock_set events: smaller corrections are not logged...
+CLOCK_LOG_EVERY_S = 3600  # ...and these at most this often
 
 
 def ticks_of(ms: int) -> int:
@@ -145,6 +149,8 @@ class Garage:
     def boot(self) -> None:
         self.ticks = 0
         self.alive_s = 0.0  # real seconds since boot (uptime_s)
+        self.clock = clock.Clock()
+        self.clock_logged_at: float | None = None
         self.rev = 0
         self.button_raw = False
         self.button_release_at = 0
@@ -193,6 +199,23 @@ class Garage:
         self, event: str, source: str = "none", reason: str = "none", value: int = 0
     ) -> None:
         self.log.append(LogEntry(self.uptime_s, event, source, reason, value))
+
+    def offer_time(self, header: str | None) -> None:
+        """http.cpp takeTime and garage.cpp offerTime: the time a client sent with its request."""
+        ms = clock.parse(header) if header else None
+        if ms is None:
+            return
+        first = self.clock.offset is None
+        by = self.clock.offer(ms, self.alive_s)
+        if by is None:
+            return
+        if not first:
+            last = self.clock_logged_at
+            recent = last is not None and self.alive_s - last < CLOCK_LOG_EVERY_S
+            if by < CLOCK_LOG_S or recent:
+                return
+            self.clock_logged_at = self.alive_s
+        self.record("clock_set", "api", value=by)  # not a change of state: rev stays
 
     def note(self, event: str, source: str = "none") -> None:
         self.record(event, source)
