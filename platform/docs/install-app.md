@@ -50,7 +50,8 @@ platform restarting), the app says so instead of showing old data as current:
   the platform answers, the layer goes and the data reloads. There is nothing to press.
 - A failed request alone does not decide: the app first asks the platform whether it is there. A short drop that
   only cut one request reloads the data and shows nothing else; a door or light command cut by it says
-  **Connection lost. Please try again.** and is never sent again by itself: look at the door's state and decide.
+  **Connection lost** and is never sent again by itself (when opening the door, also that it may be moving): look at
+  the door's state and decide.
 - A board that does not answer (the platform is fine, the board is not) is shown as before: the board offline,
   or "The device did not answer", never the grey layer.
 - Opening the app with the platform out of reach shows the layer, never the sign-in page; it signs in by itself

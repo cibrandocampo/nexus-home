@@ -139,3 +139,21 @@ export async function grantAccess(page, email) {
   await row.getByRole('button', { name: 'Grant access' }).click();
   await expect(page.getByText(`${email} now has access.`)).toBeVisible();
 }
+
+// In the dialog that opens a door: types `pin`, creating it first when the account has none.
+export async function openWithPin(dialog, pin) {
+  const asked = dialog.getByLabel('PIN', { exact: true });
+  const chosen = dialog.getByLabel('New PIN', { exact: true });
+  await expect(asked.or(chosen)).toBeFocused();
+  if (await chosen.isVisible()) {
+    await newPin(dialog, pin);
+    await expect(dialog.getByText(/^PIN saved\. Enter it/)).toBeVisible();
+  }
+  await asked.pressSequentially(pin);
+}
+
+// Types a new PIN twice.
+export async function newPin(dialog, pin) {
+  await dialog.getByLabel('New PIN', { exact: true }).pressSequentially(pin);
+  await dialog.getByLabel('New PIN again').pressSequentially(pin);
+}

@@ -7,6 +7,7 @@ import {
   loginAsAdmin,
   loginWithPassword,
   logout,
+  openWithPin,
   signUp,
   uniqueEmail,
 } from './helpers';
@@ -92,11 +93,12 @@ test('an administrator scans the network and adds both boards', async ({ page })
   await logout(page);
 });
 
-test('a user opens and closes the door, confirming first', async ({ page }) => {
+test('a user opens the door with a PIN and closes it, confirming first', async ({ page }) => {
   await loginAsUser(page);
   await expect(door(page)).toHaveText('Closed');
 
-  await confirmDoor(page, 'Open', 'Open the door of E2E Garage?');
+  await card(page).getByRole('button', { name: 'Open', exact: true }).click();
+  await openWithPin(page.getByRole('dialog', { name: 'Open the door of E2E Garage?' }), '4071');
   await expect(door(page)).toHaveText('Opening');
   // 20 s of travel at the simulators' 10× speed.
   await expect(door(page)).toHaveText('Open');

@@ -13,8 +13,8 @@ manages everything). It started from a template: see [TEMPLATE.md](TEMPLATE.md).
 Five tabs in a bar at the bottom, the same for `user` and `admin`: **Overview**, **Devices**,
 **History**, **Profile** and **Settings** (an account without a role only waits for access).
 
-- **Overview**: every device with its door and light, quick actions (a door command is confirmed
-  first), online or offline; a card's header opens its device. "Refresh all" reads every board now.
+- **Overview**: every device with its door and light, quick actions (opening a door asks for your
+  PIN; closing and stopping are confirmed first), online or offline; a card's header opens its device. "Refresh all" reads every board now.
 - **Devices**: the list for everyone (status, firmware, IP, WiFi signal; a row opens the device) and
   one page per device: state and controls, sensors, its information (IP, MAC, network, signal in words,
   uptime, versions) and "Refresh". Admins also scan the LAN or add a board by address (a new board

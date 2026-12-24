@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { loginAsAdmin } from '../helpers';
+import { loginAsAdmin, openWithPin } from '../helpers';
 
 // The platform out of reach, as the installed app sees it: the grey layer while it is down, nothing
 // usable underneath, back by itself. Uses the simulator board "E2E Garage" that devices.spec.js added
@@ -119,7 +119,7 @@ test('offline shows the layer; a door command cut by the drop is never sent agai
   );
   await doorRegion(page).getByRole('button', { name: 'Open', exact: true }).click();
   const confirm = page.getByRole('dialog', { name: 'Open the door of E2E Garage?' });
-  await confirm.getByRole('button', { name: 'Open the door' }).click();
+  await openWithPin(confirm, '4071');
   await context.setOffline(true);
   release();
   await expect(layer(page)).toBeVisible({ timeout: 10_000 });
@@ -127,7 +127,9 @@ test('offline shows the layer; a door command cut by the drop is never sent agai
   await context.unroute((url) => url.pathname.includes('/entities/'));
   await context.setOffline(false);
   await expect(layer(page)).toBeHidden({ timeout: 10_000 });
+  await expect(confirm.getByRole('alert')).toContainText('the door may be moving');
   await page.waitForTimeout(3000);
+  await confirm.getByRole('button', { name: 'Cancel' }).click();
 
   const after = await simRequests(page.request);
   // The board's door commands (api/v1/door/open…): the platform's own polls do not count.

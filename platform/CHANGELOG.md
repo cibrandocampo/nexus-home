@@ -8,10 +8,16 @@ a published GitHub release `platform-vX.Y.Z` publishes the image tags `X.Y.Z` an
 **Upgrading (email)**: the mail server moves from `.env` to Settings → Email. The `SMTP_*` and `EMAIL_FROM` values are imported on the
 first start: check them there, send a test email, and then those lines can be deleted from `.env` (keep them to go back to 1.3).
 
+**Upgrading (PIN)**: opening a door from the app now asks for a PIN, so each user creates their own the first time they open one, or in
+their profile. The wall button, the remote and the board's own page do not change.
+
 **Going back to 1.3.1**: with this version's image, `docker compose stop app && docker compose run --rm --entrypoint alembic app downgrade
 a4e19c70d3f2`; then `DOCKER_NEXUS_VERSION=1.3.1`, with the `SMTP_*` lines in `.env`, and start.
 
 ### Added
+- A PIN to open the door: four digits, one per user, asked every time in place of the confirmation, so that a door is not opened by a slip
+  or by whoever picks up an unlocked phone. Five wrong ones in a row block it; it is changed with the password or an emailed code. Closing
+  and stopping work as before.
 - Settings → Email: administrators set the mail server in the app, with no restart, and can send a test email before saving, which says
   why it failed. The password is stored encrypted, never shown, and never sent to another server than its own.
 - An optional start for the subject of every email, such as `[nexus-home]`.
