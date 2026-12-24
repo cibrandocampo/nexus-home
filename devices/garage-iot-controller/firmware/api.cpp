@@ -104,20 +104,40 @@ size_t infoJson(char* out, size_t n, const Info& i) {
                   i.id, name, i.mode, FW_VERSION, i.modemFw, i.resetReason, i.mac, i.id, b(i.auth));
 }
 
-size_t networksJson(char* out, size_t n, const scan::Table& t, uint32_t now, uint32_t date) {
+size_t networkJson(char* out, size_t n, const scan::Net& net) {
+  char ssid[6 * sizeof net.ssid + 8];  // every byte may become \u00XX
+  esc(ssid, sizeof ssid, net.ssid);
   Json o{out, n};
-  o.add("{\"networks\":[");
-  for (uint8_t i = 0; i < t.count; ++i) {
-    char ssid[6 * sizeof t.nets[i].ssid + 8];  // every byte may become \u00XX
-    esc(ssid, sizeof ssid, t.nets[i].ssid);
-    o.add("%s{\"ssid\":\"%s\",\"rssi\":%d,\"secure\":%s}", i ? "," : "", ssid, t.nets[i].rssi, b(t.nets[i].secure));
-  }
+  o.add("{\"ssid\":\"%s\",\"rssi\":%d,\"secure\":%s}", ssid, net.rssi, b(net.secure));
+  return o.len;
+}
+
+size_t networksTailJson(char* out, size_t n, const scan::Table& t, uint32_t now, uint32_t date) {
+  Json o{out, n};
   const uint32_t age = (now - t.at) / 1000;
   if (t.valid) o.add("],\"age_s\":%lu,\"scanned_at\":", (unsigned long)age);
   else o.add("],\"age_s\":null,\"scanned_at\":");
   o.date(t.valid && date ? date - age : 0);
   o.add("}");
-  return o.len < n ? o.len : n - 1;  // cut at the end of the buffer, never past it
+  return o.len;
+}
+
+size_t settingsJson(char* out, size_t n, const settings::Data& d, bool showToken, bool stored, bool wifiTrying) {
+  char text[2 * sizeof d.hubUrl];  // the longest of the texts, one at a time
+  Json o{out, n};
+  esc(text, 2 * sizeof d.name, d.name);
+  o.add("{\"name\":\"%s\"", text);
+  esc(text, 2 * sizeof d.ssid, d.ssid);
+  o.add(",\"wifi_ssid\":\"%s\",\"wifi_password_set\":%s,\"token_set\":%s", text, b(d.password[0] != 0), b(d.token[0] != 0));
+  if (showToken && d.token[0]) {
+    esc(text, 2 * sizeof d.token, d.token);
+    o.add(",\"token\":\"%s\"", text);
+  }
+  o.add(",\"open_s\":%u,\"close_s\":%u,\"light_s\":%u,\"night_level\":%u,\"display\":%s", d.openS, d.closeS, d.lightS, d.nightLevel,
+        b(d.display));
+  esc(text, sizeof text, d.hubUrl);
+  o.add(",\"hub_url\":\"%s\",\"stored\":%s,\"wifi_trying\":%s}", text, b(stored), b(wifiTrying));
+  return o.len;
 }
 
 bool settingsDiff(const settings::Data& a, const settings::Data& b) {

@@ -802,6 +802,40 @@ int main() {
     CHECK(widest + 1 < api::LOG_PART);  // and its comma
     CHECK(api::logHeadJson(js, sizeof js, w) < api::LOG_PART);
     CHECK(api::stateJson(js, 100, w, false, {"", 0, quotes}, {"off", 0}) >= 100 && strlen(js) == 99);  // cut, never past the end
+
+    // Every answer written at once fits http.cpp's buffer, with what goes around it.
+    len = api::stateJson(js, sizeof js, w, false, {"255.255.255.255", -2147483647, quotes}, {"failing", MAX});
+    CHECK(strlen("{\"result\":\"testing_wifi\",\"state\":}") + len < api::ANSWER_MAX);
+    static char all[4096];
+    settings::Data d{};
+    memset(d.name, '"', sizeof d.name - 1);
+    memset(d.ssid, '"', sizeof d.ssid - 1);
+    memset(d.password, '"', sizeof d.password - 1);
+    memset(d.token, '"', sizeof d.token - 1);
+    memset(d.hubUrl, '"', sizeof d.hubUrl - 1);
+    d.openS = d.closeS = d.lightS = d.nightLevel = 65535;
+    len = api::settingsJson(all, sizeof all, d, true, false, false);
+    CHECK(jsonValid(all) && strstr(all, "\"token\":") && !strstr(all, "\"password\""));
+    CHECK(strlen("{\"result\":\"testing_wifi\",\"settings\":}") + len < api::ANSWER_MAX);
+    printf("widest settings: %zu bytes\n", len);
+    len = api::settingsJson(all, sizeof all, d, false, true, true);
+    CHECK(jsonValid(all) && !strstr(all, "\"token\":") && strstr(all, "\"token_set\":true"));
+    settings::Data one = settings::defaults();
+    strcpy(one.name, "Ga\"rage");
+    strcpy(one.ssid, "home");
+    strcpy(one.token, "12345678");
+    strcpy(one.hubUrl, "http://10.1.1.20:8000/x");
+    api::settingsJson(all, sizeof all, one, false, true, false);
+    CHECK(!strcmp(all, "{\"name\":\"Ga\\\"rage\",\"wifi_ssid\":\"home\",\"wifi_password_set\":false,\"token_set\":true,"
+                       "\"open_s\":20,\"close_s\":40,\"light_s\":120,\"night_level\":700,\"display\":true,"
+                       "\"hub_url\":\"http://10.1.1.20:8000/x\",\"stored\":true,\"wifi_trying\":false}"));
+    strcpy(one.password, "a password");
+    api::settingsJson(all, sizeof all, one, true, false, true);
+    CHECK(strstr(all, "\"wifi_password_set\":true,\"token_set\":true,\"token\":\"12345678\",\"open_s\":20,"));
+    CHECK(strstr(all, "\"stored\":false,\"wifi_trying\":true}") && !strstr(all, "a password"));
+    len = api::infoJson(all, sizeof all, {"garage-ddeeff", d.name, "unconfigured", "255.255.255-rc255", "independent_watchdog", "DE:AD:BE:EF:DE:AD", false});
+    CHECK(jsonValid(all) && len < api::ANSWER_MAX);
+    printf("widest info: %zu bytes\n", len);
   }
 
   // JSON field readers.

@@ -28,7 +28,7 @@ bool       active = false;
 uint32_t   startedAt = 0, lastAccept = 0;
 char       req[1152];
 size_t     reqLen = 0;
-char       body[7168];  // its largest answer is the network list
+char       body[api::ANSWER_MAX];
 char       tx[1280];
 const char* headers = req;  // where the header search starts
 // Actions that must wait until the answer has been sent.
@@ -84,10 +84,6 @@ void respondError(int code, const char* errCode, const char* message) {
   respondJson(code, snprintf(body, sizeof body, "{\"error\":{\"code\":\"%s\",\"message\":\"%s\"}}", errCode, message));
 }
 
-const char* b(bool v) { return v ? "true" : "false"; }
-
-using api::esc;
-
 // The state with the live network and push values (api::stateJson writes it).
 size_t currentState(char* out, size_t n) {
   const api::Network wifi{net::ip(), net::rssi(), net::ssid()};
@@ -103,28 +99,55 @@ void respondResult(const char* result) {
   respondJson(200, n);
 }
 
-// Entry by entry, in writes of up to CHUNK. Without Content-Length: the end of the connection ends the answer,
-// and one cut halfway is not valid JSON.
+// An answer too long for `body`, sent in writes of up to CHUNK. Without Content-Length: the end of the connection ends
+// the answer, and one cut halfway is not valid JSON.
+struct Parts {
+  size_t n;
+  bool   ok = true;
+
+  Parts() {
+    n = snprintf(body, CHUNK, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n");
+  }
+  bool room(size_t part) {  // makes room for a part; false: the client is gone
+    if (n + part > CHUNK) end();
+    return ok;
+  }
+  void add(const char* text) {  // a short one, in the room of the part it belongs to
+    while (*text) body[n++] = *text++;
+  }
+  void end() {
+    ok = ok && sendAll(body, n);
+    n = 0;
+  }
+};
+static_assert(sizeof body >= CHUNK, "a write is gathered in body");
+
 void respondLog() {
-  size_t n = snprintf(body, CHUNK, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n");
-  n += api::logHeadJson(body + n, CHUNK - n, garage::state());
+  Parts out;
+  out.n += api::logHeadJson(body + out.n, CHUNK - out.n, garage::state());
   const uint32_t newest = garage::lastSeq();
   garage::LogEntry e;
   for (uint32_t seq = newest; garage::entry(seq, e); --seq) {  // stops at one overwritten meanwhile
-    if (n + api::LOG_PART > CHUNK) {
-      if (!sendAll(body, n)) return;
-      n = 0;
-    }
-    if (seq != newest) body[n++] = ',';
-    n += api::logEntryJson(body + n, CHUNK - n, seq, e);
+    if (!out.room(api::LOG_PART)) return;
+    if (seq != newest) out.add(",");
+    out.n += api::logEntryJson(body + out.n, CHUNK - out.n, seq, e);
   }
-  if (n + 2 > CHUNK) {
-    if (!sendAll(body, n)) return;
-    n = 0;
+  if (!out.room(2)) return;
+  out.add("]}");
+  out.end();
+}
+
+void respondNetworks(const scan::Table& t) {
+  Parts out;
+  out.add("{\"networks\":[");
+  for (uint8_t i = 0; i < t.count; ++i) {
+    if (!out.room(api::NETWORK_PART)) return;
+    if (i) out.add(",");
+    out.n += api::networkJson(body + out.n, CHUNK - out.n, t.nets[i]);
   }
-  body[n++] = ']';
-  body[n++] = '}';
-  sendAll(body, n);
+  if (!out.room(api::NETWORK_PART)) return;
+  out.n += api::networksTailJson(body + out.n, CHUNK - out.n, t, millis(), garage::state().now);
+  out.end();
 }
 
 const char* modeName() {
@@ -224,28 +247,15 @@ void handleCommand(const char* path, const char* query, const char* payload) {
   respondError(404, "not_found", "Unknown command");
 }
 
-// Settings as JSON. The WiFi password is never returned; the token only in setup mode
-// (physical access to the board is required to be in that mode).
-size_t settingsJson(char* out, size_t n) {
-  const settings::Data& d = settings::get();
-  char name[2 * sizeof d.name], ssid[2 * sizeof d.ssid], token[2 * sizeof d.token], hub[2 * sizeof d.hubUrl];
-  esc(name, sizeof name, d.name);
-  esc(ssid, sizeof ssid, d.ssid);
-  esc(token, sizeof token, net::mode() == net::Mode::Setup ? d.token : "");
-  esc(hub, sizeof hub, d.hubUrl);
-  return snprintf(out, n,
-                  "{\"name\":\"%s\",\"wifi_ssid\":\"%s\",\"wifi_password_set\":%s,\"token_set\":%s,%s%s%s"
-                  "\"open_s\":%u,\"close_s\":%u,\"light_s\":%u,\"night_level\":%u,\"display\":%s,\"hub_url\":\"%s\","
-                  "\"stored\":%s,\"wifi_trying\":%s}",
-                  name, ssid, b(d.password[0] != 0), b(d.token[0] != 0), token[0] ? "\"token\":\"" : "", token,
-                  token[0] ? "\"," : "", d.openS, d.closeS, d.lightS, d.nightLevel, b(d.display), hub, b(settings::stored()),
-                  b(net::trying() || networkAfter));
+// The token is in the answer only in setup mode (physical access to the board is required to be in that mode).
+size_t currentSettings(char* out, size_t n) {
+  return api::settingsJson(out, n, settings::get(), net::mode() == net::Mode::Setup, settings::stored(), net::trying() || networkAfter);
 }
 
 void respondSettings(const char* result) {
   size_t n = 0;
   if (result) n = snprintf(body, sizeof body, "{\"result\":\"%s\",\"settings\":", result);
-  n += settingsJson(body + n, sizeof body - n);
+  n += currentSettings(body + n, sizeof body - n);
   if (result && n < sizeof body - 1) body[n++] = '}';
   respondJson(200, n);
 }
@@ -320,7 +330,7 @@ bool doorBusy() {
 // POST /api/v1/settings (normal mode; token, unless the board has none yet). Name, token and timings are saved at once;
 // a new WiFi network is tried first and only saved once it connects (net::tryNetwork).
 void handleSettings(const char* payload) {
-  const settings::Data old = settings::get();
+  const settings::Data& old = settings::get();  // as they are until save(); a copy more is 300 bytes of stack
   settings::Data d = old;
   bool wifiChanged;
   if (const char* err = applyFields(payload, d, wifiChanged)) return respondInvalid(err);
@@ -425,7 +435,7 @@ void handle(char* headEnd, const char* payload) {
   if (!strcmp(path, "networks")) {  // both modes: the network pickers of the setup page and Settings
     if (!get) return respondError(405, "method_not_allowed", "Use GET");
     const scan::Table& t = scan::get(millis(), setup, scan::scanAsked(query));  // may scan: the board answers nothing meanwhile
-    return respondJson(200, api::networksJson(body, sizeof body, t, millis(), garage::state().now));
+    return respondNetworks(t);
   }
   if (setup) {  // only the setup page works in setup mode
     if (!post) return respondError(405, "method_not_allowed", "Use POST");

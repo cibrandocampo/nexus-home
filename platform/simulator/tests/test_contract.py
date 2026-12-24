@@ -116,7 +116,8 @@ def test_answers_carry_the_keys_http_cpp_writes(board: Board):
     log = cpp_keys("size_t logHeadJson(") | cpp_keys("size_t logEntryJson(")
     assert all_keys(board.get("log").json()) == log
     # The simulator has no /networks: the README's example stands in for it.
-    assert all_keys(example("### Networks")) == cpp_keys("size_t networksJson(")
+    parts = ("void respondNetworks(", "size_t networkJson(", "size_t networksTailJson(")
+    assert all_keys(example("### Networks")) == set().union(*map(cpp_keys, parts))
     # settingsJson adds "token" only in setup mode, which the simulator does not have.
     settings = board.get("settings", headers=board.auth).json()
     assert set(settings) == cpp_keys("size_t settingsJson(") - {"token"}

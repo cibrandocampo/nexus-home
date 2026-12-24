@@ -22,8 +22,11 @@ struct Push {
   uint32_t    fails;  // consecutive failures, 0 after a success
 };
 
-// Dates are "2026-12-23T17:00:00Z", or null while the board does not know them. Every function but networksJson
-// returns the length of the whole answer: n or more means that it did not fit.
+// Dates are "2026-12-23T17:00:00Z", or null while the board does not know them. Every function
+// returns the length of its whole text: n or more means that it did not fit.
+
+// The longest answer written at once: the state, /info, the settings or an error, with what http.cpp puts around it.
+constexpr size_t ANSWER_MAX = 2048;
 
 // GET /api/v1/state. Neither the network nor the push status counts as a change (rev is the door's,
 // the light's and the settings').
@@ -48,9 +51,14 @@ constexpr size_t LOG_PART = 192;  // the longest part
 size_t logHeadJson(char* out, size_t n, const garage::State& s);
 size_t logEntryJson(char* out, size_t n, uint32_t seq, const garage::LogEntry& e);
 
-// GET /api/v1/networks: the scanned networks, strongest first, and how old the list is (null: never
-// scanned successfully). now: millis(); date: the same moment, 0 = unknown. An answer that does not fit is cut.
-size_t networksJson(char* out, size_t n, const scan::Table& t, uint32_t now, uint32_t date);
+// GET /api/v1/networks, in parts too: "{\"networks\":[", each network of the table separated by commas, and this end
+// with how old the list is (null: never scanned successfully). now: millis(); date: the same moment, 0 = unknown.
+constexpr size_t NETWORK_PART = 256;  // the longest part
+size_t networkJson(char* out, size_t n, const scan::Net& net);
+size_t networksTailJson(char* out, size_t n, const scan::Table& t, uint32_t now, uint32_t date);
+
+// GET /api/v1/settings, and the "settings" of a POST. The WiFi password is never in it.
+size_t settingsJson(char* out, size_t n, const settings::Data& d, bool showToken, bool stored, bool wifiTrying);
 
 // Whether a settings POST changed anything that is saved, field by field (bytes after a string's
 // end may differ).

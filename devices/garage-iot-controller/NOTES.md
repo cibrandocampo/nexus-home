@@ -279,6 +279,18 @@ module firmware **0.6.0**, scans **not connected** to any network (connected-sta
   (covered by the host test). All `millis()` uses in the main loop are differences, safe across its 49-day wrap.
 - Since 3.0.0 each entry has a number and a date (16 bytes each, 1 KB in all) and the answer is sent in parts, without a copy of the log.
 
+### RAM
+
+32 KB: static data, then the core's fixed 8 KB heap, a free gap, and the core's 1 KB main stack at the top. `tools/build.sh` prints
+the gap in every build and fails under 2 KB.
+
+- 3.0.0 has 5960 bytes free (840 before the last task of the plan, 576 in 2.2.0). `/networks` is sent in parts, as `/log` is, so
+  `http.cpp`'s `body` went from 7168 to 2048 bytes. Its widest answers are `/info` (889) and the state and settings (about 640): host tests hold it.
+- **The main stack needs more than its 1 KB**: 1700 bytes at start-up (WiFi) and 2232 at most when saving the settings, measured on the bench
+  board on 2026-12-24 by painting the RAM under it (5 min of load, network scans and pushes included). It grows into the gap, which is why the gap
+  matters beyond the next feature. In 2.2.0 it reached the top of the heap, which the board never fills (4.6 of its 8 KB), so nothing broke.
+- So: no large local buffers, and no copies of `settings::Data` (about 300 bytes each) without need.
+
 ### Security
 
 - Token from the stored settings required on every request except `GET /health`.
