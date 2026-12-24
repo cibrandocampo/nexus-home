@@ -333,7 +333,7 @@ the date from that request.
   request gets that list. `?scan=1` scans again (at most once every 10 s) with the setup network up: the setup
   page's "Scan again".
 - Other methods: 405. As `/log`, the answer has no `Content-Length`: it ends when the board closes the connection.
-- **A scan blocks the board for about 6.8 s** (6.7 s on the bench, connected or not): it answers no request
+- **A scan blocks the board for about 7 s** (6.7 to 7.4 s on the bench, connected or not): it answers no request
   meanwhile, and its network link pauses (on the bench, ping lost about 2.6 s per scan and the rest of the
   replies came up to 4 s late; the connection stays up). The door and light logic keeps running from its
   timer. A board the platform polls (one not pushing to it) misses its polls during a scan: on the bench, with

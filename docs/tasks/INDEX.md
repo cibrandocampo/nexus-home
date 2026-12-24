@@ -163,7 +163,7 @@ Plan: [docs/plans/board-time.md](../plans/board-time.md) · Branch: `feat/board-
 | T062 | Platform pages: outdated firmware, refused token, clock events | T060, T061 | Completed | Approved |
 | T063 | End to end and documentation | T059, T062 | Completed | Approved |
 | T065 | Firmware: free RAM for what comes next | T063 | Completed | Approved |
-| T064 | Bench board and release preparation | T065 | Pending | — |
+| T064 | Bench board and release preparation | T065 | Completed | Approved |
 
 ```
 T055 ─┬─► T057 ─► T058 ─┬─► T059 ─────────────────┬─► T063 ─► T065 ─► T064

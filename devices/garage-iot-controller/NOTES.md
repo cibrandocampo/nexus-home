@@ -220,6 +220,15 @@ an old answer, for good.
 - **`boot_id` and `seq`**: a random number per start and a counter per event. Clients order and tell repeated events apart with them, not
   with clocks. The page shows only how long ago things happened, from the uptime.
 - **Every endpoint needs the token, `/health` apart** (user decision): so any time that arrives is from someone trusted.
+- **Bench board (2026-12-24, T064**, evidence in `docs/tasks/evidence/T064/bench/`), with the platform in the dev stack:
+  - 2.2.0 → 3.0.0 from the platform in 32 s, settings kept; `make update` 3.0.0 → 3.0.0 too; `make smoke` as expected.
+  - Three restarts: three `boot_id`, each event once in the platform, with the board's dates. The counter build gives consecutive ids.
+  - Platform stopped 30 min with commands meanwhile: on return the state was right at once, and the 10 events had their real times (0.7 s apart at most).
+  - Restarted with nobody telling the time: `null` everywhere. One header 5 s late changes nothing, two do, a right one restores it.
+  - Load: 5 min of commands, reads and pages through the platform, 312 requests with one connection reset by the board, cause not found; none
+    in the 160 of a repeat nor in the 684 of T065. No restart, no 5xx; 40 full logs of 40 read whole.
+  - A scan takes 7.4 s here in 2.2.0 and in 3.0.0 alike (6.7 s on 2026-12-18): it depends on the networks around.
+  - Not checked, it needs hands on the board: a power cut, and `/health` in setup mode.
 - **RAM**: 4 bytes more per log entry (16 in all, 1 KB for the log). `/log` is written in parts instead of being built whole.
 
 ### WiFi scan (probe, 2026-12-18)

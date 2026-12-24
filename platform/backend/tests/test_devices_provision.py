@@ -263,6 +263,16 @@ async def test_the_first_read_after_start_provisions_then_not_again(device, boar
     assert DevicePoller(device.id).provisioned is False  # a new process start provisions again
 
 
+async def test_a_board_that_refuses_the_url_is_followed_the_same(device, board, monkeypatch):
+    monkeypatch.setattr(board, "post_settings", lambda body: error(500, "save_failed"))
+    p = DevicePoller(device.id)
+
+    await p.poll_once()
+
+    assert p.provisioned is True  # tried: the next trigger tries again
+    assert board.settings["hub_url"] == ""
+
+
 async def test_a_restart_read_provisions(db, device, board):
     p = DevicePoller(device.id)
     board.state = pushed(rev=5, uptime_s=1000)
