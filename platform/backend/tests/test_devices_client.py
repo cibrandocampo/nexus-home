@@ -1,5 +1,7 @@
 import asyncio
 import json
+import re
+from datetime import UTC, datetime
 
 import httpx
 import pytest
@@ -7,12 +9,20 @@ from cryptography.fernet import Fernet
 
 from app.core.config import get_settings
 from app.core.errors import AppError
-from app.devices.client import DeviceClient, DeviceError
+from app.devices.client import DeviceClient, DeviceError, Health
 from app.devices.crypto import decrypt_token, encrypt_token
 from app.devices.service import device_error
 from tests.fakeboard import FakeBoard
 
 HOST = "10.1.3.50"
+
+
+def paths(board) -> list[str]:
+    return [r.url.path.removeprefix("/api/v1/") for r in board.requests]
+
+
+def sent_time(request) -> datetime:
+    return datetime.fromisoformat(request.headers["Nexus-Time"])
 
 
 async def test_bodies_are_raw_utf8_never_escaped(lan):
@@ -27,7 +37,7 @@ async def test_bodies_are_raw_utf8_never_escaped(lan):
     assert board.name == "Garaxe ñ"
 
 
-async def test_every_request_closes_the_connection_and_auth_is_sent_only_when_asked(lan):
+async def test_every_request_closes_the_connection_and_sends_the_token_and_the_time(lan):
     board = lan.add(HOST)
     device = DeviceClient(HOST, "board-token-1")
 
@@ -35,11 +45,17 @@ async def test_every_request_closes_the_connection_and_auth_is_sent_only_when_as
     await device.log()
     await device.settings()
 
-    info, log, settings = board.requests
-    assert log.url.path == "/api/v1/log"
-    assert info.headers["Connection"] == "close"
-    assert "Authorization" not in info.headers
-    assert settings.headers["Authorization"] == "Bearer board-token-1"
+    await device.state()
+    await device.post("light/on")
+
+    assert paths(board) == ["info", "log", "settings", "state", "light/on"]
+    for request in board.requests:
+        assert request.headers["Connection"] == "close"
+        assert request.headers["Authorization"] == "Bearer board-token-1"
+        assert re.fullmatch(
+            r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z", request.headers["Nexus-Time"]
+        )
+        assert abs((datetime.now(UTC) - sent_time(request)).total_seconds()) < 5
 
 
 async def test_no_authorization_header_without_a_token(lan):
@@ -48,6 +64,136 @@ async def test_no_authorization_header_without_a_token(lan):
     await DeviceClient(HOST).post("settings", {"name": "Bench"})
 
     assert "Authorization" not in board.requests[-1].headers
+    assert "Nexus-Time" not in board.requests[-1].headers
+
+
+async def test_the_time_is_taken_after_waiting_for_the_board(lan):
+    board = lan.add(HOST)
+    board.delay_s = 0.1
+    device = DeviceClient(HOST, "board-token-1")
+
+    await asyncio.gather(device.state(), device.state(), device.state())
+
+    first, _, last = (sent_time(r) for r in board.requests)
+    assert (last - first).total_seconds() >= 0.18
+
+
+# ---- who answers ----
+
+
+async def test_health_of_each_firmware(lan):
+    new = lan.add(HOST, FakeBoard(firmware3=True))
+    old = lan.add("10.1.3.51", FakeBoard(device_id="garage-0000aa"))
+
+    assert await DeviceClient(HOST, "board-token-1").health() == Health("garage-abc123")
+    assert await DeviceClient("10.1.3.51", "x" * 8).health() == Health("garage-0000aa", old.info())
+
+    assert (paths(new), paths(old)) == (["health"], ["health", "info"])
+    assert all("Authorization" not in r.headers for r in new.requests + old.requests)
+
+
+async def test_health_without_an_id_is_a_bad_answer(lan):
+    lan.add(HOST).raw["health"] = httpx.Response(200, json={"status": "ok"})
+
+    with pytest.raises(DeviceError) as exc:
+        await DeviceClient(HOST).health()
+
+    assert exc.value.code == "device_bad_answer"
+
+
+@pytest.mark.parametrize("firmware3", [True, False])
+async def test_a_board_is_identified_once_before_it_gets_its_token(lan, firmware3):
+    board = lan.add(HOST, FakeBoard(firmware3=firmware3))
+    device = DeviceClient(HOST, "board-token-1", device_id="garage-abc123")
+
+    async with asyncio.timeout(5):  # taking the host lock twice would wait for ever
+        await asyncio.gather(device.state(), device.state())
+
+    asked = ["health"] if firmware3 else ["health", "info"]
+    assert paths(board) == [*asked, "state", "state"]
+    assert all("Authorization" not in r.headers for r in board.requests[: len(asked)])
+    assert board.max_in_flight == 1
+
+
+@pytest.mark.parametrize("firmware3", [True, False])
+async def test_another_board_never_gets_the_token(lan, firmware3):
+    board = lan.add(HOST, FakeBoard(device_id="garage-ffffff", firmware3=firmware3))
+    device = DeviceClient(HOST, "board-token-1", device_id="garage-abc123")
+
+    for _ in range(2):
+        with pytest.raises(DeviceError) as exc:
+            await device.post("light/on")
+        assert exc.value.code == "device_mismatch"
+
+    assert "light/on" not in paths(board)
+    assert all("Authorization" not in r.headers for r in board.requests)
+
+
+@pytest.mark.parametrize(
+    "fail",
+    [
+        lambda b: setattr(b, "unreachable", True),
+        lambda b: setattr(b, "token", "another-token"),
+        lambda b: b.raw.update(state=httpx.Response(200, text="<html>router</html>")),
+        lambda b: b.raw.update(state=httpx.Response(500, text="oops")),
+    ],
+)
+async def test_after_a_failure_the_board_is_identified_again(lan, fail):
+    board = lan.add(HOST, FakeBoard(firmware3=True))
+    device = DeviceClient(HOST, "board-token-1", device_id="garage-abc123")
+    await device.state()
+    fail(board)
+    with pytest.raises(DeviceError):
+        await device.state()
+    other = lan.add(HOST, FakeBoard(device_id="garage-ffffff", firmware3=True))
+
+    with pytest.raises(DeviceError) as exc:
+        await device.state()
+
+    assert exc.value.code == "device_mismatch"
+    assert paths(other) == ["health"]
+
+
+async def test_a_refused_command_does_not_ask_who_it_is_again(lan):
+    board = lan.add(HOST, FakeBoard(firmware3=True))
+    board.failures["door/open"] = (409, "door_busy")
+    device = DeviceClient(HOST, "board-token-1", device_id="garage-abc123")
+
+    with pytest.raises(DeviceError):
+        await device.post("door/open")
+    await device.state()
+
+    assert paths(board) == ["health", "door/open", "state"]
+
+
+async def test_an_info_of_another_board_withdraws_the_confirmation(lan):
+    board = lan.add(HOST, FakeBoard(firmware3=True))
+    device = DeviceClient(HOST, "board-token-1", device_id="garage-abc123")
+    await device.state()
+    board.device_id = "garage-ffffff"  # swapped without a failed request in between
+
+    assert (await device.info())["id"] == "garage-ffffff"
+    with pytest.raises(DeviceError) as exc:
+        await device.state()
+
+    assert exc.value.code == "device_mismatch"
+
+
+async def test_identifying_does_not_wait_as_long_as_the_request(lan, monkeypatch):
+    lan.add(HOST, FakeBoard(firmware3=True))
+    waits = []
+    real = httpx.AsyncClient.request
+
+    async def spy(self, method, url, **kwargs):
+        waits.append(kwargs["timeout"])
+        return await real(self, method, url, **kwargs)
+
+    monkeypatch.setattr(httpx.AsyncClient, "request", spy)
+    device = DeviceClient(HOST, "board-token-1", device_id="garage-abc123", timeout=150)
+
+    await device.post("light/on")
+
+    assert waits == [get_settings().device_timeout_s, 150]
 
 
 async def test_requests_to_one_board_never_overlap(lan):

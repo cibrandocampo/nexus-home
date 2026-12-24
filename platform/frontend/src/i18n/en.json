@@ -526,6 +526,7 @@
     "actions": "Actions",
     "actionsFor": "Actions for {{name}}",
     "where": "{{id}} at {{host}}, firmware {{version}}",
+    "whereNoVersion": "{{id}} at {{host}}",
     "added": "{{name}} added.",
     "removed": "{{name}} removed.",
     "stored": "Stored on the device",

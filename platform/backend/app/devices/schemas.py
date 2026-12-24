@@ -38,6 +38,7 @@ class DeviceOut(BaseModel):
     model: str
     host: str
     has_token: bool
+    token_refused: bool  # online, but it refuses the stored token
     sw_version: str
     modem_fw: str
     mode: str

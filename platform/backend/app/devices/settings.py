@@ -20,18 +20,18 @@ from app.devices.crypto import decrypt_token, encrypt_token
 from app.devices.drivers import DRIVERS, Driver, driver_for
 from app.devices.models import Device, DeviceCommand
 from app.devices.service import (
-    NOT_A_DEVICE,
+    OTHER_DEVICE,
     UNREACHABLE,
     accepts,
-    check_info,
     check_token,
     client_for,
     device_error,
     device_token,
     get_device,
+    identify,
     settle_token,
 )
-from app.devices.updating import ensure_idle
+from app.devices.updating import ensure_idle, rotating
 from app.users.models import User
 
 log = logging.getLogger(__name__)
@@ -43,7 +43,6 @@ SAVE_FAILED = AppError.define(502, "device_save_failed", "The device could not s
 UNCONFIRMED = AppError.define(
     502, "device_token_unconfirmed", "The device did not confirm the new token: check it"
 )
-OTHER_DEVICE = AppError.define(409, "device_mismatch", "Another device answers at this address")
 NO_TOKEN = AppError.define(404, "device_has_no_token", "This device has no stored token")
 UNCHANGED = AppError.define(
     502, "device_token_unchanged", "The device answered but kept its old token"
@@ -190,6 +189,11 @@ async def rotate_token(db: AsyncSession, device_pk: int, user: User) -> None:
     knows.
     """
     device = await get_device(db, device_pk)
+    with rotating(device.id):
+        await _rotate(db, device, user)
+
+
+async def _rotate(db: AsyncSession, device: Device, user: User) -> None:
     if not await settle_token(db, device):  # never pile a third token on two unsettled ones
         _record(db, device, user, "token", "rotate", result="unsettled", status=None)
         await db.commit()
@@ -198,20 +202,22 @@ async def rotate_token(db: AsyncSession, device_pk: int, user: User) -> None:
     new = secrets.token_urlsafe(24)
     lost = False
     try:
-        await DeviceClient(device.host, old).post("settings", {"token": new})
+        await DeviceClient(device.host, old, device_id=device.device_id).post(
+            "settings", {"token": new}
+        )
     except DeviceError as exc:
         lost = exc.status is None
-        if not lost:  # the board refused it: nothing changed
+        if not exc.unclear:  # the board refused it: nothing changed
             _record(db, device, user, "token", "rotate", result=exc.code, status=exc.status)
             await db.commit()
             raise device_error(exc) from None
-    if await accepts(device.host, new):
+    if await accepts(device, new):
         device.token_encrypted, device.token_previous_encrypted = encrypt_token(new), None
         _record(db, device, user, "token", "rotate")
         await db.commit()
         log.info("Rotated the token of device %s", device.device_id)
         return
-    if old is not None and await accepts(device.host, old):
+    if old is not None and await accepts(device, old):
         _record(db, device, user, "token", "rotate", result="kept", status=None)
         await db.commit()
         raise (UNREACHABLE if lost else UNCHANGED)  # still on the old token, which stays stored
@@ -239,11 +245,7 @@ async def reveal_token(db: AsyncSession, device_pk: int, user: User) -> dict[str
 
 async def _new_host(device: Device, host: str) -> None:
     ensure_idle(device.id)
-    try:
-        info = check_info(await DeviceClient(host).info())
-    except DeviceError as exc:
-        raise (UNREACHABLE if exc.status is None else NOT_A_DEVICE) from None
-    if info["id"] != device.device_id:
+    if (await identify(host)).id != device.device_id:
         raise OTHER_DEVICE
 
 
@@ -260,13 +262,14 @@ async def update_device(
         if new_host != device.host:
             await _new_host(device, new_host)
         if token is not None:
-            await check_token(new_host, token)
+            await check_token(new_host, token, device.device_id)
     except AppError as exc:  # nothing was changed yet
         _record(db, device, user, "device", "update", params=params, result=exc.code, status=None)
         await db.commit()
         raise
     if token is not None:
         device.token_encrypted, device.token_previous_encrypted = encrypt_token(token), None
+        device.token_refused = False
     device.host = new_host
     _record(db, device, user, "device", "update", params=params)
     await db.commit()

@@ -72,3 +72,83 @@ without a token; 401 keeps it online and marks it; cleared later; polling during
 | `platform/backend/alembic/versions/<date>_device_token_refused.py` | Create |
 | `platform/backend/tests/{fakeboard,test_devices_*}.py` | Modify |
 | `platform/frontend/src/pages/DevicesPage.jsx` and its test | Modify |
+
+## Execution evidence
+**Date**: 2026-12-24
+**Files**:
+- `client.py`: the token and `Nexus-Time` on every request; `health()`; the board is identified before it gets its token.
+- `service.py`: `identify()`, adding a board of either firmware, `accepts`/`check_token` tied to the device id. `settings.py`, `scan.py`,
+  `updates.py`: use them.
+- `poller.py`: `_refused()`; reads `/info` while the version is unknown. `updating.py`: `rotating()`. Model, schema, migration.
+- `DevicesPage.jsx` and the three languages: a found board without a version.
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | Linters and unit tests | `evidence/T056/qa.txt` | pass |
+| 2 | End to end | `evidence/T056/e2e.txt` | 51 passed |
+
+### Decisions
+- Identifying a board waits at most `DEVICE_TIMEOUT_S`, also before the 150 s firmware request.
+- A command the board refuses (`door_busy`…) does not withdraw the confirmation: only no answer, a bad answer or a 401. An `/info` with another id
+  does too.
+- If the answer to a new token is lost, the token is stored unless the board shows it is not on it (`token_set` false, or a 401).
+- With only an id to go by (3.0.0), the type must be known; before 3.0.0 unknown types are still accepted, as until now.
+- After settling an unconfirmed rotation the poller reads again 0.5 s later instead of within the same poll.
+- Another board at a device's address is now reported as `device_mismatch` (409), no longer as a generic 502.
+
+## QA — RETURNED (round 1)
+
+**Date**: 2026-12-24
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | Linters (backend, frontend, simulator, e2e) | `docs/tasks/evidence/T056/qa/lint.txt` | PASS |
+| 2 | Backend: 912 tests, coverage 99 % | `docs/tasks/evidence/T056/qa/coverage-backend.txt` | PASS |
+| 3 | Frontend: 449 tests | `docs/tasks/evidence/T056/qa/test-frontend.txt` | PASS |
+| 4 | Simulator: 158 tests, contract included | `docs/tasks/evidence/T056/qa/test-simulator.txt` | PASS |
+| 5 | End to end on the production image, simulator unchanged: 51 passed | `docs/tasks/evidence/T056/qa/e2e.txt` | PASS |
+| 6 | Firmware host tests (nothing changed under `devices/`; board build not repeated) | `docs/tasks/evidence/T056/qa/firmware-host.txt` | PASS |
+| 7 | Constraint "never leave a board with a token nobody knows", probed in a scratch copy | `docs/tasks/evidence/T056/qa/probes.txt` | FAIL (B1) |
+
+### Blockers
+- **B1**: `platform/backend/app/devices/service.py`, `_give_token` and `_may_have_taken` — a board can be left on a token nobody knows.
+  Expected (constraint, and this task's own decision): the token is stored unless the board shows it is not on it (`token_set` false or a
+  401). Found: any error with a status counts as "not taken". Two cases, each ending in a 502, the board on the new token and no row:
+  (a) the POST is answered 200 with an unreadable body (`device_bad_answer`, status 200): `_give_token` raises without even checking;
+  (b) the POST's answer is lost and the check gets a 500 or an unreadable 200: `return exc.status is None` gives False.
+  Unlikely with a healthy board (it sends `Content-Length`, so a cut answer is already "no answer"), but only a reset by hand
+  recovers it. Needs a test of each case.
+
+### Observations
+- **O1** (older than this task): `settings.py`, `_rotate` has the same hole: a 200 with an unreadable body is taken as "the board refused it",
+  and the new token is lost (`docs/tasks/evidence/T056/qa/probe-rotate.txt`). Worth fixing with B1.
+- **O2**: `client.py`, `_send` caps the timeout at `DEVICE_TIMEOUT_S` for every request without a token, not only for identifying: a firmware
+  POST to a device with no stored token would wait 3 s instead of 150 s. No current path stores a device without one. Cap it in `_identify`.
+- **O3**: `poller.py`, `_refused` keeps a database session open during `settle_token`'s requests to the board, against the `DevicePoller`
+  docstring ("No database connection is held while the board answers"); repeated each poll while neither token is accepted.
+- **O4**: `service.py`, `_register` does not compare the id of the final `/info` with `health.id`.
+
+### Fixes after QA round 1
+- B1: only the board's own error answer means "not taken". Any other answer to a new token is checked, and it is stored unless the board refuses it or
+  says it has none. O1: rotating a token follows the same rule. O2: the short wait applies only to identifying. O3: said in the docstring.
+  O4: an `/info` with another id is refused when adding.
+
+## QA — APPROVED (round 2)
+
+**Date**: 2026-12-24
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | B1: the four round 1 probes (unreadable answer, lost answer and doubtful check) now store the token | `docs/tasks/evidence/T056/qa/round2/probes.txt` | PASS |
+| 2 | O1: a rotation answered with an unreadable 200 keeps the board's token | `docs/tasks/evidence/T056/qa/round2/probe-rotate.txt` | PASS |
+| 3 | O2: a request without a token waits its own timeout (150 s) | `docs/tasks/evidence/T056/qa/round2/probes.txt` | PASS |
+| 4 | O3 documented in the docstring; O4 fixed, with a test | review, `docs/tasks/evidence/T056/qa/round2/coverage-backend.txt` | PASS |
+| 5 | Linters | `docs/tasks/evidence/T056/qa/round2/lint.txt` | PASS |
+| 6 | Backend: 920 tests, coverage 99 %, every line of `app/devices` covered | `docs/tasks/evidence/T056/qa/round2/coverage-backend.txt` | PASS |
+| 7 | End to end: 51 passed | `docs/tasks/evidence/T056/qa/round2/e2e.txt` | PASS |
+
+`probes.txt` ends with one failure of the probe itself (it read the empty 204 of a successful rotation as JSON); corrected and run again in
+`probe-rotate.txt`. Frontend, simulator and firmware suites not repeated: no file of theirs changed since round 1.
+
+### Observations
+- No test in the suite covers O2 (the long wait of a request without a token); only the QA probe did.

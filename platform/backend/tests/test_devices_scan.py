@@ -315,3 +315,47 @@ async def test_a_cloned_id_is_logged_even_when_the_board_answers_at_home(
     await run(client, as_admin, ["10.1.3.0/24"])
 
     assert "Device garage-3562d4 answers at more than one address" in caplog.text
+
+
+# ---- firmware 3.0.0: only an id without the token ----
+
+
+async def test_a_3_0_0_board_shows_its_id_and_what_its_row_knows(client, db, lan, as_admin):
+    lan.add("10.1.3.103", FakeBoard(device_id="garage-3562d4", firmware3=True))
+    lan.add("10.1.3.104", FakeBoard(device_id="garage-33ad84", firmware3=True))
+    lan.add("10.1.3.105", FakeBoard(device_id="toaster-1", firmware3=True))
+    db.add(
+        Device(
+            device_id="garage-3562d4",
+            type="garage",
+            name="Garaxe",
+            model="Controller",
+            sw_version="3.0.0",
+            host="10.1.3.103",
+            entities=[],
+        )
+    )
+    await db.commit()
+
+    items = (await run(client, as_admin, ["10.1.3.0/24"])).json()["items"]
+
+    keys = ("device_id", "name", "model", "sw_version", "auth", "registered")
+    assert [tuple(i[k] for k in keys) for i in items] == [
+        ("garage-33ad84", "", "", "", True, False),
+        ("garage-3562d4", "Garaxe", "Controller", "3.0.0", True, True),
+    ]
+
+
+async def test_a_3_0_0_board_that_moved_is_followed_without_its_token(client, db, lan, as_admin):
+    board = lan.add("10.1.3.120", FakeBoard(device_id="garage-3562d4", firmware3=True))
+    row = Device(
+        device_id="garage-3562d4", type="garage", name="Garage", host="10.1.3.103", entities=[]
+    )
+    db.add(row)
+    await db.commit()
+
+    await run(client, as_admin, ["10.1.3.0/24"])
+
+    await db.refresh(row)
+    assert row.host == "10.1.3.120"
+    assert all("Authorization" not in r.headers for r in board.requests)

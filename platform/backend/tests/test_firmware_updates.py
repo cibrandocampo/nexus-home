@@ -312,6 +312,20 @@ async def test_back_on_another_version(client, board, catalogue, admin):
     assert (await stored_device()).sw_version == "2.0.5"  # what it runs
 
 
+async def test_another_board_takes_the_address_without_a_failed_request(
+    client, board, catalogue, admin
+):
+    _, headers = admin
+    board.ignore_firmware = True  # never silent: nothing makes the client ask again who it is
+
+    response = await install(client, headers)
+    board.device_id = "garage-ffffff"
+    board.state = {**board.state, "uptime_s": 1}
+
+    assert (await finished(response.json()["id"])).result == "failed:device_mismatch"
+    assert (await stored_device()).sw_version == "2.0.6"
+
+
 async def test_another_board_answers_after_the_restart(client, board, catalogue, admin):
     _, headers = admin
 
@@ -421,7 +435,7 @@ async def test_while_it_updates_the_device_is_left_alone(client, board, catalogu
     assert (await stored_device()).online is True
     await finished(started["id"])
     # Only the update's own watcher reached the board meanwhile.
-    assert all(r.url.path == "/api/v1/state" for r in board.requests[requests:])
+    assert {r.url.path for r in board.requests[requests:]} <= {"/api/v1/health", "/api/v1/state"}
 
 
 async def test_updates_are_rate_limited(client, board, catalogue, admin, monkeypatch):

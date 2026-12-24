@@ -244,9 +244,9 @@ async def _update(
     sent = loop.time()
     lost = False
     try:
-        await DeviceClient(device.host, token, timeout=POST_TIMEOUT_S).post(
-            "firmware", {"url": url}
-        )
+        await DeviceClient(
+            device.host, token, device_id=device.device_id, timeout=POST_TIMEOUT_S
+        ).post("firmware", {"url": url})
     except DeviceError as exc:
         if exc.status is not None:  # the board refused or failed: it did not flash
             answered.set_result(exc.code)
@@ -254,7 +254,7 @@ async def _update(
             return f"failed:{code}", None
         lost = True  # it may still have downloaded it and be flashing: watch it
     answered.set_result(None)
-    watcher = DeviceClient(device.host, token)
+    watcher = DeviceClient(device.host, token, device_id=device.device_id)
     deadline = loop.time() + BACK_WITHIN_S
     while loop.time() < deadline:
         await asyncio.sleep(POLL_EVERY_S)
@@ -271,7 +271,9 @@ async def _update(
                 if info["id"] != device.device_id:
                     return "failed:device_mismatch", None
                 return ("ok" if info["sw_version"] == target else "wrong_version"), info
-        except DeviceError, AppError:
+        except (DeviceError, AppError) as exc:
+            if exc.code == "device_mismatch":
+                return "failed:device_mismatch", None
             continue  # flashing (silent) or restarting
         if lost and loop.time() - sent > LOST_GRACE_S:
             return "failed:no_answer", None  # answers, never restarted: the update did not start

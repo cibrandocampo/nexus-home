@@ -142,7 +142,7 @@ async def test_a_restarted_board_is_handled_as_the_poller_does(client, lan, devi
     response = await refresh(client, ana[1])
 
     assert response.status_code == 200
-    assert [r.url.path for r in board.requests] == ["/api/v1/state", "/api/v1/info"]
+    assert [r.url.path for r in board.requests][-2:] == ["/api/v1/state", "/api/v1/info"]
     saved = await stored(device.id)
     assert (saved.sw_version, saved.uptime_s, saved.rev) == ("2.0.7", 3, 1)
     assert drain(events) == [Rebooted(device.id, 3), StateChanged(device.id, 1)]

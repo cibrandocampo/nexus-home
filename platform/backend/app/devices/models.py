@@ -25,6 +25,9 @@ class Device(Base):
     # admin with the current one, and settled (service.settle_token) by the next rotation, command,
     # settings read or change, restart, or a re-entered token.
     token_previous_encrypted: Mapped[str | None] = mapped_column(String(512))
+    # The board answers but refuses the stored token: it is online, and an admin must re-enter it.
+    token_refused: Mapped[bool] = mapped_column(default=False, server_default="false")
+    # Empty until /info could be read (a board added while /info failed): the poller reads it.
     sw_version: Mapped[str] = mapped_column(String(48), default="")
     modem_fw: Mapped[str] = mapped_column(String(32), default="")
     mode: Mapped[str] = mapped_column(String(16), default="")

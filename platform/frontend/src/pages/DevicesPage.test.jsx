@@ -206,6 +206,16 @@ describe('devices page', () => {
     expect(scans).toEqual([{ ranges: ['10.1.2.0/23'] }, { ranges: ['10.1.3.0/24', '10.1.4.7'] }]);
   });
 
+  it('shows a found board that only says its id, without an empty version', async () => {
+    const unknown = found({ name: '', model: '', sw_version: '' });
+    setup({ scan: HttpResponse.json({ items: [unknown], scanned: 254, duration_s: 8 }) });
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Scan the network' }));
+
+    expect(await screen.findByRole('button', { name: 'Add garage-33ad84' })).toBeInTheDocument();
+    expect(screen.getByText(`garage-33ad84 at ${unknown.host}`)).toBeInTheDocument();
+  });
+
   it('scans the defaults when the field is emptied', async () => {
     const scans = [];
     setup({ onScan: (body) => scans.push(body) });

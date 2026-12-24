@@ -23,9 +23,9 @@ from app.devices import provision
 from app.devices.bus import Rebooted, StateChanged, WentOffline, WentOnline, bus
 from app.devices.client import DeviceError
 from app.devices.models import Device
-from app.devices.service import DEVICE_NOT_FOUND, apply_info, check_info, client_for
+from app.devices.service import DEVICE_NOT_FOUND, apply_info, check_info, client_for, settle_token
 from app.devices.state import REBOOT_SLACK_S, store_state
-from app.devices.updating import BUSY, is_updating
+from app.devices.updating import BUSY, is_rotating, is_updating
 
 log = logging.getLogger(__name__)
 
@@ -51,7 +51,7 @@ class Answer:
     state: dict[str, Any]
     read_at: datetime
     rebooted: bool
-    info: dict[str, Any] | None  # re-read after a restart, None otherwise
+    info: dict[str, Any] | None  # read after a restart or when never read, None otherwise
 
 
 def pushes_here(device: Device) -> bool:
@@ -67,7 +67,8 @@ def interval(device: Device) -> float:
 
 class DevicePoller:
     """Polls one device; `poll_once` returns the seconds until the next poll, None when the
-    device is no longer registered. No database connection is held while the board answers."""
+    device is no longer registered. No database connection is held while the board answers, except
+    to settle an unconfirmed token rotation (rare, and `settle_token` works on the row)."""
 
     def __init__(self, device_pk: int) -> None:
         self.device_pk = device_pk
@@ -91,6 +92,8 @@ class DevicePoller:
             if isinstance(exc, BUSY):  # an update claimed it after the check above: a skipped poll
                 return settings.poll_interval_s
             answer = exc
+        if isinstance(answer, DeviceError) and answer.status == 401:
+            return await self._refused(snapshot)
         async with get_sessionmaker()() as db:
             if isinstance(answer, Exception):
                 device = await db.get(Device, self.device_pk)
@@ -116,6 +119,35 @@ class DevicePoller:
         # A failed poll already waited its timeout: try again soon, so offline is noticed in about
         # POLL_OFFLINE_AFTER timeouts.
         return RETRY_S if failing else interval(device)
+
+    async def _refused(self, used: Device) -> float:
+        """The board answered, but refuses the token of `used`: it is online, and marked unless the
+        token is known to be another one by now."""
+        if is_rotating(self.device_pk):
+            return get_settings().poll_interval_s
+        async with get_sessionmaker()() as db:
+            if used.token_previous_encrypted is not None:  # a rotation the board did not confirm
+                device = await db.get(Device, self.device_pk)
+                try:
+                    if device is None or await settle_token(db, device):
+                        return RETRY_S  # read again, with the token it accepts
+                except AppError:  # an update claimed it
+                    return get_settings().poll_interval_s
+            device = await db.get(
+                Device, self.device_pk, with_for_update=True, populate_existing=True
+            )
+            if device is None or device.token_encrypted != used.token_encrypted:
+                return RETRY_S  # replaced (or removed) while the read waited
+            self.failures = 0
+            back = not device.online
+            if not device.token_refused:
+                log.warning("Device %s refuses the stored token", device.device_id)
+            device.online = device.token_refused = True
+            device.last_seen_at = datetime.now(UTC)
+            await db.commit()
+        if back:
+            bus.publish(WentOnline(device.id))
+        return interval(device)
 
     def _provision_due(self, before: Device, after: Device, answer: Answer) -> bool:
         """Provisioning runs only on these reads, not on every one: the first after the process
@@ -160,6 +192,7 @@ async def _answered(db: AsyncSession, device_pk: int, answer: Answer) -> tuple[D
         return None, []
     device = await db.get(Device, device_pk)  # the row store_state locked and refreshed
     events: list = []
+    device.token_refused = False
     if not device.online:
         device.online = True
         log.info("Device %s is back online", device.device_id)
@@ -167,6 +200,7 @@ async def _answered(db: AsyncSession, device_pk: int, answer: Answer) -> tuple[D
     if stored.restarted:
         log.info("Device %s restarted", device.device_id)
         events.append(Rebooted(device.id, answer.state["uptime_s"]))
+    if answer.info is not None and (stored.restarted or not device.sw_version):
         apply_info(device, answer.info)
     if stored.changed_rev:
         events.append(StateChanged(device.id, answer.state["rev"]))
@@ -174,7 +208,8 @@ async def _answered(db: AsyncSession, device_pk: int, answer: Answer) -> tuple[D
 
 
 async def _ask(device: Device) -> Answer:
-    """`/state`, and `/info` again after a restart; raises when the answer is not this board's."""
+    """`/state`, and `/info` after a restart or when it was never read; raises when the answer is
+    not this board's."""
     client = client_for(device)
     state = await client.state()
     read_at = datetime.now(UTC)
@@ -183,10 +218,12 @@ async def _ask(device: Device) -> Answer:
     uptime = state.get("uptime_s")
     rebooted = isinstance(uptime, int) and restarted(device, uptime, read_at)
     info: dict[str, Any] | None = None
-    if rebooted:
+    if rebooted or not device.sw_version:
         try:
             info = check_info(await client.info())
         except DeviceError, AppError:
+            if not rebooted:
+                return Answer(state, read_at, rebooted, None)  # the next read tries again
             # Whose state is this? Not saved until /info confirms it (the next poll retries).
             log.info("Could not re-read /info of device %s after its restart", device.device_id)
             raise DeviceError(None, "device_unreachable", "No /info after a restart") from None

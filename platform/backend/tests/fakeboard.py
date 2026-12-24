@@ -107,6 +107,8 @@ class FakeBoard:
     lose: set[str] = field(default_factory=set)  # paths whose answer never arrives
     boot_uptime: int = 1  # its uptime when back from the restart
     push: bool = False  # firmware 2.1.0+: says so in /info and takes hub_url (set it in settings)
+    # 3.0.0: GET /health says who it is, and everything else needs the token. Off: no /health.
+    firmware3: bool = False
     flashing: int = 0
     _flash_version: str = ""
 
@@ -161,7 +163,11 @@ class FakeBoard:
         if path in self.failures:
             status, code = self.failures[path]
             return error(status, code)
-        needs_auth = request.method == "POST" or path == "settings"
+        if path == "health" and request.method == "GET":
+            if not self.firmware3:
+                return error(405, "method_not_allowed")
+            return httpx.Response(200, json={"status": "ok", "id": self.device_id})
+        needs_auth = self.firmware3 or request.method == "POST" or path == "settings"
         if needs_auth and not self.authorised(request):
             return error(401, "unauthorized")
         if request.method == "GET":

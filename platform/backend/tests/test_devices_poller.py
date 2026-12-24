@@ -5,13 +5,13 @@ import pytest
 
 from app.core.config import get_settings
 from app.core.db import get_sessionmaker
-from app.devices import poller
+from app.devices import poller, updating
 from app.devices.bus import Rebooted, StateChanged, WentOffline, WentOnline, bus
 from app.devices.client import DeviceError
-from app.devices.crypto import encrypt_token
+from app.devices.crypto import decrypt_token, encrypt_token
 from app.devices.models import Device
 from app.devices.poller import DevicePoller, Supervisor
-from tests.fakeboard import garage_state
+from tests.fakeboard import FakeBoard, garage_state
 
 HOST = "10.1.3.50"
 
@@ -25,6 +25,7 @@ async def device(db, lan):
         name="Garage",
         host=HOST,
         token_encrypted=encrypt_token("board-token-1"),
+        sw_version="2.0.6",
         entities=[],
         online=True,
     )
@@ -422,7 +423,7 @@ async def test_another_board_at_the_address_never_takes_this_ones_identity(
         await p.poll_once()
 
     row = await reload(db, device)
-    assert (row.device_id, row.name, row.sw_version) == ("garage-abc123", name, "")
+    assert (row.device_id, row.name, row.sw_version) == ("garage-abc123", name, "2.0.6")
     assert row.state == state  # the other board's state is not saved either
     assert row.online is False  # counts as failed polls
     assert drain(events) == [WentOffline(device.id)]
@@ -459,3 +460,129 @@ async def test_a_device_removed_during_a_failed_poll_ends_quietly(db, lan, devic
     monkeypatch.setattr(module, "_ask", fail_then_remove)
 
     assert await DevicePoller(device.id).poll_once() is None
+
+
+# ---- a refused token ----
+
+
+@pytest.fixture
+def board3(lan, device):
+    return lan.add(HOST, FakeBoard(firmware3=True))
+
+
+async def test_a_refused_token_is_marked_and_is_not_offline(db, board3, device, events):
+    board3.token = "changed-elsewhere"
+    p = DevicePoller(device.id)
+
+    delays = [await p.poll_once() for _ in range(4)]
+
+    row = await reload(db, device)
+    assert (row.online, row.token_refused, p.failures) == (True, True, 0)
+    assert row.last_seen_at is not None
+    assert delays == [get_settings().poll_interval_s] * 4
+    assert drain(events) == []
+
+    board3.token = "board-token-1"
+    await p.poll_once()
+    assert (await reload(db, device)).token_refused is False
+
+
+async def test_an_offline_board_that_refuses_the_token_is_online_again(db, board3, device, events):
+    p = DevicePoller(device.id)
+    board3.unreachable = True
+    for _ in range(3):
+        await p.poll_once()
+    drain(events)
+    board3.unreachable, board3.token = False, "changed-elsewhere"
+
+    await p.poll_once()
+
+    row = await reload(db, device)
+    assert (row.online, row.token_refused) == (True, True)
+    assert drain(events) == [WentOnline(device.id)]
+
+
+async def test_a_token_replaced_while_the_read_waited_marks_nothing(db, board3, device):
+    board3.token = "the-new-token"
+
+    async def handle(request):
+        response = board3.answer(request)
+        if response.status_code == 401:
+            async with get_sessionmaker()() as other:
+                row = await other.get(Device, device.id)
+                row.token_encrypted = encrypt_token("the-new-token")
+                await other.commit()
+        return response
+
+    board3.handle = handle
+    p = DevicePoller(device.id)
+
+    assert await p.poll_once() == poller.RETRY_S
+
+    assert (await reload(db, device)).token_refused is False
+    await p.poll_once()
+    row = await reload(db, device)
+    assert (row.rev, row.token_refused) == (1, False)
+
+
+async def test_a_refusal_during_a_rotation_says_nothing(db, board3, device):
+    board3.token = "not-stored-yet"
+    with updating.rotating(device.id):
+        delay = await DevicePoller(device.id).poll_once()
+
+    assert delay == get_settings().poll_interval_s
+    assert (await reload(db, device)).token_refused is False
+    assert not updating.is_rotating(device.id)
+    await DevicePoller(device.id).poll_once()
+    assert (await reload(db, device)).token_refused is True
+
+
+async def test_a_refusal_settles_an_unconfirmed_rotation(db, board3, device):
+    board3.token = "the-previous-one"
+    device.token_previous_encrypted = encrypt_token("the-previous-one")
+    await db.commit()
+    p = DevicePoller(device.id)
+
+    assert await p.poll_once() == poller.RETRY_S
+    await p.poll_once()
+
+    row = await reload(db, device)
+    assert (decrypt_token(row.token_encrypted), row.token_previous_encrypted) == (
+        "the-previous-one",
+        None,
+    )
+    assert (row.rev, row.token_refused) == (1, False)
+
+
+async def test_a_board_that_takes_neither_token_is_marked_and_keeps_both(db, board3, device):
+    board3.token = "a-third-one"
+    device.token_previous_encrypted = encrypt_token("the-previous-one")
+    await db.commit()
+
+    await DevicePoller(device.id).poll_once()
+
+    row = await reload(db, device)
+    assert row.token_refused is True
+    assert row.token_previous_encrypted is not None
+
+
+async def test_an_update_starting_while_a_token_settles_skips_the_poll(
+    db, board3, device, monkeypatch
+):
+    board3.token = "the-previous-one"
+    device.token_previous_encrypted = encrypt_token("the-previous-one")
+    await db.commit()
+    real = board3.answer
+
+    def claimed_meanwhile(request):
+        if request.url.path == "/api/v1/state":
+            updating.claim(device.id)
+        return real(request)
+
+    monkeypatch.setattr(board3, "answer", claimed_meanwhile)
+
+    delay = await DevicePoller(device.id).poll_once()
+
+    assert delay == get_settings().poll_interval_s
+    row = await reload(db, device)
+    assert (row.token_refused, row.token_previous_encrypted is None) == (False, False)

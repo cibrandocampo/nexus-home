@@ -1,3 +1,4 @@
+import httpx
 import pytest
 from sqlalchemy import select
 
@@ -6,6 +7,7 @@ from app.core.config import get_settings
 from app.core.security import create_access_token
 from app.devices.crypto import decrypt_token
 from app.devices.models import Device
+from app.devices.poller import DevicePoller
 from app.users.models import Role
 from tests.fakeboard import FakeBoard, error
 from tests.helpers import auth
@@ -236,6 +238,182 @@ async def test_adding_is_rate_limited(client, lan, as_admin, monkeypatch):
     assert response.status_code == 429
 
 
+# ---- add: firmware 3.0.0, where only /health answers without the token ----
+
+
+async def test_a_3_0_0_board_is_added_with_its_token(client, db, lan, as_admin):
+    board = lan.add(HOST, FakeBoard(firmware3=True, sw_version="3.0.0"))
+
+    response = await add(client, as_admin)
+
+    assert response.status_code == 201
+    assert (response.json()["name"], response.json()["sw_version"]) == ("Garage", "3.0.0")
+    assert response.json()["token_refused"] is False
+    assert board.requests[0].url.path == "/api/v1/health"
+
+
+async def test_a_3_0_0_board_refuses_a_wrong_token(client, db, lan, as_admin):
+    lan.add(HOST, FakeBoard(firmware3=True))
+
+    response = await add(client, as_admin, token="wrong-token")
+
+    assert response.json()["error"]["code"] == "device_token_invalid"
+
+
+async def test_a_3_0_0_board_without_a_token_gets_one(client, db, lan, as_admin):
+    board = lan.add(HOST, FakeBoard(firmware3=True, token=None))
+
+    response = await add(client, as_admin, token=None)
+
+    assert response.status_code == 201
+    assert decrypt_token((await stored(db)).token_encrypted) == board.token
+
+
+async def test_a_3_0_0_board_with_a_token_needs_it(client, db, lan, as_admin):
+    board = lan.add(HOST, FakeBoard(firmware3=True))
+
+    response = await add(client, as_admin, token=None)
+
+    assert response.json()["error"]["code"] == "device_token_required"
+    assert board.token == "board-token-1"
+    assert (await db.scalars(select(Device))).all() == []
+
+
+@pytest.mark.parametrize("device_id", ["toaster-abc123", "Garage-1", ""])
+async def test_an_id_alone_must_be_of_a_known_type(client, lan, as_admin, device_id):
+    lan.add(HOST, FakeBoard(firmware3=True, device_id=device_id))
+
+    response = await add(client, as_admin)
+
+    assert response.json()["error"]["code"] == "not_a_device"
+
+
+async def test_with_a_token_from_the_admin_info_must_be_readable(client, db, lan, as_admin):
+    board = lan.add(HOST, FakeBoard(firmware3=True))
+    board.failures["info"] = (500, "internal")
+
+    response = await add(client, as_admin)
+
+    assert (response.status_code, response.json()["error"]["code"]) == (502, "device_error")
+    board.failures.clear()
+    board.raw["info"] = httpx.Response(200, json={"id": "garage-abc123"})
+    assert (await add(client, as_admin)).json()["error"]["code"] == "not_a_device"
+    assert (await db.scalars(select(Device))).all() == []
+
+
+async def test_a_token_the_platform_gave_is_stored_even_when_info_fails(client, db, lan, as_admin):
+    board = lan.add(HOST, FakeBoard(firmware3=True, token=None, sw_version="3.0.0"))
+    board.failures["info"] = (500, "internal")
+
+    response = await add(client, as_admin, token=None)
+
+    assert response.status_code == 201
+    row = await stored(db)
+    assert decrypt_token(row.token_encrypted) == board.token
+    assert (row.name, row.sw_version, row.entities) == ("garage-abc123", "", [])
+
+    await DevicePoller(row.id).poll_once()  # still failing: the state is stored all the same
+    assert ((await stored(db)).rev, (await stored(db)).sw_version) == (1, "")
+    board.failures.clear()
+    await DevicePoller(row.id).poll_once()
+
+    row = await stored(db)
+    assert (row.name, row.sw_version, len(row.entities)) == ("Garage", "3.0.0", 6)
+
+
+@pytest.mark.parametrize("firmware3", [True, False])
+async def test_a_new_token_whose_answer_was_lost_is_stored(client, db, lan, as_admin, firmware3):
+    board = lan.add(HOST, FakeBoard(firmware3=firmware3, token=None))
+
+    def take_then_vanish(body):
+        board.token = body["token"]
+        board.unreachable = True
+        raise httpx.ReadTimeout("lost")
+
+    board.post_settings = take_then_vanish
+
+    response = await add(client, as_admin, token=None)
+
+    assert response.status_code == 201
+    assert decrypt_token((await stored(db)).token_encrypted) == board.token
+
+
+GARBLED = httpx.Response(200, text="{cut")
+
+
+@pytest.mark.parametrize("answer", [GARBLED, httpx.Response(500, text="oops")])
+async def test_a_new_token_with_an_unreadable_answer_is_stored(client, db, lan, as_admin, answer):
+    board = lan.add(HOST, FakeBoard(firmware3=True, token=None))
+
+    def take_and_mumble(body):
+        board.token = body["token"]
+        return answer
+
+    board.post_settings = take_and_mumble
+
+    response = await add(client, as_admin, token=None)
+
+    assert response.status_code == 201
+    assert decrypt_token((await stored(db)).token_encrypted) == board.token
+
+
+@pytest.mark.parametrize("check", [GARBLED, error(500, "internal")])
+async def test_a_new_token_whose_check_says_nothing_is_stored(client, db, lan, as_admin, check):
+    board = lan.add(HOST, FakeBoard(firmware3=True, token=None))
+
+    def take_then_fail(body):
+        board.token = body["token"]
+        board.raw["settings"] = check
+        raise httpx.ReadTimeout("lost")
+
+    board.post_settings = take_then_fail
+
+    response = await add(client, as_admin, token=None)
+
+    assert response.status_code == 201
+    assert decrypt_token((await stored(db)).token_encrypted) == board.token
+
+
+async def test_a_board_that_got_another_token_meanwhile_is_not_added(client, db, lan, as_admin):
+    board = lan.add(HOST, FakeBoard(firmware3=True, token=None))
+
+    def someone_else_was_first(body):
+        board.token = "from-someone-else"
+        raise httpx.ReadTimeout("lost")
+
+    board.post_settings = someone_else_was_first
+
+    response = await add(client, as_admin, token=None)
+
+    assert response.json()["error"]["code"] == "device_unreachable"
+    assert (await db.scalars(select(Device))).all() == []
+
+
+async def test_an_info_of_another_board_is_not_stored(client, db, lan, as_admin):
+    board = lan.add(HOST, FakeBoard(firmware3=True))
+    board.raw["info"] = httpx.Response(200, json=FakeBoard(device_id="garage-ffffff").info())
+
+    response = await add(client, as_admin)
+
+    assert (response.status_code, response.json()["error"]["code"]) == (409, "device_mismatch")
+    assert (await db.scalars(select(Device))).all() == []
+
+
+async def test_a_new_token_that_never_arrived_is_not_stored(client, db, lan, as_admin):
+    board = lan.add(HOST, FakeBoard(token=None))
+    board.settings["token_set"] = False
+
+    def lost(body):
+        raise httpx.ReadTimeout("lost")
+
+    board.post_settings = lost
+
+    response = await add(client, as_admin, token=None)
+
+    assert response.json()["error"]["code"] == "device_unreachable"
+    assert (await db.scalars(select(Device))).all() == []
+
+
 # ---- list, read, delete ----
 
 
@@ -273,8 +451,8 @@ async def test_two_admins_adding_the_same_board_at_once(client, db, board, as_ad
 
     real_check = service.check_token
 
-    async def check_then_race(host, token):
-        await real_check(host, token)
+    async def check_then_race(host, token, device_id):
+        await real_check(host, token, device_id)
         # Another request registers the same board between the existence check and the insert.
         async with get_sessionmaker()() as other:
             other.add(Device(device_id="garage-abc123", type="garage", name="x", host="10.9.9.9"))
