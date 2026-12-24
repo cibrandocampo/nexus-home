@@ -32,10 +32,7 @@
       "tracking": "Seguimiento",
       "push": "Push",
       "lastCheck": "Última comprobación de firmware",
-      "checkResult": "Resultado",
-      "scanRanges": "Redes que se buscan",
-      "deviceBaseUrl": "Dirección de descarga del firmware",
-      "pushReady": "Push desde las placas"
+      "checkResult": "Resultado"
     },
     "latest": "Última versión, {{type}}",
     "noRelease": "Ninguna todavía",
@@ -49,18 +46,19 @@
       "sync_failed": "No se pudo actualizar el catálogo",
       "error": "Error"
     },
-    "scanRangesNone": "Ninguna",
-    "deviceBaseUrlNone": "Sin configurar — no se puede actualizar el firmware",
-    "pushReady": {
-      "yes": "Disponible",
-      "device_base_url_missing": "No disponible: configura DEVICE_BASE_URL",
-      "device_base_url_not_ipv4": "No disponible: DEVICE_BASE_URL necesita una IP, no un nombre",
-      "no": "No disponible"
+    "problems": {
+      "check": "La última comprobación de firmware falló: {{reason}}",
+      "push_one": "{{count}} dispositivo no puede enviar su estado a la plataforma",
+      "push_other": "{{count}} dispositivos no pueden enviar su estado a la plataforma"
     },
+    "showMore": "Ver más",
+    "showLess": "Ver menos",
+    "unsaved": "Hay cambios sin guardar. Guarda o cancela para cerrar.",
     "usersText": "Quién puede entrar y qué puede hacer cada cuenta.",
-    "manageUsers": "Gestionar usuarios",
     "emailServer": {
       "title": "Correo",
+      "edit": "Editar correo",
+      "none": "Sin configurar",
       "help": "El servidor de correo que envía los códigos de acceso.",
       "host": "Servidor",
       "hostHelp": "Déjalo vacío para desactivar el correo.",
@@ -109,6 +107,55 @@
         "sender": "Escribe una dirección como nombre@example.com.",
         "subject_prefix": "Usa como máximo 50 caracteres de texto normal, en una sola línea.",
         "other": "Este valor no es válido."
+      }
+    },
+    "saved": "Ajustes guardados.",
+    "networks": {
+      "title": "Redes que se buscan",
+      "edit": "Editar las redes que se buscan",
+      "none": "Sin configurar",
+      "label": "Redes",
+      "help": "Dónde se buscan placas al buscar dispositivos. Sepáralas con comas.",
+      "invalid": {
+        "empty": "Escribe al menos una red.",
+        "format": "Escribe redes como 10.1.2.0/23, o direcciones sueltas: 16 como mucho.",
+        "tooLarge": "Estas redes tienen más de 1024 direcciones. Escribe otras más pequeñas."
+      }
+    },
+    "address": {
+      "title": "Dirección para las placas",
+      "edit": "Editar la dirección para las placas",
+      "label": "Dirección de esta aplicación",
+      "help": "Adónde envían su estado las placas y de dónde descargan el firmware. Déjala vacía para desactivar las dos cosas.",
+      "next": "Continuar",
+      "back": "Volver",
+      "use": "Usar esta dirección",
+      "remove": "Quitar la dirección",
+      "confirm": {
+        "use": "Las placas usarán {{address}} para llegar a esta aplicación.",
+        "boards": "Se avisará a estas, que enviarán allí su token de acceso: {{names}}.",
+        "elsewhere": "Una placa que ya envía su estado a otra plataforma se deja como está.",
+        "updates": "Aquí verás cada placa cuando consiga llegar. Hasta entonces no se puede actualizar su firmware.",
+        "remove": "Las placas dejarán de enviar su estado y no se podrá actualizar su firmware. La plataforma les seguirá preguntando su estado."
+      },
+      "invalid": {
+        "not_ipv4": "Escribe una IP y un puerto, como http://10.1.0.10:9100. Las placas no pueden usar nombres.",
+        "not_private": "Escribe una dirección de tu propia red: las placas envían allí su token de acceso.",
+        "port": "Escribe el puerto después de la dirección, del 1 al 65535."
+      },
+      "problem": {
+        "device_base_url_missing": "Sin configurar: las placas no envían su estado y no se puede actualizar su firmware.",
+        "device_base_url_not_ipv4": "Para enviar su estado, las placas necesitan una IP, no un nombre.",
+        "device_base_url_not_private": "Esta dirección está fuera de tu red, y las placas envían allí su token de acceso."
+      },
+      "sending_one": "{{sending}} de {{count}} placa envía su estado",
+      "sending_other": "{{sending}} de {{count}} placas envían su estado",
+      "board": {
+        "checking": "Esperando a que llegue <board>{{name}}</board>…",
+        "failing": "<board>{{name}}</board> no llega a esta dirección",
+        "refused": "<board>{{name}}</board> rechaza el token de acceso de la plataforma",
+        "elsewhere": "<board>{{name}}</board> envía su estado a otra plataforma",
+        "offline": "<board>{{name}}</board> está sin conexión"
       }
     }
   },
@@ -163,7 +210,7 @@
     "device_exists": "Este dispositivo ya está añadido.",
     "device_token_required": "Este dispositivo tiene un token de acceso: introdúcelo para añadirlo.",
     "not_a_device": "No hay ningún dispositivo de nexusHome en esta dirección.",
-    "invalid_scan_ranges": "Los rangos de red de la configuración no son válidos. Revisa SCAN_RANGES.",
+    "invalid_scan_ranges": "Las redes que se buscan no son válidas. Revísalas en Ajustes.",
     "scan_in_progress": "Ya hay una búsqueda en marcha. Espera a que termine.",
     "scan_too_large": "Estos rangos tienen más de 1024 direcciones. Busca en un rango más pequeño.",
     "device_has_no_token": "Este dispositivo no tiene un token de acceso guardado.",
@@ -187,8 +234,11 @@
     "sync_in_progress": "Ya se está consultando GitHub. Espera un momento.",
     "github_unreachable": "GitHub no responde. Inténtalo más tarde.",
     "update_in_progress": "El dispositivo está actualizando su firmware. Inténtalo cuando termine.",
-    "device_base_url_missing": "Las actualizaciones necesitan DEVICE_BASE_URL: la dirección por la que los dispositivos llegan a esta aplicación.",
-    "push_unavailable": "El push no está disponible para este dispositivo: necesita firmware 2.1.0 o posterior y DEVICE_BASE_URL con una IP."
+    "device_base_url_missing": "Las actualizaciones necesitan la dirección para las placas. Configúrala en Ajustes.",
+    "push_unavailable": "El push no está disponible para este dispositivo: necesita firmware 2.1.0 o posterior y que la dirección para las placas, en Ajustes, sea una IP.",
+    "scan_ranges_missing": "No hay redes en las que buscar. Configúralas en Ajustes o escríbelas aquí.",
+    "invalid_device_address": "Esta dirección no es válida para las placas.",
+    "device_base_url_unconfirmed": "Este dispositivo aún no ha llegado a la plataforma por su dirección, así que no se puede actualizar su firmware."
   },
   "language": {
     "label": "Idioma"
@@ -476,7 +526,7 @@
       "pollShort": "Consulta periódica",
       "reasons": {
         "oldFirmware": "Su firmware no envía el estado (lo hace desde la 2.1.0)",
-        "notReady": "El push no está configurado aquí: DEVICE_BASE_URL necesita una IP",
+        "notReady": "La dirección para las placas no está configurada o no es una IP",
         "elsewhere": "Envía a otra plataforma",
         "failing": "Sus envíos están fallando",
         "starting": "Esperando su primer envío"
@@ -756,13 +806,13 @@
       "failed": "No se instaló: {{reason}}"
     },
     "failures": {
-      "server_unreachable": "el dispositivo no pudo llegar a esta aplicación. Revisa DEVICE_BASE_URL y que su puerto esté abierto para los dispositivos.",
+      "server_unreachable": "el dispositivo no pudo llegar a esta aplicación. Revisa en Ajustes la dirección para las placas y que su puerto esté abierto para los dispositivos.",
       "file_not_found": "el dispositivo no encontró el archivo.",
       "download_timeout": "la descarga tardó demasiado.",
       "download_failed": "falló la descarga.",
       "verify_failed": "el archivo descargado estaba dañado.",
       "storage_error": "el dispositivo no pudo guardar el archivo.",
-      "invalid_url": "el dispositivo rechazó la dirección de descarga. Revisa DEVICE_BASE_URL.",
+      "invalid_url": "el dispositivo rechazó la dirección de descarga. Revisa en Ajustes la dirección para las placas.",
       "no_answer": "el dispositivo no respondió y mantuvo su versión.",
       "internal_error": "un error en la plataforma.",
       "device_not_found": "el dispositivo se eliminó."
@@ -809,6 +859,12 @@
     },
     "unnamed": "una cuenta sin nombre",
     "choose": "Elige una versión",
-    "installShort": "Instalar"
+    "installShort": "Instalar",
+    "unproved": {
+      "wait": "Este dispositivo aún no ha llegado a la plataforma por su dirección. Si se actualiza ahora, podría quedarse colgado hasta cortarle la corriente. Espera a que llegue o revisa la dirección.",
+      "accept": "Ninguna placa ha llegado aún a la plataforma por su dirección, y esta no puede comprobarla. Si la dirección está mal, el dispositivo puede quedarse colgado hasta cortarle la corriente.",
+      "link": "Ver la dirección en Ajustes",
+      "action": "Instalar igualmente"
+    }
   }
 }

@@ -5,6 +5,25 @@ a published GitHub release `platform-vX.Y.Z` publishes the image tags `X.Y.Z` an
 
 ## Unreleased
 
+**Upgrading**: take a database dump first (`docs/configuration.md`, Backups). The networks to scan and the address the boards use for
+the app move from `.env` to Settings → Services. `SCAN_RANGES` and `DEVICE_BASE_URL` are imported on the first start: check them there.
+Nothing is written on the boards. Then those two lines can be deleted from `.env` (keep them to go back to 1.4).
+
+**Going back to 1.4.0**: with both lines in `.env` (write them again, with the values in Settings, if you deleted them) and this
+version's image, `docker compose stop app && docker compose run --rm --entrypoint alembic app downgrade d2b7f04e9c61`; then
+`DOCKER_NEXUS_VERSION=1.4.0` and start. If the address was changed in the app, the boards take the one in `.env` by themselves.
+
+### Added
+- Settings → Services: administrators change the networks to scan and the address for the boards, with no restart.
+- A new address proves itself: the page shows each board as it gets through, or that it cannot. Until then the door and the light work as
+  always, and that board's firmware cannot be updated, since an update from a wrong address can hang it until its power is cut.
+- Settings warns when a board cannot send its state to the platform, or when the last firmware check failed.
+
+### Changed
+- The settings page starts with the users, then the basic status, with the rest under "Show more", then the services, each one with a
+  pencil that opens its form.
+- An address for the boards has to be an IPv4 address of a private network, with its port: the boards send their access token there.
+
 ## 1.4.0 — 2026-12-24
 
 **Upgrading**: take a database dump first (`docs/configuration.md`, Backups). From 1.3.0 or earlier, follow the steps of 1.3.1 below too (the

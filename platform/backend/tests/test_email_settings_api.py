@@ -110,8 +110,7 @@ async def test_saving_and_reading_never_show_the_password(client, db, admin):
     assert read.json()["password_set"] is True
     assert "s3cret" not in saved.text + read.text
     assert (await stored(db)).password == "s3cret"
-    status = (await client.get("/api/system/status", headers=admin)).json()
-    assert status["admin"]["email_configured"] is True
+    assert email_settings.usable(await stored(db)) is True
 
 
 async def test_an_unreadable_password_is_reported_and_asked_again(
@@ -200,8 +199,7 @@ async def test_an_empty_host_turns_email_off_and_keeps_the_rest(client, db, admi
     assert response.status_code == 200
     config = await stored(db)
     assert (config.host, config.sender, config.password) == ("", "half typed", "s3cret")
-    status = (await client.get("/api/system/status", headers=admin)).json()
-    assert status["admin"]["email_configured"] is False
+    assert email_settings.usable(config) is False
     # Back to a server: the kept password is not sent anywhere without being typed.
     again = await client.put(URL, json=SERVER, headers=admin)
     assert error(again, 422)["code"] == "password_required"

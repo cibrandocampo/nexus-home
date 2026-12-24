@@ -2,7 +2,16 @@
 
 from datetime import UTC, datetime
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, String, func
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    func,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -53,6 +62,10 @@ class Device(Base):
     # Where its `hub_url` points, as provisioning last found it: own (this platform), elsewhere
     # (another platform that receives its pushes) or none (no push here).
     push_target: Mapped[str] = mapped_column(String(16), default="none", server_default="none")
+    # Revisions of the address for the boards (`DeviceNetwork.address_revision`): the last one
+    # provisioning dealt with on this board, and the last one a push arrived through.
+    hub_evaluated: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    hub_confirmed: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -140,9 +153,24 @@ class DeviceCommand(Base):
 
 class PlatformInstance(Base):
     """This platform's instance id (one row): it names the push URL, so a board's `hub_url` is
-    recognised as this platform's even after DEVICE_BASE_URL changes."""
+    recognised as this platform's even after the address for the boards changes."""
 
     __tablename__ = "platform_instance"
 
     id: Mapped[int] = mapped_column(primary_key=True)  # always 1
     instance_id: Mapped[str] = mapped_column(String(16))
+
+
+class DeviceNetwork(Base):
+    """The networks to scan and the address the boards reach this app at (one row, `network.py`)."""
+
+    __tablename__ = "device_network"
+    __table_args__ = (CheckConstraint("id = 1", name="single_row"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, default=1)
+    scan_ranges: Mapped[str] = mapped_column(Text)  # comma-separated IPv4 ranges
+    device_base_url: Mapped[str] = mapped_column(String(48))  # "" = not set
+    # Which save of the address this is (Unix seconds, always growing); 0: imported from .env.
+    address_revision: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

@@ -84,6 +84,58 @@ async function choose(dialog, name) {
   await userEvent.click(await screen.findByRole('option', { name }));
 }
 
+const unproved = (can_accept) =>
+  HttpResponse.json(
+    { error: { code: 'device_base_url_unconfirmed', message: 'x', can_accept } },
+    { status: 409 },
+  );
+
+describe('an update from an address nobody has proved', () => {
+  it('waits when the board can prove it, with a way to the address', async () => {
+    const sent = setup({ install: () => unproved(false) });
+    const dialog = await openDialog();
+
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Install 2.0.7' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      /Wait until it gets through/,
+    );
+    expect(
+      within(dialog).getByRole('link', { name: 'See the address in Settings' }),
+    ).toHaveAttribute('href', '/settings');
+    expect(within(dialog).queryByRole('button', { name: 'Install anyway' })).toBeNull();
+    expect(sent).toHaveLength(1);
+  });
+
+  it('may be installed anyway on a board that cannot, for that version only', async () => {
+    const answers = [
+      () => unproved(true),
+      () => unproved(true),
+      () => HttpResponse.json(UPDATE, { status: 202 }),
+    ];
+    const sent = setup({ install: () => answers.shift()() });
+    const dialog = await openDialog();
+    const button = (name) => within(dialog).findByRole('button', { name });
+
+    await userEvent.click(await button('Install 2.0.7'));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/until its power is cut/);
+    await button('Install anyway');
+    expect(within(dialog).queryByRole('button', { name: 'Install 2.0.7' })).toBeNull();
+
+    await choose(dialog, '2.0.5');
+    expect(within(dialog).queryByRole('button', { name: 'Install anyway' })).toBeNull();
+    await userEvent.click(await button('Install 2.0.5'));
+    await userEvent.click(await button('Install anyway'));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(sent).toEqual([
+      { version: '2.0.7', source: 'release' },
+      { version: '2.0.5', source: 'release' },
+      { version: '2.0.5', source: 'release', unconfirmed_address: true },
+    ]);
+  });
+});
+
 describe('firmware section of the device settings', () => {
   it('shows the installed and latest versions with the release notes', async () => {
     setup();

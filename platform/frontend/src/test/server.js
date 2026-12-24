@@ -47,12 +47,12 @@ export function noUpdate(overrides = {}) {
   };
 }
 
-// GET /api/system/status as a user reads it (admins also get `admin`).
+// GET /api/system/status.
 export function systemStatus(overrides = {}) {
   return {
     version: '1.4.0',
     started_at: '2026-12-14T09:00:00Z',
-    devices: { total: 2, online: 2, push: 0 },
+    devices: { total: 2, online: 2, push: 0, push_failing: 0 },
     poll_interval_s: 2,
     heartbeat_s: 60,
     firmware: {
@@ -81,6 +81,18 @@ export function emailSettings(overrides = {}) {
   };
 }
 
+// GET /api/settings/devices (admins): nothing set yet.
+export function networkSettings(overrides = {}) {
+  return {
+    scan_ranges: [],
+    device_base_url: null,
+    address_problem: 'device_base_url_missing',
+    boards: [],
+    updated_at: null,
+    ...overrides,
+  };
+}
+
 // Defaults: nobody is logged in and sign-up is closed. Tests override with server.use(...).
 export const server = setupServer(
   // The platform answers its health check: a failed request in a test asks it (api/connection.js).
@@ -92,6 +104,7 @@ export const server = setupServer(
   http.get('/api/devices/:id/firmware', () => HttpResponse.json(noUpdate())),
   http.get('/api/system/status', () => HttpResponse.json(systemStatus())),
   http.get('/api/settings/email', () => HttpResponse.json(emailSettings())),
+  http.get('/api/settings/devices', () => HttpResponse.json(networkSettings())),
 );
 
 // A health check that takes a while, as on a phone: the page lives through the check before the

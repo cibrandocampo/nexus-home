@@ -32,10 +32,7 @@
       "tracking": "Tracking",
       "push": "Push",
       "lastCheck": "Last firmware check",
-      "checkResult": "Result",
-      "scanRanges": "Scanned networks",
-      "deviceBaseUrl": "Firmware download address",
-      "pushReady": "Push from the boards"
+      "checkResult": "Result"
     },
     "latest": "Latest release, {{type}}",
     "noRelease": "None yet",
@@ -49,18 +46,19 @@
       "sync_failed": "The catalogue could not be updated",
       "error": "Error"
     },
-    "scanRangesNone": "None",
-    "deviceBaseUrlNone": "Not set — firmware updates unavailable",
-    "pushReady": {
-      "yes": "Ready",
-      "device_base_url_missing": "Not available: set DEVICE_BASE_URL",
-      "device_base_url_not_ipv4": "Not available: DEVICE_BASE_URL needs an IP address, not a name",
-      "no": "Not available"
+    "problems": {
+      "check": "The last firmware check failed: {{reason}}",
+      "push_one": "{{count}} device cannot send its state to the platform",
+      "push_other": "{{count}} devices cannot send their state to the platform"
     },
+    "showMore": "Show more",
+    "showLess": "Show less",
+    "unsaved": "There are changes you have not saved. Save or cancel to close.",
     "usersText": "Who can sign in, and what each account may do.",
-    "manageUsers": "Manage users",
     "emailServer": {
       "title": "Email",
+      "edit": "Edit email",
+      "none": "Not set up",
       "help": "The mail server that sends the sign-in codes.",
       "host": "Server",
       "hostHelp": "Leave it empty to turn email off.",
@@ -109,6 +107,55 @@
         "sender": "Enter an address such as name@example.com.",
         "subject_prefix": "Use at most 50 characters of plain text, in one line.",
         "other": "This value is not valid."
+      }
+    },
+    "saved": "Settings saved.",
+    "networks": {
+      "title": "Networks to scan",
+      "edit": "Edit the networks to scan",
+      "none": "Not set",
+      "label": "Networks",
+      "help": "Where \"Find devices\" looks for boards. Separate them with commas.",
+      "invalid": {
+        "empty": "Enter at least one network.",
+        "format": "Enter networks such as 10.1.2.0/23, or single addresses: 16 at most.",
+        "tooLarge": "These networks hold more than 1024 addresses. Enter smaller ones."
+      }
+    },
+    "address": {
+      "title": "Address for the boards",
+      "edit": "Edit the address for the boards",
+      "label": "Address of this app",
+      "help": "Where the boards send their state and download their firmware. Leave it empty to turn both off.",
+      "next": "Continue",
+      "back": "Back",
+      "use": "Use this address",
+      "remove": "Remove the address",
+      "confirm": {
+        "use": "The boards will use {{address}} to reach this app.",
+        "boards": "These will be told, and will send their access token there: {{names}}.",
+        "elsewhere": "A board that already sends its state to another platform is left as it is.",
+        "updates": "Each board shows here once it gets through. Until then its firmware cannot be updated.",
+        "remove": "The boards will stop sending their state, and their firmware cannot be updated. The platform still asks them for their state."
+      },
+      "invalid": {
+        "not_ipv4": "Enter an IP address and a port, such as http://10.1.0.10:9100. The boards cannot use names.",
+        "not_private": "Enter an address of your own network: the boards send their access token there.",
+        "port": "Enter the port after the address, from 1 to 65535."
+      },
+      "problem": {
+        "device_base_url_missing": "Not set: the boards do not send their state and their firmware cannot be updated.",
+        "device_base_url_not_ipv4": "The boards need an IP address, not a name, to send their state.",
+        "device_base_url_not_private": "This address is outside your network, and the boards send their access token there."
+      },
+      "sending_one": "{{sending}} of {{count}} board sends its state",
+      "sending_other": "{{sending}} of {{count}} boards send their state",
+      "board": {
+        "checking": "Waiting for <board>{{name}}</board> to get through…",
+        "failing": "<board>{{name}}</board> cannot reach this address",
+        "refused": "<board>{{name}}</board> refuses the platform's access token",
+        "elsewhere": "<board>{{name}}</board> sends its state to another platform",
+        "offline": "<board>{{name}}</board> is offline"
       }
     }
   },
@@ -163,7 +210,7 @@
     "device_exists": "This device is already added.",
     "device_token_required": "This device has an access token: enter it to add the device.",
     "not_a_device": "There is no nexusHome device at this address.",
-    "invalid_scan_ranges": "The network ranges in the settings are not valid. Check SCAN_RANGES.",
+    "invalid_scan_ranges": "The networks to scan are not valid. Check them in Settings.",
     "scan_in_progress": "A scan is already running. Wait for it to finish.",
     "scan_too_large": "These ranges hold more than 1024 addresses. Scan a smaller range.",
     "device_has_no_token": "This device has no stored access token.",
@@ -187,8 +234,11 @@
     "sync_in_progress": "GitHub is already being checked. Wait a moment.",
     "github_unreachable": "GitHub did not answer. Try again later.",
     "update_in_progress": "The device is updating its firmware. Try again when it finishes.",
-    "device_base_url_missing": "Updates need DEVICE_BASE_URL: the address where the devices reach this app.",
-    "push_unavailable": "Push is not available for this device: it needs firmware 2.1.0 or later and DEVICE_BASE_URL with an IP address."
+    "device_base_url_missing": "Updates need the address for the boards. Set it in Settings.",
+    "push_unavailable": "Push is not available for this device: it needs firmware 2.1.0 or later, and the address for the boards set in Settings with an IP address.",
+    "scan_ranges_missing": "There are no networks to scan. Set them in Settings, or type them here.",
+    "invalid_device_address": "This address is not valid for the boards.",
+    "device_base_url_unconfirmed": "This device has not reached the platform at its address yet, so its firmware cannot be updated."
   },
   "language": {
     "label": "Language"
@@ -476,7 +526,7 @@
       "pollShort": "Polled",
       "reasons": {
         "oldFirmware": "Its firmware does not push its state (2.1.0 and later do)",
-        "notReady": "Push is not set up here: DEVICE_BASE_URL needs an IP address",
+        "notReady": "The address for the boards is not set, or is not an IP address",
         "elsewhere": "It pushes to another platform",
         "failing": "Its pushes are failing",
         "starting": "Waiting for its first push"
@@ -756,13 +806,13 @@
       "failed": "Not installed: {{reason}}"
     },
     "failures": {
-      "server_unreachable": "the device could not reach this app. Check DEVICE_BASE_URL and that its port is open to the devices.",
+      "server_unreachable": "the device could not reach this app. Check the address for the boards in Settings, and that its port is open to the devices.",
       "file_not_found": "the device could not find the file.",
       "download_timeout": "the download took too long.",
       "download_failed": "the download failed.",
       "verify_failed": "the downloaded file was damaged.",
       "storage_error": "the device could not store the file.",
-      "invalid_url": "the device refused the download address. Check DEVICE_BASE_URL.",
+      "invalid_url": "the device refused the download address. Check the address for the boards in Settings.",
       "no_answer": "the device did not answer and kept its version.",
       "internal_error": "an error in the platform.",
       "device_not_found": "the device was removed."
@@ -809,6 +859,12 @@
     },
     "unnamed": "an account with no name",
     "choose": "Choose a version",
-    "installShort": "Install"
+    "installShort": "Install",
+    "unproved": {
+      "wait": "This device has not reached the platform at its address yet. Updating it now could leave it hanging until its power is cut. Wait until it gets through, or check the address.",
+      "accept": "No board has reached the platform at its address yet, and this one cannot prove it. If the address is wrong, the device may hang until its power is cut.",
+      "link": "See the address in Settings",
+      "action": "Install anyway"
+    }
   }
 }

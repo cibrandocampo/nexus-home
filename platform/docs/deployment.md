@@ -28,14 +28,12 @@ Fill in at least:
 | `DEVICE_TOKEN_KEY` | `openssl rand -base64 32 \| tr '+/' '-_'`. **Keep a copy with the backups**: it decrypts the device tokens and the mail password. |
 | `SITE_URL` | The public address, `https://home.example.com`. |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The first administrator. |
-| `SCAN_RANGES` | The LAN where the boards live, e.g. `10.1.2.0/23`. |
-| `DEVICE_BASE_URL` | `http://<NAS LAN IP>:<APP_PORT>`, e.g. `http://10.1.1.20:8000`: where the boards download firmware updates and push their state. An IPv4 address, not a hostname (a board cannot resolve names); plain HTTP on the LAN, not the HTTPS address. |
 | `TRUSTED_PROXIES` | The reverse proxy as the app sees it (step 5). |
 
 ## 3. The firewall
 
 If the DSM firewall is on (Control Panel → Security → Firewall), allow TCP `APP_PORT` from the boards'
-network (the `SCAN_RANGES` subnet): they download updates from it. Nothing else has to reach the app
+network: they download updates from it and push their state to it. Nothing else has to reach the app
 directly once the reverse proxy is in place; the app reaches the boards on their port 80 by itself.
 
 ## 4. First start
@@ -58,13 +56,17 @@ Details: [configuration.md, HTTPS](configuration.md#https-behind-a-reverse-proxy
 
 ## 6. The devices
 
-Sign in as the administrator, Devices → Scan the network, and add each board (its access token, or
+Sign in as the administrator. In Settings → Services, set the **networks to scan** (the LAN where the boards live, e.g.
+`10.1.2.0/23`) and the **address for the boards**: `http://<NAS LAN IP>:<APP_PORT>`, e.g. `http://10.1.1.20:8000`. An IPv4
+address, not a hostname (a board cannot resolve names), and not the HTTPS one.
+
+Then Devices → Scan the network, and add each board (its access token, or
 none: the platform gives a new board one). Firmware → Check GitHub now lists the published releases; a
-device's settings page installs one.
+device's page installs one. Settings shows when each board gets through to the address.
 
 ## 7. Email
 
-Settings → Email: the mail server that sends the sign-in codes. Fill it in, **Send test email**, and save. Without it
+Settings → Services → Email: the mail server that sends the sign-in codes. Fill it in, **Send test email**, and save. Without it
 only accounts with a password can sign in, the first administrator among them.
 
 If a wrong server leaves everybody out (all the administrators sign in with a code), put a working server in `.env`

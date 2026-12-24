@@ -195,3 +195,18 @@ Plan: [docs/plans/door-open-pin.md](../plans/door-open-pin.md) · Branch: `feat/
 ```
 T066 ─► T067 ─► T068
 ```
+
+## Series T069–T073 — Settings page
+Plan: [docs/plans/settings-page.md](../plans/settings-page.md) · Branch: `feat/settings-page`
+
+| ID | Title | Depends on | Status | QA |
+|----|-------|------------|--------|----|
+| T069 | Networks and address for the boards: storage, import, API | — | Completed | Approved |
+| T070 | A new address reaches the boards and proves itself | T069 | Completed | Approved |
+| T071 | Settings page: order, short status, services with a pencil | T070 | Completed | Approved |
+| T072 | Networks and address for the boards in the web | T071 | Completed | Approved |
+| T073 | Settings page: end to end, bench board and docs | T072 | Completed | Approved |
+
+```
+T069 ─► T070 ─► T071 ─► T072 ─► T073
+```

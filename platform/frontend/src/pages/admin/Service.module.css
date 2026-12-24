@@ -1,0 +1,28 @@
+.service {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-sm);
+  padding-block: var(--mantine-spacing-sm);
+}
+
+.service + .service {
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.service:first-child {
+  padding-top: 0;
+}
+
+.service:last-child {
+  padding-bottom: 0;
+}
+
+.text {
+  min-width: 0;
+}
+
+/* Breaks inside a word only when the word alone does not fit in the line. */
+.value {
+  overflow-wrap: anywhere;
+}

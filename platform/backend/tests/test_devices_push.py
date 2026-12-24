@@ -15,6 +15,7 @@ from app.devices import poller, push, updating
 from app.devices.bus import StateChanged, WentOnline, bus
 from app.devices.crypto import encrypt_token
 from app.devices.models import Device, PlatformInstance
+from app.devices.network import NetworkConfig
 from app.devices.poller import DevicePoller, Supervisor
 from app.users.models import Role
 from tests.fakeboard import BOOT, BOOT_2, ENTITIES, FakeBoard, garage_state
@@ -103,24 +104,14 @@ async def test_the_instance_id_is_created_once_and_kept(db):
     assert list(await db.scalars(select(PlatformInstance.instance_id))) == [first]
 
 
-async def test_the_push_url(monkeypatch):
-    monkeypatch.setenv("DEVICE_BASE_URL", "http://10.1.1.20:8000")
-    get_settings.cache_clear()
-    try:
-        url = await push.push_url()
-    finally:
-        get_settings.cache_clear()
+async def test_the_push_url():
+    url = await push.push_url(NetworkConfig(base_url="http://10.1.1.20:8000"))
 
     assert url == f"http://10.1.1.20:8000/api/devices/push/{await push.instance_id()}"
 
 
-async def test_no_push_url_without_a_device_base_url(monkeypatch):
-    monkeypatch.setenv("DEVICE_BASE_URL", "")
-    get_settings.cache_clear()
-    try:
-        assert await push.push_url() is None
-    finally:
-        get_settings.cache_clear()
+async def test_no_push_url_without_an_address():
+    assert await push.push_url(NetworkConfig()) is None
 
 
 # ---- storing ----

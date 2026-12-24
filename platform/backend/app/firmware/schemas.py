@@ -66,6 +66,7 @@ class SyncOut(BaseModel):
 class UpdateIn(BaseModel):
     version: Version
     source: Source | None = None  # a release first when both have the version
+    unconfirmed_address: bool = False  # update although no board has proved the address yet
 
 
 class UpdateOut(BaseModel):

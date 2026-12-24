@@ -27,10 +27,9 @@ BASE = "http://10.1.1.20:8000"
 
 
 @pytest.fixture(autouse=True)
-def quick(monkeypatch):
+async def quick(monkeypatch, network):
     """Real waits, scaled down: polls every 10 ms, back within 1 s, lost answers settle in 0.2 s."""
-    monkeypatch.setenv("DEVICE_BASE_URL", BASE)
-    get_settings.cache_clear()
+    await network(device_base_url=BASE)
     monkeypatch.setattr(updates, "POLL_EVERY_S", 0.01)
     monkeypatch.setattr(updates, "BACK_WITHIN_S", 1.0)
     monkeypatch.setattr(updates, "LOST_GRACE_S", 0.2)
@@ -398,7 +397,7 @@ async def test_a_device_removed_during_its_update(client, db, board, catalogue, 
 # ---- refusals ----
 
 
-async def test_refused_before_starting(client, db, device, catalogue, admin, monkeypatch):
+async def test_refused_before_starting(client, db, device, catalogue, admin, monkeypatch, network):
     _, headers = admin
 
     missing = await install(client, headers, "9.9.9")
@@ -410,8 +409,7 @@ async def test_refused_before_starting(client, db, device, catalogue, admin, mon
     device.online = False
     await db.commit()
     offline = await install(client, headers)
-    monkeypatch.setenv("DEVICE_BASE_URL", "")
-    get_settings.cache_clear()
+    await network(device_base_url="")
     no_base = await install(client, headers)
 
     codes = [

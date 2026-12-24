@@ -53,7 +53,7 @@ services:
       SITE_URL: http://localhost:15173
       # The boards (the simulators, or bench boards on the LAN) download updates from and push their
       # state to this address: an IPv4 (a board cannot resolve names). A LAN-reachable one for bench
-      # checks: DEV_DEVICE_BASE_URL in .env.
+      # checks: Settings → Services, or DEV_DEVICE_BASE_URL in .env before the first start.
       DEVICE_BASE_URL: ${DEV_DEVICE_BASE_URL:-http://172.31.251.10:8000}
       ALLOW_SELF_SIGNUP: "true"
       RATE_LIMIT_ENABLED: "false"

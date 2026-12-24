@@ -12,6 +12,7 @@ from app.core.security import create_access_token
 from app.devices import poller, provision, push, updating
 from app.devices.crypto import encrypt_token
 from app.devices.models import Device, DeviceCommand
+from app.devices.network import NetworkConfig
 from app.devices.poller import DevicePoller, interval
 from app.users.models import Role
 from tests.fakeboard import BOOT_2, ENTITIES, FakeBoard, error, garage_state
@@ -23,9 +24,8 @@ OTHER = "http://10.1.1.99:8000/api/devices/push/0123456789abcdef"
 
 
 @pytest.fixture(autouse=True)
-def base_url(monkeypatch):
-    monkeypatch.setenv("DEVICE_BASE_URL", BASE)
-    get_settings.cache_clear()
+async def base_url(network):
+    await network(device_base_url=BASE)
     yield
     get_settings.cache_clear()
 
@@ -106,7 +106,8 @@ def test_interval(capable, state, target, heartbeat):
     device = Device(push_capable=capable, push_state=state, push_target=target)
     settings = get_settings()
 
-    assert interval(device) == (settings.heartbeat_s if heartbeat else settings.poll_interval_s)
+    expected = settings.heartbeat_s if heartbeat else settings.poll_interval_s
+    assert interval(device, NetworkConfig(base_url=BASE)) == expected
 
 
 async def test_a_pushing_board_is_read_at_the_heartbeat(device, board):
@@ -187,9 +188,8 @@ async def test_another_platform_is_taken_after_5_failures(db, device, board, fai
     assert board.settings["hub_url"] == (await mine() if taken else OTHER)
 
 
-async def test_a_hostname_base_url_is_none_and_nothing_is_written(device, board, monkeypatch):
-    monkeypatch.setenv("DEVICE_BASE_URL", "http://backend:8000")
-    get_settings.cache_clear()
+async def test_a_hostname_base_url_is_none_and_nothing_is_written(device, board, network):
+    await network(device_base_url="http://backend:8000")
 
     assert await provision.provision(device.id) == "none"
     assert board.requests == []
@@ -415,7 +415,7 @@ async def test_take_over_needs_an_admin(client, device, make_user):
     assert response.status_code == 403
 
 
-async def test_take_over_unavailable(client, db, device, board, admin_headers, monkeypatch):
+async def test_take_over_unavailable(client, db, device, board, admin_headers, network):
     headers, _ = admin_headers
     device.push_capable = False
     await db.commit()
@@ -426,8 +426,7 @@ async def test_take_over_unavailable(client, db, device, board, admin_headers, m
     assert response.json()["error"]["code"] == "push_unavailable"
     device.push_capable = True
     await db.commit()
-    monkeypatch.setenv("DEVICE_BASE_URL", "")
-    get_settings.cache_clear()
+    await network(device_base_url="")
     assert (await take(client, headers, device.id)).json()["error"]["code"] == "push_unavailable"
 
 
@@ -457,7 +456,7 @@ async def test_take_over_is_rate_limited(client, device, board, admin_headers, m
 # ---- status ----
 
 
-async def test_status_counts_pushing_devices(client, db, device, admin_headers, monkeypatch):
+async def test_status_counts_pushing_devices(client, db, device, admin_headers):
     headers, _ = admin_headers
     device.push_target, device.push_state = "own", "ok"
     db.add(
@@ -478,20 +477,6 @@ async def test_status_counts_pushing_devices(client, db, device, admin_headers, 
 
     assert body["devices"]["push"] == 1
     assert body["heartbeat_s"] == get_settings().heartbeat_s
-    assert (body["admin"]["push_ready"], body["admin"]["push_blocked"]) == (True, None)
-
-
-@pytest.mark.parametrize(
-    ("base", "why"),
-    [("", "device_base_url_missing"), ("http://nas.lan:8000", "device_base_url_not_ipv4")],
-)
-async def test_status_says_why_push_is_not_ready(client, admin_headers, monkeypatch, base, why):
-    monkeypatch.setenv("DEVICE_BASE_URL", base)
-    get_settings.cache_clear()
-
-    body = (await client.get("/api/system/status", headers=admin_headers[0])).json()
-
-    assert (body["admin"]["push_ready"], body["admin"]["push_blocked"]) == (False, why)
 
 
 async def test_equal_intervals_do_not_make_polled_reads_heartbeats(device, board, monkeypatch):

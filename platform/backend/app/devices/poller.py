@@ -19,10 +19,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.db import get_sessionmaker
 from app.core.errors import AppError
-from app.devices import provision
+from app.devices import link, network, provision
 from app.devices.bus import Rebooted, StateChanged, WentOffline, WentOnline, bus
 from app.devices.client import DeviceClient, DeviceError
+from app.devices.link import pushes_here
 from app.devices.models import Device
+from app.devices.network import NetworkConfig
 from app.devices.service import DEVICE_NOT_FOUND, apply_info, check_info, client_for, settle_token
 from app.devices.state import Stored, boot_id, received, store_state
 from app.devices.updating import BUSY, is_rotating, is_updating
@@ -44,15 +46,11 @@ class Answer:
     info: dict[str, Any] | None  # read after a restart or when never read, None otherwise
 
 
-def pushes_here(device: Device) -> bool:
-    return device.push_capable and device.push_state == "ok" and device.push_target == "own"
-
-
-def interval(device: Device) -> float:
+def interval(device: Device, config: NetworkConfig) -> float:
     """Seconds between reads: a board that pushes to this platform without failing only needs a
     heartbeat (it proves the board is alive and repairs a lost push); any other one is polled."""
     settings = get_settings()
-    return settings.heartbeat_s if pushes_here(device) else settings.poll_interval_s
+    return settings.heartbeat_s if pushes_here(device, config) else settings.poll_interval_s
 
 
 class DevicePoller:
@@ -73,6 +71,7 @@ class DevicePoller:
             # The update follows the board itself; polling resumes when it ends.
             return settings.poll_interval_s
         async with get_sessionmaker()() as db:
+            config = await network.load(db)
             snapshot = await db.get(Device, self.device_pk)  # detached on close, fields loaded
         if snapshot is None:
             return None
@@ -83,7 +82,7 @@ class DevicePoller:
                 return settings.poll_interval_s
             answer = exc
         if isinstance(answer, DeviceError) and answer.status == 401:
-            return await self._refused(snapshot)
+            return await self._refused(snapshot, config)
         async with get_sessionmaker()() as db:
             if isinstance(answer, Exception):
                 device = await db.get(Device, self.device_pk)
@@ -104,18 +103,21 @@ class DevicePoller:
             await db.commit()
         for event in events:
             bus.publish(event)
-        if not isinstance(answer, Exception) and self._provision_due(snapshot, device, answer):
+        if not isinstance(answer, Exception) and self._provision_due(
+            snapshot, device, answer, config
+        ):
             self.provisioned = True
             target = await provision.provision(self.device_pk)
             if target is not None:
                 device.push_target = target
+        link.seen(device, config)
         if not online:
             return settings.poll_offline_interval_s
         # A failed poll already waited its timeout: try again soon, so offline is noticed in about
         # POLL_OFFLINE_AFTER timeouts.
-        return RETRY_S if failing else interval(device)
+        return RETRY_S if failing else interval(device, config)
 
-    async def _refused(self, used: Device) -> float:
+    async def _refused(self, used: Device, config: NetworkConfig) -> float:
         """The board answered, but refuses the token of `used`: it is online, and marked unless the
         token is known to be another one by now."""
         if is_rotating(self.device_pk):
@@ -142,18 +144,29 @@ class DevicePoller:
             await db.commit()
         if back:
             bus.publish(WentOnline(device.id))
-        return interval(device)
+        return interval(device, config)
 
-    def _provision_due(self, before: Device, after: Device, answer: Answer) -> bool:
+    def _provision_due(
+        self, before: Device, after: Device, answer: Answer, config: NetworkConfig
+    ) -> bool:
         """Provisioning runs only on these reads, not on every one: the first after the process
-        started, a restart, a board pushing elsewhere whose pushes keep failing, and a heartbeat
-        that finds a change no push brought (the board may push to another platform now)."""
+        started, a restart, and, never before the pause of the last try ends: a try that failed, an
+        address not written or not confirmed yet, a URL taken off to be written again, a
+        board pushing elsewhere whose pushes keep failing, and a heartbeat that finds a change no
+        push brought (the board may push to another platform now)."""
         if not self.provisioned or answer.new_boot:
+            return True
+        entry = link.link(self.device_pk, config.revision)
+        if not entry.ready():
+            return False
+        if entry.tries or entry.emptied:
+            return True
+        if after.push_capable and after.hub_evaluated != config.revision:
             return True
         if after.push_target == provision.ELSEWHERE:
             return (after.push_fails or 0) >= provision.TAKE_AFTER_FAILS
         missed = before.rev is not None and answer.state["rev"] > before.rev
-        return pushes_here(before) and missed  # a heartbeat read, whatever the intervals
+        return pushes_here(before, config) and missed  # a heartbeat read, whatever the intervals
 
     def _failed(self, device: Device, exc: Exception) -> list:
         self.failures += 1
@@ -326,6 +339,7 @@ class Supervisor:
         for pk in [pk for pk in self.tasks if pk not in registered or self.tasks[pk].done()]:
             self.tasks.pop(pk).cancel()
             self.pollers.pop(pk, None)
+            link.forget(pk)
         for pk in registered - set(self.tasks):
             self.pollers[pk] = DevicePoller(pk)
             self.tasks[pk] = asyncio.create_task(self.pollers[pk].run(), name=f"poll-{pk}")
@@ -365,6 +379,13 @@ def wake(device_pk: int) -> None:
     yet, or its firmware update ended. A no-op without polling."""
     if _supervisor is not None and (task := _supervisor.pollers.get(device_pk)) is not None:
         task.woken.set()
+
+
+def wake_all() -> None:
+    """Read every device now: the address for the boards changed. A no-op without polling."""
+    if _supervisor is not None:
+        for task in _supervisor.pollers.values():
+            task.woken.set()
 
 
 def start() -> asyncio.Task:

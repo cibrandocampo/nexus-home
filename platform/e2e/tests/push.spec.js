@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { loginAsAdmin } from './helpers';
 
-// The boards push their state to the server (DEVICE_BASE_URL) and the server reads them only at the
+// The boards push their state to the server (the address for the boards) and the server reads them only at the
 // heartbeat (HEARTBEAT_S 10 in the e2e stack). Uses the two simulators devices.spec.js adds (the spec
 // files run in order, one worker).
 const SIM = process.env.SIM_URL ?? 'http://localhost:8081';
@@ -129,6 +129,7 @@ test('settings count the devices that push', async ({ page }) => {
   await loginAsAdmin(page);
   await page.getByRole('link', { name: 'Settings' }).click();
   const status = page.getByRole('region', { name: 'Platform status' });
+  await status.getByRole('button', { name: 'Show more' }).click();
   await expect(status.getByText('2 of 2 devices push their state')).toBeVisible({
     timeout: 20_000,
   });
@@ -136,6 +137,6 @@ test('settings count the devices that push', async ({ page }) => {
     status.getByText('Push with a heartbeat every 10 s; other devices every 1 s'),
   ).toBeVisible();
   await expect(
-    page.getByRole('region', { name: 'Services' }).getByText('Ready', { exact: true }),
+    page.getByRole('region', { name: 'Services' }).getByText('2 of 2 boards send their state'),
   ).toBeVisible();
 });

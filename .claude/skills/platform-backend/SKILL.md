@@ -66,7 +66,7 @@ every session of the user. One-time codes: 6 digits, stored hashed, `OTP_MINUTES
 ## Emails
 
 `emails/sender.send_email(db, to, template, lang, context)`; the server, the sender and the start of the
-subject come from the database (`emails/settings.py`, one row, edited in Settings → Email; `SMTP_*` only seed an
+subject come from the database (`emails/settings.py`, one row, edited in Settings → Services → Email; `SMTP_*` only seed an
 empty table), and without a usable one it raises `email_not_configured` (503). Templates in
 `emails/templates/<template>/<lang>.{subject.txt,body.txt,body.html}` for en/es/gl — add all nine
 files for a new template. `EMAIL_BACKEND=memory` keeps them in `sender.outbox` (tests). Never log the
@@ -96,6 +96,9 @@ Two loops, both started in the lifespan:
   (`received()`, taken as soon as the answer is here), say whether it is newer. Never a clock or an uptime: they drift, and a
   rule on them froze the state on 2026-12-23. Another run of the board is stored only by who read its `/info` (`new_boot`);
   anyone else gets `suspect` and wakes the poller.
+- `devices/link.py`: what each board does with the address it must push to, and what its poller remembers
+  between tries (in memory, per saved address). `provision.py` writes the address: pauses of 5 s to 300 s,
+  at most one forced push per address (each write costs flash and an entry of the board's log).
 
 Anything else needs a queue — ask first.
 

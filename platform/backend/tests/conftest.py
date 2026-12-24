@@ -11,6 +11,9 @@ os.environ["EMAIL_BACKEND"] = "memory"
 # The dev and CI containers set SMTP_HOST=mailpit: without this every lifespan test would seed
 # email_settings from it. Tests that import set the variables they need.
 os.environ["SMTP_HOST"] = ""
+# The same for the networks and the address for the boards: tests use the `network` fixture.
+os.environ["SCAN_RANGES"] = ""
+os.environ["DEVICE_BASE_URL"] = ""
 os.environ["RATE_LIMIT_ENABLED"] = "false"  # enabled explicitly by the rate-limit tests
 os.environ["ALLOW_SELF_SIGNUP"] = "false"
 os.environ["COOKIE_SECURE"] = "false"  # the test client talks plain http
@@ -63,9 +66,10 @@ def fresh_state():
     from app.firmware import download, updates
 
     updating.reset()
-    from app.devices import push
+    from app.devices import link, push
 
     push.reset()
+    link.reset()
     download.reset()
     updates._tasks.clear()
     blocked_domains.cache_clear()
@@ -118,6 +122,23 @@ def make_user(db):
         return user
 
     return make
+
+
+@pytest.fixture
+def network(db):
+    """Set the networks to scan or the address for the boards, as imported ones (revision 0)."""
+    from app.devices.models import DeviceNetwork
+
+    async def put(**values) -> None:
+        row = await db.get(DeviceNetwork, 1, populate_existing=True)
+        if row is None:
+            row = DeviceNetwork(id=1, scan_ranges="", device_base_url="")
+            db.add(row)
+        for name, value in values.items():
+            setattr(row, name, value)
+        await db.commit()
+
+    return put
 
 
 @pytest.fixture(autouse=True)

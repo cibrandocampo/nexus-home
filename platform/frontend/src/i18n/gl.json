@@ -32,10 +32,7 @@
       "tracking": "Seguimento",
       "push": "Push",
       "lastCheck": "Última comprobación de firmware",
-      "checkResult": "Resultado",
-      "scanRanges": "Redes que se buscan",
-      "deviceBaseUrl": "Enderezo de descarga do firmware",
-      "pushReady": "Push desde as placas"
+      "checkResult": "Resultado"
     },
     "latest": "Última versión, {{type}}",
     "noRelease": "Ningunha aínda",
@@ -49,18 +46,19 @@
       "sync_failed": "Non se puido actualizar o catálogo",
       "error": "Erro"
     },
-    "scanRangesNone": "Ningunha",
-    "deviceBaseUrlNone": "Sen configurar — non se pode actualizar o firmware",
-    "pushReady": {
-      "yes": "Dispoñible",
-      "device_base_url_missing": "Non dispoñible: configura DEVICE_BASE_URL",
-      "device_base_url_not_ipv4": "Non dispoñible: DEVICE_BASE_URL precisa unha IP, non un nome",
-      "no": "Non dispoñible"
+    "problems": {
+      "check": "A última comprobación de firmware fallou: {{reason}}",
+      "push_one": "{{count}} dispositivo non pode enviar o seu estado á plataforma",
+      "push_other": "{{count}} dispositivos non poden enviar o seu estado á plataforma"
     },
+    "showMore": "Ver máis",
+    "showLess": "Ver menos",
+    "unsaved": "Hai cambios sen gardar. Garda ou cancela para pechar.",
     "usersText": "Quen pode entrar e que pode facer cada conta.",
-    "manageUsers": "Xestionar usuarios",
     "emailServer": {
       "title": "Correo",
+      "edit": "Editar correo",
+      "none": "Sen configurar",
       "help": "O servidor de correo que envía os códigos de acceso.",
       "host": "Servidor",
       "hostHelp": "Déixao baleiro para desactivar o correo.",
@@ -109,6 +107,55 @@
         "sender": "Escribe un enderezo como nome@example.com.",
         "subject_prefix": "Usa como máximo 50 caracteres de texto normal, nunha soa liña.",
         "other": "Este valor non é válido."
+      }
+    },
+    "saved": "Axustes gardados.",
+    "networks": {
+      "title": "Redes que se buscan",
+      "edit": "Editar as redes que se buscan",
+      "none": "Sen configurar",
+      "label": "Redes",
+      "help": "Onde se buscan placas ao buscar dispositivos. Sepáraas con comas.",
+      "invalid": {
+        "empty": "Escribe polo menos unha rede.",
+        "format": "Escribe redes como 10.1.2.0/23, ou enderezos soltos: 16 como moito.",
+        "tooLarge": "Estas redes teñen máis de 1024 enderezos. Escribe outras máis pequenas."
+      }
+    },
+    "address": {
+      "title": "Enderezo para as placas",
+      "edit": "Editar o enderezo para as placas",
+      "label": "Enderezo desta aplicación",
+      "help": "Onde envían o seu estado as placas e de onde descargan o firmware. Déixao baleiro para desactivar as dúas cousas.",
+      "next": "Continuar",
+      "back": "Volver",
+      "use": "Usar este enderezo",
+      "remove": "Quitar o enderezo",
+      "confirm": {
+        "use": "As placas usarán {{address}} para chegar a esta aplicación.",
+        "boards": "Avisarase a estas, que enviarán alí o seu token de acceso: {{names}}.",
+        "elsewhere": "Unha placa que xa envía o seu estado a outra plataforma déixase como está.",
+        "updates": "Aquí verás cada placa cando consiga chegar. Ata entón non se pode actualizar o seu firmware.",
+        "remove": "As placas deixarán de enviar o seu estado e non se poderá actualizar o seu firmware. A plataforma seguirá preguntándolles o seu estado."
+      },
+      "invalid": {
+        "not_ipv4": "Escribe unha IP e un porto, como http://10.1.0.10:9100. As placas non poden usar nomes.",
+        "not_private": "Escribe un enderezo da túa propia rede: as placas envían alí o seu token de acceso.",
+        "port": "Escribe o porto despois do enderezo, do 1 ao 65535."
+      },
+      "problem": {
+        "device_base_url_missing": "Sen configurar: as placas non envían o seu estado e non se pode actualizar o seu firmware.",
+        "device_base_url_not_ipv4": "Para enviar o seu estado, as placas precisan unha IP, non un nome.",
+        "device_base_url_not_private": "Este enderezo está fóra da túa rede, e as placas envían alí o seu token de acceso."
+      },
+      "sending_one": "{{sending}} de {{count}} placa envía o seu estado",
+      "sending_other": "{{sending}} de {{count}} placas envían o seu estado",
+      "board": {
+        "checking": "Agardando a que chegue <board>{{name}}</board>…",
+        "failing": "<board>{{name}}</board> non chega a este enderezo",
+        "refused": "<board>{{name}}</board> rexeita o token de acceso da plataforma",
+        "elsewhere": "<board>{{name}}</board> envía o seu estado a outra plataforma",
+        "offline": "<board>{{name}}</board> está sen conexión"
       }
     }
   },
@@ -163,7 +210,7 @@
     "device_exists": "Este dispositivo xa está engadido.",
     "device_token_required": "Este dispositivo ten un token de acceso: introdúceo para engadilo.",
     "not_a_device": "Non hai ningún dispositivo de nexusHome neste enderezo.",
-    "invalid_scan_ranges": "Os rangos de rede da configuración non son válidos. Revisa SCAN_RANGES.",
+    "invalid_scan_ranges": "As redes que se buscan non son válidas. Revísaas en Axustes.",
     "scan_in_progress": "Xa hai unha busca en marcha. Agarda a que remate.",
     "scan_too_large": "Estes rangos teñen máis de 1024 enderezos. Busca nun rango máis pequeno.",
     "device_has_no_token": "Este dispositivo non ten un token de acceso gardado.",
@@ -187,8 +234,11 @@
     "sync_in_progress": "Xa se está a consultar GitHub. Agarda un momento.",
     "github_unreachable": "GitHub non responde. Téntao máis tarde.",
     "update_in_progress": "O dispositivo está a actualizar o seu firmware. Téntao cando remate.",
-    "device_base_url_missing": "As actualizacións precisan DEVICE_BASE_URL: o enderezo polo que os dispositivos chegan a esta aplicación.",
-    "push_unavailable": "O push non está dispoñible para este dispositivo: precisa firmware 2.1.0 ou posterior e DEVICE_BASE_URL cunha IP."
+    "device_base_url_missing": "As actualizacións precisan o enderezo para as placas. Configúrao en Axustes.",
+    "push_unavailable": "O push non está dispoñible para este dispositivo: precisa firmware 2.1.0 ou posterior e que o enderezo para as placas, en Axustes, sexa unha IP.",
+    "scan_ranges_missing": "Non hai redes nas que buscar. Configúraas en Axustes ou escríbeas aquí.",
+    "invalid_device_address": "Este enderezo non é válido para as placas.",
+    "device_base_url_unconfirmed": "Este dispositivo aínda non chegou á plataforma polo seu enderezo, así que non se pode actualizar o seu firmware."
   },
   "language": {
     "label": "Idioma"
@@ -476,7 +526,7 @@
       "pollShort": "Consulta periódica",
       "reasons": {
         "oldFirmware": "O seu firmware non envía o estado (faino dende a 2.1.0)",
-        "notReady": "O push non está configurado aquí: DEVICE_BASE_URL precisa unha IP",
+        "notReady": "O enderezo para as placas non está configurado ou non é unha IP",
         "elsewhere": "Envía a outra plataforma",
         "failing": "Os seus envíos están a fallar",
         "starting": "Agardando o seu primeiro envío"
@@ -756,13 +806,13 @@
       "failed": "Non se instalou: {{reason}}"
     },
     "failures": {
-      "server_unreachable": "o dispositivo non puido chegar a esta aplicación. Revisa DEVICE_BASE_URL e que o seu porto estea aberto para os dispositivos.",
+      "server_unreachable": "o dispositivo non puido chegar a esta aplicación. Revisa en Axustes o enderezo para as placas e que o seu porto estea aberto para os dispositivos.",
       "file_not_found": "o dispositivo non atopou o ficheiro.",
       "download_timeout": "a descarga levou demasiado tempo.",
       "download_failed": "fallou a descarga.",
       "verify_failed": "o ficheiro descargado estaba danado.",
       "storage_error": "o dispositivo non puido gardar o ficheiro.",
-      "invalid_url": "o dispositivo rexeitou o enderezo de descarga. Revisa DEVICE_BASE_URL.",
+      "invalid_url": "o dispositivo rexeitou o enderezo de descarga. Revisa en Axustes o enderezo para as placas.",
       "no_answer": "o dispositivo non respondeu e mantivo a súa versión.",
       "internal_error": "un erro na plataforma.",
       "device_not_found": "o dispositivo eliminouse."
@@ -809,6 +859,12 @@
     },
     "unnamed": "unha conta sen nome",
     "choose": "Escolle unha versión",
-    "installShort": "Instalar"
+    "installShort": "Instalar",
+    "unproved": {
+      "wait": "Este dispositivo aínda non chegou á plataforma polo seu enderezo. Se se actualiza agora, podería quedar colgado ata cortarlle a corrente. Agarda a que chegue ou revisa o enderezo.",
+      "accept": "Ningunha placa chegou aínda á plataforma polo seu enderezo, e esta non pode comprobalo. Se o enderezo está mal, o dispositivo pode quedar colgado ata cortarlle a corrente.",
+      "link": "Ver o enderezo en Axustes",
+      "action": "Instalar igualmente"
+    }
   }
 }

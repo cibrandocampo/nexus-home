@@ -31,13 +31,13 @@ Errors in use:
 
 | Status | Codes |
 |---|---|
-| 400 | `invalid_request`, `invalid_credentials`, `weak_password`, `password_required`, `password_not_allowed`, `method_mismatch` (also a PIN proved the other way), `disposable_email`, `device_token_invalid` (on add), `device_token_required`, `invalid_duration` and the board's other `invalid_*` setting codes, `scan_too_large`, `invalid_scan_ranges` (bad `SCAN_RANGES`), `invalid_firmware` (not a .ota or .bin the board can take), `invalid_push` (a board's push is not `{device_id, state}` with an integer `rev`), `email_test_failed` (with `reason` and, when the server gave one, `smtp_code`) |
+| 400 | `invalid_request`, `invalid_credentials`, `weak_password`, `password_required`, `password_not_allowed`, `method_mismatch` (also a PIN proved the other way), `disposable_email`, `device_token_invalid` (on add), `device_token_required`, `invalid_duration` and the board's other `invalid_*` setting codes, `scan_too_large`, `invalid_scan_ranges`, `invalid_firmware` (not a .ota or .bin the board can take), `invalid_push` (a board's push is not `{device_id, state}` with an integer `rev`), `email_test_failed` (with `reason` and, when the server gave one, `smtp_code`) |
 | 401 | `unauthorized`, `token_expired`, `refresh_in_progress` (another tab is rotating: retry) |
 | 403 | `forbidden`, `account_disabled`, `release_firmware` (only uploads are removed), `proof_required` (changing the PIN), `pin_wrong` (with `attempts_left`) |
 | 404 | `user_not_found`, `device_not_found`, `entity_not_found`, `command_not_found`, `settings_not_supported`, `device_has_no_token`, `not_found`, `firmware_not_found` |
 | 405 | `method_not_allowed` (wrong method on an existing route) |
-| 409 | `email_taken`, `last_admin`, `cannot_delete_self`, `scan_in_progress`, `device_exists`, `device_offline`, `pin_not_set`, `pin_blocked` (opening a door, `auth/pin.py`), `door_busy` (passed through from the board), `device_mismatch` (another board at that host), `device_token_invalid` (stored token refused by the board), `device_token_unreadable` (`DEVICE_TOKEN_KEY` changed), `sync_in_progress`, `firmware_exists`, `update_in_progress` (a firmware update runs: the device takes no other request), `device_base_url_missing`, `push_unavailable` (take-over without an IPv4 `DEVICE_BASE_URL` or on firmware that does not push) |
-| 422 | `validation_error`, `pin_required`, `not_a_device`, `invalid_params` (parameters on a command that takes none), `unknown_device_type`, `password_required` (the mail server's settings changed: its stored password only goes to the server it was stored for) |
+| 409 | `email_taken`, `last_admin`, `cannot_delete_self`, `scan_in_progress`, `scan_ranges_missing`, `device_exists`, `device_offline`, `pin_not_set`, `pin_blocked` (opening a door, `auth/pin.py`), `door_busy` (passed through from the board), `device_mismatch` (another board at that host), `device_token_invalid` (stored token refused by the board), `device_token_unreadable` (`DEVICE_TOKEN_KEY` changed), `sync_in_progress`, `firmware_exists`, `update_in_progress` (a firmware update runs: the device takes no other request), `device_base_url_missing`, `device_base_url_unconfirmed` (a firmware update from an address nobody has proved; `can_accept`: whether `unconfirmed_address: true` may skip it), `push_unavailable` (take-over without an IPv4 address for the boards or on firmware that does not push) |
+| 422 | `invalid_device_address` (`PATCH /api/settings/devices`), `validation_error`, `pin_required`, `not_a_device`, `invalid_params` (parameters on a command that takes none), `unknown_device_type`, `password_required` (the mail server's settings changed: its stored password only goes to the server it was stored for) |
 | 413 | `file_too_large` (a firmware upload over `FIRMWARE_MAX_BYTES`; checked as the body arrives), `push_too_large` (a board's push over 8 KiB) |
 | 429 | `rate_limited` (with `Retry-After`), `locked` (password lockout) |
 | 500 / 503 | `internal_error` / `database_unavailable`, `email_not_configured` (a sign-in code cannot be sent) |
@@ -59,7 +59,7 @@ raises one — use `AppError`.
   each `raise` is a fresh instance); never a module-level `AppError(...)` instance, which keeps every
   traceback it was raised with (a test fails if one exists).
 - `AppError(..., extra={...})` adds keys next to `code` and `message` when the client needs more than the code
-  (`email_test_failed`: `reason`, `smtp_code`). `details` stays what it is, a list of `{loc, message}`.
+  (`email_test_failed`: `reason`, `smtp_code`; `invalid_device_address`: `reason` `not_ipv4`, `not_private` or `port`). `details` stays what it is, a list of `{loc, message}`.
 - `code` is stable `snake_case` and the frontend translates it (`login.errors.*`, `users.errors.*`,
   `profile.password.errors.*`) — add the three translations with every new code.
 - `message` is for developers (English); never user data, SQL or tracebacks. Unhandled exceptions
@@ -100,6 +100,9 @@ endpoint is paginated.
   session. Another instance id is a bare 404. It answers 204 (stored or not: an older `rev`), 202 when it
   stored nothing on purpose (an update runs, or a restart the poller is woken to read), and never calls
   the board (it is waiting for the answer).
+- The same push arrives at `POST /r/{revision}/api/devices/push/{instance_id}` once an admin has saved an
+  address for the boards: `revision` says which saved address it came through, and a push through the
+  current one confirms it for that board (`devices.hub_confirmed`), also when the answer is a 202.
 
 ## Checklist for a new endpoint
 

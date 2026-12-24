@@ -43,6 +43,21 @@ function InstallDialog({ device, firmware, onClose, onInstalled }) {
   const installed = firmware.installed_version;
   const older = file && installed && compareVersions(file.version, installed) < 0;
   const same = file && file.version === installed;
+  // The address the board downloads from is not proved: wait, or take the risk when this board has no
+  // way to prove it.
+  const unproved = install.error?.code === 'device_base_url_unconfirmed' && install.error.extra;
+  const anyway =
+    unproved.can_accept || (install.isPending && install.variables.unconfirmed_address);
+  const start = (accepted) =>
+    install.mutate(
+      { version: file.version, source: file.source, ...accepted },
+      {
+        onSuccess: () => {
+          onClose();
+          onInstalled();
+        },
+      },
+    );
 
   return (
     <Modal
@@ -69,7 +84,10 @@ function InstallDialog({ device, firmware, onClose, onInstalled }) {
             placeholder={t('firmware.choose')}
             data={options(t, files)}
             value={chosen}
-            onChange={setPicked}
+            onChange={(value) => {
+              setPicked(value);
+              install.reset(); // the refusal, and the risk, were about the other version
+            }}
             allowDeselect={false}
             data-autofocus
           />
@@ -86,30 +104,40 @@ function InstallDialog({ device, firmware, onClose, onInstalled }) {
         )}
         {same && <Text size="sm">{t('firmware.sameText', { version: installed })}</Text>}
         {file && <Text size="sm">{t('firmware.installText')}</Text>}
-        <DeviceErrorAlert error={install.error} />
+        <DeviceErrorAlert
+          error={install.error}
+          messages={{
+            device_base_url_unconfirmed: (
+              <>
+                {t(`firmware.unproved.${unproved.can_accept ? 'accept' : 'wait'}`)}{' '}
+                <Anchor component={Link} to="/settings" size="sm">
+                  {t('firmware.unproved.link')}
+                </Anchor>
+              </>
+            ),
+          }}
+        />
         <Group justify="flex-end">
+          {/* Not where "Install" was: a second click there must not take the risk. */}
+          {anyway && (
+            <Button
+              color="red"
+              loading={install.isPending}
+              onClick={() => start({ unconfirmed_address: true })}
+            >
+              {t('firmware.unproved.action')}
+            </Button>
+          )}
           <Button variant="default" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button
-            disabled={!file}
-            loading={install.isPending}
-            onClick={() =>
-              install.mutate(
-                { version: file.version, source: file.source },
-                {
-                  onSuccess: () => {
-                    onClose();
-                    onInstalled();
-                  },
-                },
-              )
-            }
-          >
-            {file
-              ? t('firmware.installAction', { version: file.version })
-              : t('firmware.installShort')}
-          </Button>
+          {!anyway && (
+            <Button disabled={!file} loading={install.isPending} onClick={() => start()}>
+              {file
+                ? t('firmware.installAction', { version: file.version })
+                : t('firmware.installShort')}
+            </Button>
+          )}
         </Group>
       </Stack>
     </Modal>

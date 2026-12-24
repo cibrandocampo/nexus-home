@@ -13,8 +13,9 @@ from app.core.db import get_engine, get_sessionmaker
 from app.core.errors import UnhandledErrorMiddleware, register_error_handlers
 from app.core.headers import SecurityHeadersMiddleware
 from app.core.logging import configure_logging
-from app.devices import history, poller
+from app.devices import history, network, poller
 from app.devices import push as device_push
+from app.devices.network_router import router as network_router
 from app.devices.router import events_router
 from app.devices.router import router as devices_router
 from app.emails import settings as email_settings
@@ -34,6 +35,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await ensure_admin(db)
         # An upgrade from SMTP_* in .env, or a fresh dev or e2e database.
         await email_settings.import_from_env(db)
+        await network.import_from_env(db)  # SCAN_RANGES and DEVICE_BASE_URL, the first time
     system.mark_started()
     await device_push.instance_id()  # created on the first start, then kept in memory
     await firmware_updates.recover()
@@ -76,7 +78,9 @@ def create_app() -> FastAPI:
     app.include_router(auth_router, prefix="/api")
     app.include_router(users_router, prefix="/api")
     app.include_router(email_settings_router, prefix="/api")
+    app.include_router(network_router, prefix="/api")
     app.include_router(device_push.router, prefix="/api")  # before /devices/{device_pk}
+    app.include_router(device_push.through_router)
     app.include_router(devices_router, prefix="/api")
     app.include_router(events_router, prefix="/api")
     app.include_router(firmware_router, prefix="/api")

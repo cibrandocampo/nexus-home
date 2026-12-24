@@ -24,11 +24,11 @@ Five tabs in a bar at the bottom, the same for `user` and `admin`: **Overview**,
   for a year (`EVENT_RETENTION_DAYS`), by day in each user's time zone, with who sent each command; filters by
   device, event and date.
 - **Settings**: the platform's status for everyone (version, running since, devices online, the last
-  firmware check); admins also set the mail server, see how scanning and firmware downloads are configured, and manage
-  the users (`/settings/users`).
+  firmware check); admins also set the mail server, the networks to scan and the address the boards use for
+  the app, and manage the users (`/settings/users`).
 - **Firmware** (role `admin`, `/devices/firmware`): releases from GitHub (`garage-v<version>`, checked
   every few hours) and uploaded builds (test versions, apart); a device's page installs one: the board
-  downloads it from the platform (`DEVICE_BASE_URL`), restarts and is followed to the end. Users see that
+  downloads it from the platform, restarts and is followed to the end. Users see that
   an update is available. Shaped like Home Assistant's `update` entity.
 
 The old `/admin/...` addresses redirect to their new places.
@@ -37,7 +37,7 @@ It installs as an app on a phone or a computer, updates itself, and says plainly
 reached (a grey layer, back by itself): [docs/install-app.md](docs/install-app.md).
 
 Boards on firmware 2.1.0 or later push their state to the platform on every change (to
-`DEVICE_BASE_URL`, which the platform sets on each board as its `hub_url`): a change shows within a
+the address for the boards, in Settings, which the platform writes on each one as its `hub_url`): a change shows within a
 second, and the platform reads such a board only every `HEARTBEAT_S` (60 s) to know it is alive and to
 repair a lost push. Older boards, boards whose pushes fail and boards that push to another platform are
 polled every `POLL_INTERVAL_S` (2 s). Each device's page says how it is followed ("Push (heartbeat every

@@ -70,7 +70,8 @@ class Settings(BaseSettings):
     # this development default; losing the key means re-entering every device token.
     device_token_key: str = "w8okSphRDml6-rycgRvw2UAF5b4bdrWFKXFg4HpCNl8="  # noqa: S105 - dev key
     device_timeout_s: float = 3.0  # per request to a board
-    # Discovery: comma-separated IPv4 CIDRs (at most 1024 addresses in all), probes at once, timeout
+    # Discovery: the networks (only fill an empty database, app/devices/network.py: then they are
+    # set in Settings), probes at once, timeout
     scan_ranges: str = "10.1.2.0/23"
     scan_concurrency: int = Field(default=64, ge=1, le=256)
     scan_timeout_s: float = Field(default=1.5, gt=0, le=10)
@@ -90,8 +91,8 @@ class Settings(BaseSettings):
     github_api_url: str = "https://api.github.com"
     firmware_check_hours: float = Field(default=6, ge=1, le=168)  # the scheduler turns hourly
     firmware_max_bytes: int = 1_048_576  # a .ota or .bin upload; the UNO R4 has 256 KB of flash
-    # The app's address as the boards reach it (`http://10.1.1.20:8000`): they download updates from
-    # it. Empty: updates are refused (409 device_base_url_missing); nothing else needs it.
+    # The app's address as the boards reach it (`http://10.1.1.20:8000`). Like scan_ranges, it only
+    # fills an empty database; then it is set in Settings.
     device_base_url: str = Field(
         default="", max_length=48, pattern=r"^(http://[A-Za-z0-9.-]+(:[0-9]{1,5})?)?$"
     )

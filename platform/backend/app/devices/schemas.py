@@ -57,6 +57,7 @@ class DeviceOut(BaseModel):
     push_capable: bool  # firmware that pushes its state (2.1.0+)
     push_state: str | None  # the board's view of its pushes: off, ok, failing
     push_target: str  # where its hub_url points: own (this platform), elsewhere, none
+    push_confirmed: bool = False  # it has reached this platform through the current address
     created_at: datetime
 
     @field_validator("entities")
@@ -76,7 +77,7 @@ class DevicePage(BaseModel):
 class ScanRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    # None: the configured SCAN_RANGES. Each item an IPv4 CIDR or address (checked by the scan).
+    # None: the networks set in Settings. Each item an IPv4 CIDR or address (checked by the scan).
     ranges: list[Annotated[str, StringConstraints(max_length=43)]] | None = Field(
         default=None, min_length=1, max_length=16
     )

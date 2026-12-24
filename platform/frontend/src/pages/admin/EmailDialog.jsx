@@ -3,7 +3,7 @@ import {
   Button,
   Group,
   Input,
-  Loader,
+  Modal,
   NumberInput,
   PasswordInput,
   SegmentedControl,
@@ -13,14 +13,12 @@ import {
 } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { notifications } from '@mantine/notifications';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { isConnectionProblem } from '../../api/client';
 import { useAuth } from '../../auth/useAuth';
 import { DeviceErrorAlert } from '../../devices/DeviceErrorAlert';
-import { Section } from '../../devices/Section';
-import { useEmailSettings, useSaveEmailSettings, useTestEmailSettings } from './emailSettingsApi';
+import { useSaveEmailSettings, useTestEmailSettings } from './emailSettingsApi';
 
 const SECURITY = ['starttls', 'ssl', 'none'];
 // Choosing a security proposes its usual port, unless the port was somebody's own choice.
@@ -46,7 +44,7 @@ const toValues = (settings) => ({
   subject_prefix: settings.subject_prefix,
 });
 
-function EmailForm({ settings }) {
+function EmailForm({ settings, stayed, guard, onClose }) {
   const { t } = useTranslation();
   const { user } = useAuth();
   const save = useSaveEmailSettings();
@@ -118,11 +116,9 @@ function EmailForm({ settings }) {
   const submit = form.onSubmit((values) => {
     test.reset();
     save.mutate(toBody(values), {
-      onSuccess: (saved) => {
-        form.setInitialValues(toValues(saved));
-        form.setValues(toValues(saved));
-        setRemovePassword(false);
+      onSuccess: () => {
         notifications.show({ color: 'teal', message: tr('saved') });
+        onClose();
       },
       onError,
     });
@@ -156,12 +152,24 @@ function EmailForm({ settings }) {
   // An admin who signs in with an emailed code can lock everyone out with a wrong server.
   const risky =
     user.auth_method === 'otp' && form.isDirty() && tested !== JSON.stringify(toBody(values));
+  // Asked when somebody tries to close it, not kept as state: a key can come before the next render.
+  const isDirty = () => form.isDirty() || removePassword;
+  useImperativeHandle(guard, () => ({ isDirty }));
+  const explains = stayed > 0 && isDirty();
+  // Brings the reason into view, on a phone too, and reads it out with the button.
+  const cancel = useRef(null);
+  useEffect(() => {
+    if (stayed > 0) cancel.current.focus();
+  }, [stayed]);
   const alertFor = (error) =>
     error && !['validation_error', 'password_required'].includes(error.code) ? error : null;
 
   return (
     <form onSubmit={submit} noValidate aria-label={tr('title')}>
-      <Stack maw="30rem">
+      <Stack>
+        <Text size="sm" c="dimmed">
+          {tr('help')}
+        </Text>
         {settings.password_unreadable && !removePassword && (
           <Alert color="red">{tr('unreadable')}</Alert>
         )}
@@ -169,6 +177,7 @@ function EmailForm({ settings }) {
           label={tr('host')}
           description={tr('hostHelp')}
           placeholder="smtp.example.com"
+          data-autofocus
           inputMode="url"
           {...IDENTIFIER}
           {...form.getInputProps('host')}
@@ -251,13 +260,28 @@ function EmailForm({ settings }) {
           <DeviceErrorAlert error={alertFor(test.error)} />
         )}
         <DeviceErrorAlert error={alertFor(save.error)} />
-        <Group justify="flex-end">
+        {explains && (
+          <Text size="sm" id="email-unsaved">
+            {t('settings.unsaved')}
+          </Text>
+        )}
+        <Group justify="space-between">
           <Button variant="default" onClick={sendTest} loading={test.isPending}>
             {tr('test')}
           </Button>
-          <Button type="submit" loading={save.isPending}>
-            {t('common.save')}
-          </Button>
+          <Group>
+            <Button
+              variant="default"
+              onClick={onClose}
+              ref={cancel}
+              aria-describedby={explains ? 'email-unsaved' : undefined}
+            >
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit" loading={save.isPending}>
+              {t('common.save')}
+            </Button>
+          </Group>
         </Group>
       </Stack>
     </form>
@@ -278,22 +302,24 @@ function TestFailure({ error }) {
   );
 }
 
-// Settings → Email, for admins: the server the platform sends its emails through.
-export function EmailSection() {
+// The server the platform sends its emails through (Settings → Services, for admins). With changes
+// not saved, Escape or a click outside do not close it: only its buttons do.
+export function EmailDialog({ settings, opened, onClose }) {
   const { t } = useTranslation();
-  const { data, error } = useEmailSettings();
+  const guard = useRef(null);
+  const [stayed, setStayed] = useState(0); // tries to close it: say why it is still open
+  const close = () => {
+    setStayed(0);
+    onClose();
+  };
   return (
-    <Section title={t('settings.emailServer.title')} id="email">
-      <Text size="sm" c="dimmed">
-        {t('settings.emailServer.help')}
-      </Text>
-      {data ? (
-        <EmailForm settings={data} />
-      ) : error && !isConnectionProblem(error) ? (
-        <DeviceErrorAlert error={error} focused={false} />
-      ) : (
-        <Loader aria-label={t('common.loading')} />
-      )}
-    </Section>
+    <Modal
+      opened={opened}
+      onClose={() => (guard.current?.isDirty() ? setStayed(stayed + 1) : close())}
+      closeButtonProps={{ 'aria-label': t('common.close'), onClick: close }}
+      title={t('settings.emailServer.title')}
+    >
+      <EmailForm settings={settings} stayed={stayed} guard={guard} onClose={close} />
+    </Modal>
   );
 }

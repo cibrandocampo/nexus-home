@@ -521,7 +521,7 @@ rollback.
 ## Firmware update over the network
 
 From the platform (`platform/`, admins): the Firmware section of a device's page installs a published release or an
-uploaded build; the platform serves the file to the board (`DEVICE_BASE_URL`) and follows it to the end,
+uploaded build; the platform serves the file to the board at the address set in its Settings and follows it to the end,
 as `tools/update.sh` does below.
 
 Without the platform, and with no cable either: from a computer on the same network,
