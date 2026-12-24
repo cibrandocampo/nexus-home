@@ -625,8 +625,11 @@ SAVED = NetworkConfig(base_url=NEW, revision=7)
 @pytest.mark.parametrize(
     ("values", "config", "expected"),
     [
-        ({"online": False, "push_capable": False}, NetworkConfig(), "offline"),
-        ({"push_capable": False}, NetworkConfig(), "off"),
+        ({"online": False}, NetworkConfig(), "offline"),
+        ({}, NetworkConfig(), "off"),
+        ({"push_capable": False}, NetworkConfig(), "polled"),
+        ({"push_capable": False, "online": False}, SAVED, "polled"),
+        ({"push_target": "elsewhere", "online": False}, SAVED, "elsewhere"),
         ({}, NetworkConfig(base_url="http://nas.lan:80"), "off"),
         ({"push_capable": False, "token_refused": True}, SAVED, "polled"),
         ({"token_refused": True, "push_target": "elsewhere"}, SAVED, "refused"),

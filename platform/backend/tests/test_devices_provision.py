@@ -456,7 +456,7 @@ async def test_take_over_is_rate_limited(client, device, board, admin_headers, m
 # ---- status ----
 
 
-async def test_status_counts_pushing_devices(client, db, device, admin_headers, monkeypatch):
+async def test_status_counts_pushing_devices(client, db, device, admin_headers):
     headers, _ = admin_headers
     device.push_target, device.push_state = "own", "ok"
     db.add(
@@ -477,19 +477,6 @@ async def test_status_counts_pushing_devices(client, db, device, admin_headers, 
 
     assert body["devices"]["push"] == 1
     assert body["heartbeat_s"] == get_settings().heartbeat_s
-    assert (body["admin"]["push_ready"], body["admin"]["push_blocked"]) == (True, None)
-
-
-@pytest.mark.parametrize(
-    ("base", "why"),
-    [("", "device_base_url_missing"), ("http://nas.lan:8000", "device_base_url_not_ipv4")],
-)
-async def test_status_says_why_push_is_not_ready(client, admin_headers, network, base, why):
-    await network(device_base_url=base)
-
-    body = (await client.get("/api/system/status", headers=admin_headers[0])).json()
-
-    assert (body["admin"]["push_ready"], body["admin"]["push_blocked"]) == (False, why)
 
 
 async def test_equal_intervals_do_not_make_polled_reads_heartbeats(device, board, monkeypatch):

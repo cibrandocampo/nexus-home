@@ -8,14 +8,6 @@ import { renderWithProviders } from '../test/render';
 import { apiError, makeUser, server, slowHealth, systemStatus, withSession } from '../test/server';
 import { ever } from '../test/watch';
 
-const ADMIN = {
-  email_configured: true,
-  scan_ranges: ['10.1.2.0/23'],
-  device_base_url: 'http://10.1.2.5:8000',
-  push_ready: true,
-  push_blocked: null,
-};
-
 // The rows on show of the status, as [term, value].
 function rows(name) {
   const section = screen.getByRole('region', { name });
@@ -79,18 +71,18 @@ describe('settings page', () => {
   });
 
   it('shows an admin the services and the way to the users', async () => {
-    const { router } = show(
-      makeUser({ role: 'admin', timezone: 'UTC' }),
-      systemStatus({ admin: ADMIN }),
-    );
+    const { router } = show(makeUser({ role: 'admin', timezone: 'UTC' }));
 
     const section = await screen.findByRole('region', { name: 'Services' });
     await within(section).findByText('Not set up');
+    await within(section).findByText('Address for the boards');
     expect(services()).toEqual([
       ['Email', 'Not set up'],
-      ['Scanned networks', '10.1.2.0/23'],
-      ['Firmware download address', 'http://10.1.2.5:8000'],
-      ['Push from the boards', 'Ready'],
+      ['Networks to scan', 'Not set'],
+      [
+        'Address for the boards',
+        'Not set: the boards do not send their state and their firmware cannot be updated.',
+      ],
     ]);
     const users = screen.getByRole('link', { name: 'Users' });
     expect(users).toHaveAccessibleDescription('Who can sign in, and what each account may do.');
@@ -105,28 +97,6 @@ describe('settings page', () => {
     await userEvent.click(users);
     expect(await screen.findByRole('heading', { name: 'Users', level: 1 })).toBeInTheDocument();
     expect(router.location.pathname).toBe('/settings/users');
-  });
-
-  it('says what an admin has not configured', async () => {
-    show(
-      makeUser({ role: 'admin' }),
-      systemStatus({
-        admin: {
-          email_configured: false,
-          scan_ranges: [],
-          device_base_url: null,
-          push_ready: false,
-          push_blocked: 'device_base_url_missing',
-        },
-      }),
-    );
-
-    await screen.findByText('Push from the boards');
-    expect(services().slice(1)).toEqual([
-      ['Scanned networks', 'None'],
-      ['Firmware download address', 'Not set — firmware updates unavailable'],
-      ['Push from the boards', 'Not available: set DEVICE_BASE_URL'],
-    ]);
   });
 
   it('says when the firmware was never checked and nothing is released', async () => {
@@ -242,19 +212,6 @@ describe('users page', () => {
 });
 
 describe('settings page, push', () => {
-  it.each([
-    ['device_base_url_not_ipv4', 'Not available: DEVICE_BASE_URL needs an IP address, not a name'],
-    ['something_new', 'Not available'],
-  ])('tells an admin why push is not available (%s)', async (blocked, text) => {
-    show(
-      makeUser({ role: 'admin' }),
-      systemStatus({ admin: { ...ADMIN, push_ready: false, push_blocked: blocked } }),
-    );
-
-    await screen.findByText('Push from the boards');
-    expect(services()).toContainEqual(['Push from the boards', text]);
-  });
-
   it.each([
     [1, '1 device cannot send its state to the platform'],
     [2, '2 devices cannot send their state to the platform'],

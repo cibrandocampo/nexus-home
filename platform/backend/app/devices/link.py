@@ -114,16 +114,16 @@ def seen(device: Device, config: NetworkConfig) -> None:
 
 def status(device: Device, config: NetworkConfig) -> str:
     """What the board does with the address, for the Settings page."""
+    if not device.push_capable:  # whatever the address, it is not for this board
+        return "polled"
+    if device.push_target == ELSEWHERE and not (device.online and device.token_refused):
+        return "elsewhere"
     if not device.online:
         return "offline"
     if config.push_blocked:
         return "off"
-    if not device.push_capable:
-        return "polled"
     if device.token_refused:
         return "refused"
-    if device.push_target == ELSEWHERE:
-        return "elsewhere"
     if fails(device):
         return "failing"
     if _on_its_way(device, config):

@@ -71,6 +71,7 @@ export function makeDevice({ state, ...overrides } = {}) {
     push_capable: false,
     push_state: null,
     push_target: 'none',
+    push_confirmed: true,
     created_at: '2026-11-27T09:00:00Z',
     ...overrides,
   };

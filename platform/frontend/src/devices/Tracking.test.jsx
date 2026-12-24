@@ -45,7 +45,7 @@ describe('tracking row', () => {
     [{ push_capable: false }, 'Its firmware does not push its state (2.1.0 and later do)'],
     [
       { push_capable: true, push_target: 'none' },
-      'Push is not set up here: DEVICE_BASE_URL needs an IP address',
+      'The address for the boards is not set, or is not an IP address',
     ],
     [
       { push_capable: true, push_target: 'elsewhere', push_state: 'ok' },
@@ -54,6 +54,7 @@ describe('tracking row', () => {
     [{ push_capable: true, push_target: 'own', push_state: 'failing' }, 'Its pushes are failing'],
     [{ push_capable: true, push_target: 'own', push_state: 'off' }, 'Waiting for its first push'],
     [{ push_capable: true, push_target: 'own', push_state: null }, 'Waiting for its first push'],
+    [{ ...PUSHING, push_confirmed: false }, 'Waiting for its first push'], // at a new address
   ])('tells an admin why it is polled (%o)', async (overrides, reason) => {
     show(overrides, { admin: true });
 

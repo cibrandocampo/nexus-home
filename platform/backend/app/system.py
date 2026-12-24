@@ -1,8 +1,8 @@
 """/api/system/status: the platform's own state, for the Settings page.
 
 Every user sees the version, how long it has run, its devices and the firmware catalogue's last
-GitHub check; admins also see how it is configured (email, the scanned ranges, the address the
-boards download firmware from). No database field: without a database nobody can sign in to ask.
+GitHub check. How it is configured has its own endpoints, for admins (/api/settings).
+No database field: without a database nobody can sign in to ask.
 """
 
 from datetime import UTC, datetime
@@ -19,10 +19,8 @@ from app.core.db import get_session
 from app.devices import link, network
 from app.devices.drivers import DRIVERS
 from app.devices.models import Device
-from app.emails import settings as email_settings
 from app.firmware import service as firmware
 from app.firmware.updates import latest_release
-from app.users.models import Role
 
 router = APIRouter(prefix="/system", tags=["system"])
 
@@ -51,14 +49,6 @@ class FirmwareStatus(BaseModel):
     latest: dict[str, str | None]  # device type → newest stable release in the catalogue
 
 
-class AdminStatus(BaseModel):
-    email_configured: bool
-    scan_ranges: list[str]
-    device_base_url: str | None
-    push_ready: bool  # boards can push here: an address set, with an IPv4
-    push_blocked: str | None  # why not: device_base_url_missing, device_base_url_not_ipv4
-
-
 class SystemStatus(BaseModel):
     version: str
     started_at: datetime | None
@@ -66,17 +56,16 @@ class SystemStatus(BaseModel):
     poll_interval_s: float
     heartbeat_s: float
     firmware: FirmwareStatus
-    admin: AdminStatus | None = None
 
 
 @router.get("/status")
-async def status(user: RequireUser, db: Db) -> SystemStatus:
+async def status(_: RequireUser, db: Db) -> SystemStatus:
     settings = get_settings()
     config = await network.load(db)
     devices = (await db.scalars(select(Device))).all()
     last = await firmware.last_sync(db)
     latest = {kind: getattr(await latest_release(db, kind), "version", None) for kind in DRIVERS}
-    answer = SystemStatus(
+    return SystemStatus(
         version=settings.app_version,
         started_at=_started_at,
         devices=DevicesStatus(
@@ -94,12 +83,3 @@ async def status(user: RequireUser, db: Db) -> SystemStatus:
             latest=latest,
         ),
     )
-    if user.role == Role.admin:
-        answer.admin = AdminStatus(
-            email_configured=email_settings.usable(await email_settings.load(db)),
-            scan_ranges=list(config.scan_ranges),
-            device_base_url=config.base_url or None,
-            push_ready=config.push_blocked is None,
-            push_blocked=config.push_blocked,
-        )
-    return answer

@@ -340,3 +340,31 @@ def test_the_config_never_shows_its_password():
     config = email_settings.EmailConfig("h", 25, "none", "u", "s3cret", "a@b.test")
 
     assert "s3cret" not in repr(config)
+
+
+@pytest.mark.parametrize(
+    ("host", "username", "readable", "configured"),
+    [
+        ("", None, True, False),  # email turned off
+        ("smtp.mail.test", "mailer", False, False),  # its password no longer decrypts
+        ("smtp.mail.test", None, False, True),  # no user: no password needed
+        ("smtp.mail.test", "mailer", True, True),
+    ],
+)
+async def test_email_is_configured_with_a_usable_server(
+    db, monkeypatch, host, username, readable, configured
+):
+    await email_settings.save(
+        db,
+        host=host,
+        port=587,
+        security="starttls",
+        username=username,
+        password="secret" if username else None,
+        sender="nexusHome <no-reply@mail.test>",
+        user_id=None,
+    )
+    if not readable:
+        monkeypatch.setattr(get_settings(), "device_token_key", Fernet.generate_key().decode())
+
+    assert email_settings.usable(await email_settings.load(db)) is configured

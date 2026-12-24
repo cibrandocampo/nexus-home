@@ -443,8 +443,9 @@ describe('email row', () => {
     renderWithProviders(<AppRoutes />, { route: '/settings' });
 
     const section = await screen.findByRole('region', { name: 'Services' });
-    expect(within(section).getByLabelText('Loading')).toBeInTheDocument();
-    expect(await within(section).findByRole('alert')).toHaveTextContent(/Unexpected error/);
+    const row = within(within(section).getByText('Email').closest('li'));
+    expect(row.getByLabelText('Loading')).toBeInTheDocument();
+    expect(await row.findByRole('alert')).toHaveTextContent(/Unexpected error/);
     expect(screen.queryByRole('button', { name: 'Edit email' })).not.toBeInTheDocument();
   });
 

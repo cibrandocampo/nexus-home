@@ -156,7 +156,7 @@ export function SettingsPage() {
       )}
       {admin && (
         <Suspense fallback={<Loader aria-label={t('common.loading')} />}>
-          <ServicesSection network={data?.admin} />
+          <ServicesSection />
         </Suspense>
       )}
     </Stack>

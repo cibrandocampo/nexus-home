@@ -11,11 +11,11 @@ function pollReason(device) {
   if (!device.push_capable) return 'oldFirmware';
   if (device.push_target === 'none') return 'notReady';
   if (device.push_target === 'elsewhere') return 'elsewhere';
-  return device.push_state === 'failing' ? 'failing' : 'starting';
+  return device.push_state === 'failing' ? 'failing' : 'starting'; // or its first one at a new address
 }
 
 function pushesHere(device) {
-  return device.push_target === 'own' && device.push_state === 'ok';
+  return device.push_target === 'own' && device.push_state === 'ok' && device.push_confirmed;
 }
 
 // How the platform follows the device: its pushes and a heartbeat, or polling (and why, for admins).
