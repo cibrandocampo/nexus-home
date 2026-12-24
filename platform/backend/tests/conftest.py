@@ -131,9 +131,8 @@ def lan(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def no_github(monkeypatch, tmp_path):
-    """No test reaches GitHub (tests that need it set a transport), and firmware files go to a
-    temporary folder."""
+def no_github(monkeypatch):
+    """No test reaches GitHub (tests that need it set a transport)."""
     import httpx
 
     from app.core.config import get_settings
@@ -144,7 +143,6 @@ def no_github(monkeypatch, tmp_path):
 
     monkeypatch.setattr(sync, "transport", httpx.MockTransport(refuse))
     monkeypatch.setattr(sync, "_etag", {})
-    monkeypatch.setenv("FIRMWARE_DIR", str(tmp_path / "firmware"))
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()

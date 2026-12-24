@@ -67,7 +67,6 @@ services:
     read_only: true
     tmpfs:
       - /tmp
-      - /data/firmware:uid=10001,gid=10001
     networks:
       default:
         ipv4_address: 172.31.250.20  # outside SCAN_RANGES and the ip_range below

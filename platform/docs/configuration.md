@@ -18,8 +18,8 @@ limits off).
 
 Updating: change `DOCKER_NEXUS_VERSION` if needed, then `docker compose pull && docker compose up -d`.
 
-The app container runs as a non-root user with a read-only filesystem; it writes only firmware files, in
-`$DATA_PATH/firmware`; the database writes in `$DATA_PATH/postgres`. Step by step on a Synology:
+The app container runs as a non-root user with a read-only filesystem and keeps everything in the database,
+which writes in `$DATA_PATH/postgres`. Step by step on a Synology:
 [deployment.md](deployment.md).
 
 ## Variables
@@ -33,7 +33,7 @@ The app container runs as a non-root user with a read-only filesystem; it writes
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR`. App messages carry ids, never emails, names, codes or tokens; the access log records client address, method, path (without the query string) and status. |
 | `DOCKER_NEXUS_VERSION` | `stable` | Version of the image `cibrandocampo/nexus-home` (fixed in `docker-compose.yml`): `stable`, `latest`, a version (`1.2.0`) or `local` (`make build`). |
 | `APP_PORT` | `8000` | Host port the app is published on. |
-| `DATA_PATH` | `./data` | Folder for persistent data (`postgres/` and `firmware/` inside). |
+| `DATA_PATH` | `./data` | Folder for persistent data (`postgres/` inside). |
 | `ENV` | `production` | Set by the compose files; production enforces the secret check below and hides the API docs. |
 | `APP_VERSION` | `dev` | Set by the image build; reported by `/api/health`. |
 | `STATIC_DIR` | `/app/static` | Where the image keeps the built frontend. Not set by hand. |
@@ -119,7 +119,6 @@ The app container runs as a non-root user with a read-only filesystem; it writes
 |---|---|---|
 | `GITHUB_REPO` | `cibrandocampo/nexus-home` | Repository whose GitHub Releases tagged `<type>-v<version>` the platform installs (`.github/workflows/garage-release.yml` makes them). Public: no token. |
 | `FIRMWARE_CHECK_HOURS` | `6` | Hours between GitHub checks for new releases, 1 to 168 (the scheduler runs hourly); an admin can also check at once. |
-| `FIRMWARE_DIR` | `/data/firmware` | Where the files are kept inside the container: `$DATA_PATH/firmware` on the host (`docker-compose.yml`). Not set by hand. |
 | `FIRMWARE_MAX_BYTES` | `1048576` | Largest file an admin can upload (`.ota` or `.bin`). |
 | `GITHUB_API_URL` | `https://api.github.com` | GitHub API base. Changed only by tests (e2e points it nowhere). |
 | `DEVICE_BASE_URL` | empty | The app's address as the boards reach it, `http://<LAN IP>:<APP_PORT>` (plain HTTP, no path, at most 48 characters). A board downloads its update from `<this>/api/firmware/download/<ticket>/…`. Boards on firmware 2.1.0+ push their state to `<this>/api/devices/push/<instance id>`: the platform sets that `hub_url` on each board itself, when the board has none or another platform it replaced stopped receiving it (admins can take a board over from another platform). Push needs an IPv4 address here (a board cannot resolve names); with a hostname boards are polled every `POLL_INTERVAL_S`. Empty: updates answer 409 `device_base_url_missing` and boards are polled. On the Synology: its LAN IP and `APP_PORT`, not the HTTPS proxy address. |
@@ -167,14 +166,9 @@ Login Portal → Advanced → Reverse Proxy, from `https://app.example.com` to `
 
 ## Backups
 
-All state is in Postgres, except the key that decrypts the device tokens: keep a copy of
+All state is in Postgres, the firmware files included, except the key that decrypts the device tokens: keep a copy of
 `DEVICE_TOKEN_KEY` (from `.env`) with the backups. Without it a restored database works, but each
 device must be given its token again (Devices → device → Change address or token).
-
-Firmware files live in `$DATA_PATH/firmware`, so a copy of `DATA_PATH` keeps them (files an admin
-uploaded exist only there; releases would come back from GitHub on their own). The one-off
-`firmware-perms` service gives that folder to the app's user (uid 10001) at every start: nothing to set
-by hand, and a restored folder works as it is.
 
 A consistent dump while the stack runs:
 
