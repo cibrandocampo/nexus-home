@@ -195,11 +195,14 @@ In setup mode only the setup page and `/info` work.
 Open `http://<device-ip>/`. The page shows the door and light state and has buttons to
 open, close, stop and pulse the door, and to switch the light with a chosen duration.
 It refreshes every 1.5 seconds. A red alert appears when a close was not confirmed.
-A "Recent activity" list shows the event log: events from the last
-hour with a relative time ("5 min ago"), older ones with the clock time of the browser.
+A "Recent activity" list shows the event log, always with relative times ("5 min ago", "2 d ago").
+
+The page asks for the access token on the first visit and shows nothing before the board accepts it. The browser
+remembers it, and asks again only when the board stops accepting it. A board without a token says so instead (add it to
+the platform, or use its setup mode). Every request also carries the time of the browser, which the board takes as its own (see "Time").
 
 A folded "Settings" section changes the name, the door timings, the WiFi network and the token, and
-has a "Restart controller" button. It needs the token, like the action buttons. Opening it makes the board
+has a "Restart controller" button. Opening it makes the board
 look for WiFi networks (about 7 s, the page waits without showing the board offline) for the network picker.
 
 ### Choosing the WiFi network
