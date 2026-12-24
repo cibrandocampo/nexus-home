@@ -17,7 +17,7 @@ deployed.
 - `sim/app.py` routes like `http.cpp`: same paths, methods, order of checks (token, method, origin) and
   error envelope.
 - `sim/clock.py` ports `firmware/clock.cpp`: the date, from the `Nexus-Time` header of its clients. It counts real
-  seconds, whatever `SIM_SPEED`.
+  seconds, whatever `SIM_SPEED`; `light.off_at` adds `remaining_s`, which are simulated ones.
 
 Keep it in step with the firmware: `tests/test_contract.py` reads the garage README (JSON examples,
 event and reason names, error table) and `firmware/http.cpp` + `firmware/api.cpp` (the keys of every JSON
@@ -54,6 +54,9 @@ when the simulator drifts. The Platform workflow runs when either file changes.
 | `/sim/fail_next_save` | — | The next settings change answers 500 `save_failed` |
 | `/sim/firmware_fail` | `{"code": "storage_error"}` | The next firmware update fails with that code (after its download) |
 | `/sim/power_cycle` | — | Restarts now with `reset_reason` `power` |
+| `/sim/clock` | `{"offset_s": -120}` | Moves the board's date, not its uptime (409 `no_time` while it has none) |
+| `/sim/boot_id` | `{"value": "0000000a"}` | The `boot_id` after the next restart; without a value, the current one again |
+| `/sim/uptime_lag` | `{"seconds": 90}` | The uptime (and the date with it) falls behind without a restart |
 | `/sim/push_pause` | — | Stops sending pushes (as if they were lost on the way): the platform's heartbeat must catch up |
 | `/sim/push_resume` | — | Sends again; a change made while paused goes out at once |
 

@@ -125,7 +125,9 @@ def test_settings_change_applies_and_is_logged(board: Board):
     assert r.json()["result"] == "ok"
     assert r.json()["settings"]["name"] == "Garaxe"
     assert board.events()[0] == {
+        "seq": 4,
         "t": 0,
+        "at": None,
         "event": "settings_changed",
         "source": "api",
         "reason": "none",

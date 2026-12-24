@@ -17,7 +17,7 @@ Rewrite the garage controller from scratch (Arduino UNO R4 WiFi, door + light bu
 
 | What | Status |
 |------|--------|
-| New firmware in `firmware/` | 2.2.0: lists the WiFi networks it sees (`GET /api/v1/networks`, for the network pickers). Builds for `arduino:renesas_uno:unor4wifi` (48 % flash, 69 % RAM). 2.1.0 (state push) checked on the bench board on 2026-12-15, see "State push"; 2.2.0 on 2026-12-18, see "WiFi scan" |
+| New firmware in `firmware/` | 2.2.0: lists the WiFi networks it sees (`GET /api/v1/networks`, for the network pickers). Builds for `arduino:renesas_uno:unor4wifi` (48 % flash, 69 % RAM without the fixed 8 KB heap: with it and the 1 KB stack, about 98 %). 2.1.0 (state push) checked on the bench board on 2026-12-15, see "State push"; 2.2.0 on 2026-12-18, see "WiFi scan" |
 | Host test of the logic (`test/run.sh`) | **Passes** |
 | Garage board | In production since 2026-11-17 (`garage-3562d4`, 10.1.3.103, modem_fw 0.6.0, RSSI -77 to -83 dBm); runs 2.1.0 since 2026-12-18 (network update with `make update`; 2.0.6 from 2026-11-27). Installation checks done on 2026-11-19, see below |
 | Web page | Works in the browser (reviewed 2026-11-19) |
@@ -249,7 +249,7 @@ module firmware **0.6.0**, scans **not connected** to any network (connected-sta
   probe keeps its boot marker in the VBATT backup registers (`R_SYSTEM->VBTBKR`).
 - **Pickers (T040)**: one script for both pages, `web_picker.h` (`PICKER_JS`), one raw literal per line (the
   ARM compiler rejects a raw string spanning lines inside a `#define`; the host g++ accepts it). Page sizes:
-  `SETUP_PAGE` 5582 → 9266 bytes, `WEB_PAGE` 21003 → 24934 bytes; flash 45 → 48 % (RAM unchanged, 69 %). Signal
+  `SETUP_PAGE` 5582 → 9266 bytes, `WEB_PAGE` 21003 → 24934 bytes; flash 45 → 48 % (RAM unchanged, 69 % without the 8 KB heap). Signal
   as text glyphs in the option (`▂▃▅▇`, `▁` for a missing bar): an `<option>` holds text only, and `█` renders as
   a white square.
 
@@ -259,10 +259,10 @@ module firmware **0.6.0**, scans **not connected** to any network (connected-sta
   web page as "Recent activity". Lost on reset: accepted, persistence was not worth the complexity.
 - Bounded by count, not by time: on a quiet day it covers much more than one hour; with floating
   inputs on the bench it fills in minutes.
-- Timestamps are uptime seconds (the board has no clock); the client turns them into "x ago".
+- Timestamps are uptime seconds, plus a date once a client has told the board the time (3.0.0, `clock.cpp`).
 - The tick counter is 64-bit, so uptime, door "since" and log ages do not wrap after 497 days
   (covered by the host test). All `millis()` uses in the main loop are differences, safe across its 49-day wrap.
-- Costs about 4 KB of RAM (log, copy and a 4 KB JSON buffer): 34 % → 47 %.
+- Since 3.0.0 each entry has a number and a date (16 bytes each, 1 KB in all) and the answer is sent in parts, without a copy of the log.
 
 ### Security
 

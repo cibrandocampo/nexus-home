@@ -54,3 +54,47 @@ Correct the RAM figures in `NOTES.md` (the 69 % leaves out the 8 KB heap).
 | `devices/garage-iot-controller/firmware/{api.h,api.cpp,http.cpp,push.cpp,garage.h,garage.cpp}` | Modify |
 | `devices/garage-iot-controller/test/{garage_test,push_test,scan_test}.cpp`, `test/run.sh`, `README.md`, `NOTES.md` | Modify |
 | `platform/simulator/sim/`, `platform/simulator/tests/`, `platform/simulator/README.md` | Modify |
+
+## Execution evidence
+**Date**: 2026-12-24
+**Files**:
+- `firmware/api.{h,cpp}`: the answers are written in pieces (`Json`), with dates, `boot_id`, `seq`; `logHeadJson`, `logEntryJson`. `http.cpp`:
+  streamed `/log`. `garage.{h,cpp}`: `State.now`; `recent()` removed. `push.{h,cpp}`: `BODY_MAX`.
+- Host tests: dates and nulls, widest answers; `garage_test.cpp` has its own `recent()`.
+- Simulator: the same fields, hooks `/sim/clock`, `/sim/boot_id`, `/sim/uptime_lag`, tests, contract. README and NOTES of the garage.
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | Firmware | `evidence/T058/build.txt` | pass, links |
+| 2 | Platform and simulator | `evidence/T058/qa.txt` | pass |
+| 3 | End to end | `evidence/T058/e2e.txt` | 51 passed |
+| 4 | Bench board (extra) | `evidence/T058/bench/` | nulls before the time, dates after it; five full logs of 64 entries, 0.73 s each |
+
+### Decisions
+- The widest state takes 632 bytes, so the push body needs 671: its buffer grew to 720 (was 672), not by the 256 planned.
+- Answers are written straight into their buffer: one `snprintf` with every value and five dates took too much of the 1 KB stack.
+- `/sim/uptime_lag` takes the date with it, as lost ticks do on a board; the next request with the time corrects it.
+- The simulator has no `/networks`: the README example is checked against `networksJson` instead.
+- The bench ran a scratch build with a throwaway token, as in T057.
+
+## QA — APPROVED (round 1)
+
+**Date**: 2026-12-24
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | `make build`: host tests, widest answers (state 632 bytes), links (129264 bytes) | `docs/tasks/evidence/T058/qa/build.txt` | PASS |
+| 2 | `make lint` | `docs/tasks/evidence/T058/qa/lint.txt` | PASS |
+| 3 | Backend: 922 passed | `docs/tasks/evidence/T058/qa/backend.txt` | PASS |
+| 4 | Frontend: 449 passed | `docs/tasks/evidence/T058/qa/frontend.txt` | PASS |
+| 5 | Simulator and contract: 186 passed, 99 % coverage | `docs/tasks/evidence/T058/qa/simulator.txt` | PASS |
+| 6 | `make e2e`: 51 passed | `docs/tasks/evidence/T058/qa/e2e.txt` | PASS |
+| 7 | `respondLog()` run on the host from a scratch copy (ASan/UBSan): empty, full and dated log, and entries overwritten while sending. Always valid JSON, no gaps in `seq`, writes within 1024 bytes | `docs/tasks/evidence/T058/qa/stream.txt` | PASS |
+| 8 | 7 mutations of the firmware in a scratch copy: all killed, baseline passes | `docs/tasks/evidence/T058/qa/stream-and-mutations.txt` | PASS |
+
+The bench board was not contacted: its check (Execution evidence, 4) was only read, not repeated.
+
+### Observations        (non-blocking)
+- `respondLog()` has no host test in the repository (`http.cpp` is not compiled for the host); check 7 was a throwaway harness.
+- `api.h`: "Every function returns the length of the whole answer" is not true of `networksJson`, which returns the cut length.
+- `firmware-patterns` still describes `/log` as "recent events with uptime timestamps", without `seq`, `at` or `boot_id`.

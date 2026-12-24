@@ -141,7 +141,7 @@ static void testStamps() {
   CHECK(lastSeq() == 2);  // boot, door_closed
   run(5000);
   lightOn(0);
-  CHECK(newest().at == 0 && state().doorChangedAt == 0 && state().bootedAt == 0);
+  CHECK(newest().at == 0 && state().doorChangedAt == 0 && state().bootedAt == 0 && state().now == 0);
   run(10000);
   const uint32_t rev = state().rev;
   offerTime(T0);  // 15 s after the boot
@@ -156,7 +156,7 @@ static void testStamps() {
   section("events after it are dated as they happen");
   run(20000);
   lightOff();
-  CHECK(newest().at == S0 + 20);
+  CHECK(newest().at == S0 + 20 && state().now == S0 + 20);
   CHECK(doorOpen() == Cmd::Ok);
   CHECK(state().doorChangedAt == S0 + 20);
 
@@ -199,10 +199,8 @@ static void testSeq() {
   for (int i = 0; i < 200; ++i) note(i % 2 ? Event::WifiUp : Event::WifiDown);  // entries 3 to 202
   CHECK(lastSeq() == 202);
   CHECK(!entry(203, e) && !entry(202 - cfg::LOG_SIZE, e));
-  LogEntry all[cfg::LOG_SIZE];
-  CHECK(recent(all, cfg::LOG_SIZE) == cfg::LOG_SIZE);
   for (uint32_t i = 0; i < cfg::LOG_SIZE; ++i)
-    CHECK(entry(202 - i, e) && e.event == all[i].event && e.event == (i % 2 ? Event::WifiDown : Event::WifiUp));
+    CHECK(entry(202 - i, e) && e.event == (i % 2 ? Event::WifiDown : Event::WifiUp));
 }
 
 static void testBootId() {

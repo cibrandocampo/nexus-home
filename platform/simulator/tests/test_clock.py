@@ -127,3 +127,92 @@ def test_a_restart_forgets_the_date(board: Board):
     board.hook("power_cycle")
     board.wait(5)
     assert now(board) is None
+
+
+# ---- in the answers ----
+
+
+def ago(iso: str | None) -> float:
+    """Seconds from a date of the answers to T0."""
+    return (T0 - datetime.fromisoformat(iso)).total_seconds()
+
+
+def test_what_happened_before_the_first_time_is_dated_backwards(board: Board):
+    board.wait(10)
+    board.post("light/on")
+    board.wait(5)
+    tell(board)
+    s = board.state()
+    assert (ago(s["time"]), ago(s["booted_at"]), ago(s["door"]["changed_at"])) == (0, 15, 15)
+    assert ago(s["light"]["off_at"]) == -115
+    log = board.get("log").json()
+    assert (log["boot_id"], ago(log["time"])) == (s["boot_id"], 0)
+    assert [(e["seq"], e["event"], ago(e["at"])) for e in log["events"]] == [
+        (5, "clock_set", 0),
+        (4, "light_on", 5),
+        (3, "wifi_up", 15),
+        (2, "door_closed", 15),
+        (1, "boot", 15),
+    ]
+
+
+def test_dates_already_given_survive_a_correction(board: Board):
+    tell(board)
+    board.wait(10)
+    board.post("door/open")
+    tell(board, 40)  # 30 s ahead
+    s = board.state()
+    assert (ago(s["time"]), ago(s["door"]["changed_at"]), ago(s["booted_at"])) == (-40, -10, 0)
+
+
+def test_a_light_without_a_timer_has_no_date_to_switch_off(board: Board):
+    tell(board)
+    board.post("light/on?duration=0")
+    assert board.state()["light"]["off_at"] is None
+
+
+def test_every_restart_draws_a_boot_id_and_numbers_from_one(board: Board):
+    first = board.state()["boot_id"]
+    assert len(first) == 8 and int(first, 16) >= 0
+    board.wait(60)
+    assert board.state()["boot_id"] == first
+    board.hook("power_cycle")
+    second = board.state()["boot_id"]
+    assert second != first
+    assert [e["seq"] for e in board.events()] == [3, 2, 1]
+    board.hook("boot_id", {"value": "0000000a"})
+    board.hook("power_cycle")
+    assert board.state()["boot_id"] == "0000000a"
+    board.hook("boot_id")
+    board.hook("power_cycle")
+    assert board.state()["boot_id"] == "0000000a"
+    board.hook("power_cycle")
+    assert board.state()["boot_id"] != "0000000a"
+
+
+def test_numbers_go_on_when_the_log_is_full(board: Board):
+    for _ in range(40):
+        board.post("light/toggle")
+        board.post("light/toggle")
+    seqs = [e["seq"] for e in board.events()]
+    assert seqs == list(range(83, 83 - 64, -1))
+
+
+def test_the_clock_hook_moves_only_the_date(board: Board):
+    assert board.hook("clock", {"offset_s": 5}).status_code == 409
+    tell(board)
+    board.wait(100)
+    board.hook("clock", {"offset_s": -30})
+    s = board.state()
+    assert (s["uptime_s"], ago(s["time"])) == (100, -70)
+
+
+def test_the_lag_hook_holds_the_uptime_back_without_a_restart(board: Board):
+    tell(board)
+    board.wait(100)
+    before = board.state()
+    board.hook("uptime_lag", {"seconds": 90})
+    s = board.state()
+    assert (s["uptime_s"], ago(s["time"]), s["boot_id"]) == (10, -10, before["boot_id"])
+    tell(board, 100)  # the next request puts the date right
+    assert ago(board.state()["time"]) == -100

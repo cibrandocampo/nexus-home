@@ -275,9 +275,12 @@ the date from that request.
 ```json
 {
   "rev": 42,
+  "boot_id": "5f0c1a9e",
   "uptime_s": 86400,
-  "door": {"state": "closed", "moving": false, "sensor_closed": true, "close_failed": false, "stopped": "none", "since_s": 3600, "last_source": "api"},
-  "light": {"state": "off", "timed": false, "remaining_s": 0},
+  "time": "2026-12-23T17:00:00Z",
+  "booted_at": "2026-12-22T17:00:00Z",
+  "door": {"state": "closed", "moving": false, "sensor_closed": true, "close_failed": false, "stopped": "none", "since_s": 3600, "changed_at": "2026-12-23T16:00:00Z", "last_source": "api"},
+  "light": {"state": "on", "timed": true, "remaining_s": 90, "off_at": "2026-12-23T17:01:30Z"},
   "night": false,
   "light_level": 512,
   "button": false,
@@ -287,6 +290,10 @@ the date from that request.
 }
 ```
 
+- `boot_id`: drawn at every start of the board. While it is the same, the board has not restarted.
+- **Dates** (`time`, `booted_at`, `door.changed_at`, `light.off_at`) are UTC, and `null` until a client has told the board the time
+  since its last start (see "Time"). The counters (`uptime_s`, `since_s`, `remaining_s`) are always there. `light.off_at` is
+  also `null` when the light has no timer.
 - `door.state`: `closed`, `opening`, `open` or `closing`.
 - `door.close_failed`: `true` when the last close was not confirmed by the sensor (see Behaviour).
 - `door.stopped`: with `door.state` `open`, whether a pulse stopped the door part way and which way it was
@@ -309,13 +316,14 @@ the date from that request.
     {"ssid": "home", "rssi": -58, "secure": true},
     {"ssid": "guests", "rssi": -71, "secure": false}
   ],
-  "age_s": 3
+  "age_s": 3,
+  "scanned_at": "2026-12-23T16:59:57Z"
 }
 ```
 
 - Up to 20 networks, one per name (the best signal of its access points), strongest first. Hidden networks
-  are not listed. `secure` is `false` only for an open network. `age_s` is how old the list is; `null` with an
-  empty list when no scan has succeeded yet.
+  are not listed. `secure` is `false` only for an open network. `age_s` is how old the list is and `scanned_at` its
+  date; both `null` with an empty list when no scan has succeeded yet.
 - **Normal mode**: a request scans unless the last scan is less than 10 s old,
   then it gets that list.
 - **Setup mode** (no token): the board scans once at start-up, before its setup network starts, and a plain
@@ -335,11 +343,11 @@ the date from that request.
 reset or power cut clears them.
 
 ```json
-{"uptime_s": 5400, "events": [
-  {"t": 5310, "event": "light_off", "source": "auto", "reason": "none", "value": 0},
-  {"t": 5210, "event": "door_open", "source": "button", "reason": "travel_end", "value": 0},
-  {"t": 5190, "event": "light_on", "source": "auto", "reason": "none", "value": 120},
-  {"t": 5190, "event": "door_opening", "source": "button", "reason": "command", "value": 0}
+{"boot_id": "5f0c1a9e", "uptime_s": 5400, "time": "2026-12-23T17:00:00Z", "events": [
+  {"seq": 9, "t": 5310, "at": "2026-12-23T16:58:30Z", "event": "light_off", "source": "auto", "reason": "none", "value": 0},
+  {"seq": 8, "t": 5210, "at": "2026-12-23T16:56:50Z", "event": "door_open", "source": "button", "reason": "travel_end", "value": 0},
+  {"seq": 7, "t": 5190, "at": "2026-12-23T16:56:30Z", "event": "light_on", "source": "auto", "reason": "none", "value": 120},
+  {"seq": 6, "t": 5190, "at": "2026-12-23T16:56:30Z", "event": "door_opening", "source": "button", "reason": "command", "value": 0}
 ]}
 ```
 
@@ -347,7 +355,12 @@ Each entry is one step: what changed (`event`), who started it (`source`) and wh
 The web page shows them as "what happened" with the cause below, for example
 "Door opening / Push button or remote · door was closed".
 
+- `seq` numbers the entries of one start of the board from 1, without gaps: with `boot_id` it names an entry for ever, and a
+  jump between two reads tells how many were lost.
 - `t` is the uptime in seconds when the event happened: `uptime_s - t` is how long ago.
+- `at` is its date, given when it happened and never changed later; `null` until the board knows the time (then the earlier ones
+  of the same start get theirs).
+- The answer has no `Content-Length`: it ends when the board closes the connection.
 - `event`: `boot`, `door_closed`, `door_opening`, `door_open`, `door_closing`, `close_failed`, `light_on`,
   `light_off`, `night`, `day`, `button_ignored`, `wifi_up`, `wifi_down`, `watchdog_reset`, `settings_changed`,
   `settings_save_failed`, `wifi_changed`, `wifi_change_failed`, `setup_mode`, `firmware_update_failed` or `clock_set`

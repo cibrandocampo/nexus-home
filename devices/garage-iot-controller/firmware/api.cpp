@@ -1,10 +1,34 @@
 #include "api.h"
+#include "bootid.h"
+#include "clock.h"
 #include "config.h"
+#include <stdarg.h>
 
 namespace api {
 namespace {
 
 const char* b(bool v) { return v ? "true" : "false"; }
+
+// Writes an answer piece by piece straight into its buffer: one snprintf with everything needed too much of
+// the 1 KB stack. `len` counts what the whole text takes, also past the end, as snprintf does.
+struct Json {
+  char*  out;
+  size_t n;
+  size_t len = 0;
+
+  __attribute__((format(printf, 2, 3))) void add(const char* format, ...) {
+    va_list args;
+    va_start(args, format);
+    len += vsnprintf(len < n ? out + len : nullptr, len < n ? n - len : 0, format, args);
+    va_end(args);
+  }
+  void date(uint32_t at) {  // null: the board did not know the date
+    if (!at) return add("null");
+    char text[clk::TEXT];
+    clk::format(text, at);
+    add("\"%s\"", text);
+  }
+};
 
 }  // namespace
 
@@ -21,20 +45,42 @@ size_t esc(char* out, size_t n, const char* s) {
 }
 
 size_t stateJson(char* out, size_t n, const garage::State& s, bool display, const Network& wifi, const Push& push) {
-  const bool moving = s.door == garage::Door::Opening || s.door == garage::Door::Closing;
+  Json o{out, n};
+  o.add("{\"rev\":%lu,\"boot_id\":\"%s\",\"uptime_s\":%lu,\"time\":", (unsigned long)s.rev, bootid::get(), (unsigned long)s.uptimeS);
+  o.date(s.now);
+  o.add(",\"booted_at\":");
+  o.date(s.bootedAt);
+  o.add(",\"door\":{\"state\":\"%s\",\"moving\":%s,\"sensor_closed\":%s,\"close_failed\":%s,\"stopped\":\"%s\",\"since_s\":%lu,",
+        garage::name(s.door), b(s.door == garage::Door::Opening || s.door == garage::Door::Closing), b(s.sensorClosed),
+        b(s.closeFailed), garage::name(s.stopped), (unsigned long)s.doorSinceS);
+  o.add("\"changed_at\":");
+  o.date(s.doorChangedAt);
+  o.add(",\"last_source\":\"%s\"},\"light\":{\"state\":\"%s\",\"timed\":%s,\"remaining_s\":%lu,\"off_at\":", garage::name(s.doorSource),
+        s.light ? "on" : "off", b(s.lightTimed), (unsigned long)s.lightRemainingS);
+  o.date(s.now && s.lightTimed ? s.now + s.lightRemainingS : 0);
+  o.add("},\"night\":%s,\"light_level\":%u,\"button\":%s,\"display\":%s,", b(s.night), (unsigned)s.lightLevel, b(s.button), b(display));
   char ssid[2 * sizeof settings::Data::ssid];
   esc(ssid, sizeof ssid, wifi.ssid);
-  return snprintf(out, n,
-                  "{\"rev\":%lu,\"uptime_s\":%lu,"
-                  "\"door\":{\"state\":\"%s\",\"moving\":%s,\"sensor_closed\":%s,\"close_failed\":%s,\"stopped\":\"%s\",\"since_s\":%lu,\"last_source\":\"%s\"},"
-                  "\"light\":{\"state\":\"%s\",\"timed\":%s,\"remaining_s\":%lu},"
-                  "\"night\":%s,\"light_level\":%u,\"button\":%s,\"display\":%s,"
-                  "\"wifi\":{\"ip\":\"%s\",\"rssi\":%d,\"ssid\":\"%s\"},"
-                  "\"push\":{\"state\":\"%s\",\"fails\":%lu}}",
-                  (unsigned long)s.rev, (unsigned long)s.uptimeS, garage::name(s.door), b(moving), b(s.sensorClosed), b(s.closeFailed), garage::name(s.stopped),
-                  (unsigned long)s.doorSinceS, garage::name(s.doorSource), s.light ? "on" : "off", b(s.lightTimed),
-                  (unsigned long)s.lightRemainingS, b(s.night), (unsigned)s.lightLevel, b(s.button), b(display), wifi.ip, wifi.rssi, ssid,
-                  push.state, (unsigned long)push.fails);
+  o.add("\"wifi\":{\"ip\":\"%s\",\"rssi\":%d,\"ssid\":\"%s\"},", wifi.ip, wifi.rssi, ssid);
+  o.add("\"push\":{\"state\":\"%s\",\"fails\":%lu}}", push.state, (unsigned long)push.fails);
+  return o.len;
+}
+
+size_t logEntryJson(char* out, size_t n, uint32_t seq, const garage::LogEntry& e) {
+  Json o{out, n};
+  o.add("{\"seq\":%lu,\"t\":%lu,\"at\":", (unsigned long)seq, (unsigned long)e.t);
+  o.date(e.at);
+  o.add(",\"event\":\"%s\",\"source\":\"%s\",\"reason\":\"%s\",\"value\":%lu}", garage::name(e.event), garage::name(e.source),
+        garage::name(e.reason), (unsigned long)e.value);
+  return o.len;
+}
+
+size_t logHeadJson(char* out, size_t n, const garage::State& s) {
+  Json o{out, n};
+  o.add("{\"boot_id\":\"%s\",\"uptime_s\":%lu,\"time\":", bootid::get(), (unsigned long)s.uptimeS);
+  o.date(s.now);
+  o.add(",\"events\":[");
+  return o.len;
 }
 
 size_t infoJson(char* out, size_t n, const Info& i) {
@@ -58,18 +104,20 @@ size_t infoJson(char* out, size_t n, const Info& i) {
                   i.id, name, i.mode, FW_VERSION, i.modemFw, i.resetReason, i.mac, i.id, b(i.auth));
 }
 
-size_t networksJson(char* out, size_t n, const scan::Table& t, uint32_t now) {
-  size_t k = snprintf(out, n, "{\"networks\":[");
-  for (uint8_t i = 0; i < t.count && k < n; ++i) {
+size_t networksJson(char* out, size_t n, const scan::Table& t, uint32_t now, uint32_t date) {
+  Json o{out, n};
+  o.add("{\"networks\":[");
+  for (uint8_t i = 0; i < t.count; ++i) {
     char ssid[6 * sizeof t.nets[i].ssid + 8];  // every byte may become \u00XX
     esc(ssid, sizeof ssid, t.nets[i].ssid);
-    k += snprintf(out + k, n - k, "%s{\"ssid\":\"%s\",\"rssi\":%d,\"secure\":%s}", i ? "," : "", ssid,
-                  t.nets[i].rssi, b(t.nets[i].secure));
+    o.add("%s{\"ssid\":\"%s\",\"rssi\":%d,\"secure\":%s}", i ? "," : "", ssid, t.nets[i].rssi, b(t.nets[i].secure));
   }
-  if (k >= n) return n ? n - 1 : 0;
-  if (t.valid) k += snprintf(out + k, n - k, "],\"age_s\":%lu}", (unsigned long)((now - t.at) / 1000));
-  else k += snprintf(out + k, n - k, "],\"age_s\":null}");
-  return k < n ? k : n - 1;
+  const uint32_t age = (now - t.at) / 1000;
+  if (t.valid) o.add("],\"age_s\":%lu,\"scanned_at\":", (unsigned long)age);
+  else o.add("],\"age_s\":null,\"scanned_at\":");
+  o.date(t.valid && date ? date - age : 0);
+  o.add("}");
+  return o.len < n ? o.len : n - 1;  // cut at the end of the buffer, never past it
 }
 
 bool settingsDiff(const settings::Data& a, const settings::Data& b) {

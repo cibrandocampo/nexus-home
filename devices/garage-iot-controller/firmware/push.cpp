@@ -25,7 +25,7 @@ WiFiClient client;
 // The whole request, built in one buffer and sent with one write (each write is a modem command that
 // may wait up to 10 s). The body is written first, after room for the headers, then moved up to them.
 constexpr size_t HEAD_MAX = 352;  // request line (path < 96), Host, Authorization (token < 65) and the rest
-char req[1024];
+char req[HEAD_MAX + BODY_MAX];
 
 const char* name(State s) { return s == State::Ok ? "ok" : s == State::Failing ? "failing" : "off"; }
 

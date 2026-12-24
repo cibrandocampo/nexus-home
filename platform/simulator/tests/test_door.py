@@ -12,6 +12,7 @@ def test_boot_reads_the_door_from_the_sensor_and_logs_it(board: Board):
         "close_failed": False,
         "stopped": "none",
         "since_s": 0,
+        "changed_at": None,
         "last_source": "none",
     }
     assert [e["event"] for e in board.events()] == ["wifi_up", "door_closed", "boot"]
@@ -30,7 +31,9 @@ def test_open_runs_for_the_travel_time_then_reports_open(board: Board):
     assert s["door"]["state"] == "open"
     assert s["door"]["last_source"] == "api"
     assert board.events()[0] == {
+        "seq": 5,
         "t": 20,
+        "at": None,
         "event": "door_open",
         "source": "api",
         "reason": "travel_end",

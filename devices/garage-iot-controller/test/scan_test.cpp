@@ -275,17 +275,17 @@ static void decisions() {
 static void json() {
   static char out[7168];
   scan::Table t = empty();
-  size_t n = api::networksJson(out, sizeof out, t, 1000);
-  CHECK(std::string(out, n) == "{\"networks\":[],\"age_s\":null}");
+  size_t n = api::networksJson(out, sizeof out, t, 1000, 0);
+  CHECK(std::string(out, n) == "{\"networks\":[],\"age_s\":null,\"scanned_at\":null}");
 
   scan::line(t, "q\"b\\s | 02:00:00:00:00:01 | -50 | 6 | WPA2");
   scan::line(t, "tab\there | 02:00:00:00:00:02 | -60 | 6 | open");
   t.valid = true;
   t.at = 1000;
-  n = api::networksJson(out, sizeof out, t, 4500);
+  n = api::networksJson(out, sizeof out, t, 4500, 1798045200);
   CHECK(std::string(out, n) ==
         "{\"networks\":[{\"ssid\":\"q\\\"b\\\\s\",\"rssi\":-50,\"secure\":true},"
-        "{\"ssid\":\"tab\\u0009here\",\"rssi\":-60,\"secure\":false}],\"age_s\":3}");
+        "{\"ssid\":\"tab\\u0009here\",\"rssi\":-60,\"secure\":false}],\"age_s\":3,\"scanned_at\":\"2026-12-23T16:59:57Z\"}");
 
   scan::Table worst = empty();  // 20 SSIDs of 32 quotes (each written as \"), the largest answer
   for (int i = 0; i < 20; ++i) {
@@ -295,25 +295,25 @@ static void json() {
   }
   worst.valid = true;
   CHECK(worst.count == 20);
-  n = api::networksJson(out, sizeof out, worst, 0);
+  n = api::networksJson(out, sizeof out, worst, 0, 4102444799u);
   CHECK(n < sizeof out && out[n - 1] == '}');
-  CHECK(std::string(out, n).find("\"age_s\":0}") != std::string::npos);
+  CHECK(std::string(out, n).find("\"age_s\":0,\"scanned_at\":\"2099-12-31T23:59:59Z\"}") != std::string::npos);
   size_t entries = 0;
   for (size_t p = 0; (p = std::string(out, n).find("\"rssi\":", p)) != std::string::npos; ++p) ++entries;
   CHECK(entries == 20);
 
   char small[40];  // does not fit: cut at the end of the buffer, NUL inside it
   memset(small, 'x', sizeof small);
-  n = api::networksJson(small, sizeof small, t, 4500);
+  n = api::networksJson(small, sizeof small, t, 4500, 0);
   CHECK(n == sizeof small - 1 && small[n] == 0);
   char tiny[16];  // not even the networks fit, and the closing part neither
   scan::Table one = empty();
   scan::line(one, "abcd | 02:00:00:00:00:01 | -50 | 6 | WPA2");
   one.valid = true;
-  n = api::networksJson(tiny, sizeof tiny, one, 0);
+  n = api::networksJson(tiny, sizeof tiny, one, 0, 0);
   CHECK(n == sizeof tiny - 1 && tiny[n] == 0);
   char edge[64];  // the networks fit, the closing ",\"age_s\":…}" does not
-  n = api::networksJson(edge, sizeof edge, one, 0);
+  n = api::networksJson(edge, sizeof edge, one, 0, 0);
   CHECK(n == sizeof edge - 1 && edge[n] == 0);
 }
 

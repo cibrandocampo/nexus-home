@@ -23,6 +23,11 @@ def parse(text: str) -> int | None:
     return int(at.replace(microsecond=0).timestamp()) * 1000 + at.microsecond // 1000
 
 
+def text(at: int | None) -> str | None:
+    """A date as the answers carry it; None (JSON null) while the board does not know it."""
+    return None if at is None else datetime.fromtimestamp(at, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 class Clock:
     def __init__(self) -> None:
         self.offset: int | None = None  # milliseconds since 1970 at the boot

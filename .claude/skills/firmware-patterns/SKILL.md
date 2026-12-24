@@ -44,7 +44,8 @@ NOTES.md    status, decisions with reasons, open items
   `POST /settings`. POST also rejects a foreign `Origin`.
 - **Time**: boards have no clock and no NTP. A request with the token may carry `Nexus-Time: 2026-12-23T17:00:00.123Z`; see the garage's
   `clock.cpp` for the rules to accept it.
-- `GET /log`: recent events with uptime timestamps.
+- `GET /log`: recent events, numbered (`seq`) within one start of the board (`boot_id`), with the uptime and the UTC date (`at`,
+  null until a client has told the board the time).
 - Changing the contract is a platform-visible change: update the device README, bump the version,
   and the platform's simulator/contract tests in the same plan.
 

@@ -26,9 +26,9 @@ WiFiServer server(80);
 WiFiClient cli;
 bool       active = false;
 uint32_t   startedAt = 0, lastAccept = 0;
-char       req[1024];
+char       req[1152];
 size_t     reqLen = 0;
-char       body[7168];  // sized for the event log (64 entries of up to ~105 bytes)
+char       body[7168];  // its largest answer is the network list
 char       tx[1280];
 const char* headers = req;  // where the header search starts
 // Actions that must wait until the answer has been sent.
@@ -54,13 +54,14 @@ const char* reason(int code) {
   }
 }
 
-void sendAll(const char* p, size_t n) {
+bool sendAll(const char* p, size_t n) {
   while (n) {
     const size_t c = n > CHUNK ? CHUNK : n;
-    if (cli.write((const uint8_t*)p, c) != c) return;
+    if (cli.write((const uint8_t*)p, c) != c) return false;
     p += c;
     n -= c;
   }
+  return true;
 }
 
 void respond(int code, const char* type, const char* data, size_t len) {
@@ -102,17 +103,28 @@ void respondResult(const char* result) {
   respondJson(200, n);
 }
 
+// Entry by entry, in writes of up to CHUNK. Without Content-Length: the end of the connection ends the answer,
+// and one cut halfway is not valid JSON.
 void respondLog() {
-  size_t n = snprintf(body, sizeof body, "{\"uptime_s\":%lu,\"events\":[", (unsigned long)garage::state().uptimeS);
+  size_t n = snprintf(body, CHUNK, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n");
+  n += api::logHeadJson(body + n, CHUNK - n, garage::state());
   const uint32_t newest = garage::lastSeq();
   garage::LogEntry e;
-  for (uint32_t seq = newest; garage::entry(seq, e) && n + 128 < sizeof body; --seq) {
-    n += snprintf(body + n, sizeof body - n, "%s{\"t\":%lu,\"event\":\"%s\",\"source\":\"%s\",\"reason\":\"%s\",\"value\":%lu}",
-                  seq != newest ? "," : "", (unsigned long)e.t, garage::name(e.event), garage::name(e.source), garage::name(e.reason),
-                  (unsigned long)e.value);
+  for (uint32_t seq = newest; garage::entry(seq, e); --seq) {  // stops at one overwritten meanwhile
+    if (n + api::LOG_PART > CHUNK) {
+      if (!sendAll(body, n)) return;
+      n = 0;
+    }
+    if (seq != newest) body[n++] = ',';
+    n += api::logEntryJson(body + n, CHUNK - n, seq, e);
   }
-  n += snprintf(body + n, sizeof body - n, "]}");
-  respondJson(200, n);
+  if (n + 2 > CHUNK) {
+    if (!sendAll(body, n)) return;
+    n = 0;
+  }
+  body[n++] = ']';
+  body[n++] = '}';
+  sendAll(body, n);
 }
 
 const char* modeName() {
@@ -413,7 +425,7 @@ void handle(char* headEnd, const char* payload) {
   if (!strcmp(path, "networks")) {  // both modes: the network pickers of the setup page and Settings
     if (!get) return respondError(405, "method_not_allowed", "Use GET");
     const scan::Table& t = scan::get(millis(), setup, scan::scanAsked(query));  // may scan: the board answers nothing meanwhile
-    return respondJson(200, api::networksJson(body, sizeof body, t, millis()));
+    return respondJson(200, api::networksJson(body, sizeof body, t, millis(), garage::state().now));
   }
   if (setup) {  // only the setup page works in setup mode
     if (!post) return respondError(405, "method_not_allowed", "Use POST");

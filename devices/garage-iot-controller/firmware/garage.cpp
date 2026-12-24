@@ -334,6 +334,7 @@ State state() {
   o.doorSinceS = (uint32_t)((s.ticks - s.doorSince) / TICK_HZ);
   o.doorChangedAt = s.doorChangedAt;
   o.bootedAt = s.bootedAt;
+  o.now = clk::at(s.ticks);
   o.sensorClosed = s.closed.state;
   o.closeFailed = s.closeFailed;
   o.relayPulse = s.pulseTicks > 0;
@@ -380,13 +381,6 @@ void testLightLevel(uint16_t level) {
 uint32_t rev() {
   Lock l;
   return s.rev;
-}
-
-size_t recent(LogEntry* out, size_t max) {
-  Lock l;
-  const size_t n = logCount < max ? logCount : max;
-  for (size_t i = 0; i < n; ++i) out[i] = logBuf[(logHead + cfg::LOG_SIZE - 1 - i) % cfg::LOG_SIZE];
-  return n;
 }
 
 uint32_t lastSeq() {

@@ -193,6 +193,14 @@ def make_app(device: Device, hooks: bool = True, background: bool = True) -> Sta
             device.fail_next_firmware = str(body.get("code", "download_failed"))
         elif name == "power_cycle":
             device.power_cycle()
+        elif name == "clock":  # only the date: the uptime goes on as it was
+            if g.clock.offset is None:
+                return error(409, "no_time", "The board has no date to move yet")
+            g.clock.offset += int(float(body.get("offset_s", 0)) * 1000)
+        elif name == "boot_id":
+            g.next_boot_id = str(body["value"]) if "value" in body else g.boot_id
+        elif name == "uptime_lag":  # ticks lost, as on 2026-12-23: the uptime falls behind
+            g.alive_s = max(0.0, g.alive_s - float(body.get("seconds", 0)))
         elif name == "push_pause":
             device.pusher.paused = True
         elif name == "push_resume":
