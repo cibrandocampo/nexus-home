@@ -42,6 +42,24 @@ describe('dashboard', () => {
     }
   });
 
+  it('marks the devices that need something done', async () => {
+    server.use(withSession());
+    showDevices(
+      makeDevice({ token_refused: true, firmware_outdated: true }),
+      makeDevice({ id: 2, name: 'Shed', firmware_outdated: true }),
+      makeDevice({ id: 3, name: 'Gate' }),
+    );
+    renderWithProviders(<AppRoutes />);
+
+    const garage = await card();
+    const both = [garage.getByText('Token refused'), garage.getByText('Update needed')];
+    expect(both[0].compareDocumentPosition(both[1])).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    const shed = await card('Shed');
+    expect(shed.getByText('Update needed')).toBeInTheDocument();
+    expect(shed.queryByText('Token refused')).not.toBeInTheDocument();
+    expect((await card('Gate')).queryByText(/refused|needed/)).not.toBeInTheDocument();
+  });
+
   it('asks before moving the door and sends nothing on cancel', async () => {
     let sent = 0;
     server.use(

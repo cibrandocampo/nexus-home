@@ -162,7 +162,7 @@ export function FirmwareSection({ device }) {
         <Loader aria-label={t('common.loading')} />
       )}
       {firmware.error && !isConnectionProblem(firmware.error) && (
-        <DeviceErrorAlert error={firmware.error} />
+        <DeviceErrorAlert error={firmware.error} focused={false} />
       )}
       {data && (
         <>
