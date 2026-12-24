@@ -9,8 +9,8 @@ from app.core import ratelimit
 from app.core.config import Settings, get_settings
 from app.core.db import get_sessionmaker
 from app.core.security import create_access_token
-from app.devices import updating
-from app.devices.bus import UpdateFinished, UpdateStarted, bus
+from app.devices import poller, updating
+from app.devices.bus import Rebooted, UpdateFinished, UpdateStarted, bus
 from app.devices.crypto import encrypt_token
 from app.devices.history import collect
 from app.devices.models import Device
@@ -18,7 +18,7 @@ from app.devices.poller import DevicePoller
 from app.firmware import download, store, updates
 from app.firmware.models import FirmwareFile, FirmwareUpdate, Source
 from app.users.models import Role
-from tests.fakeboard import ENTITIES, garage_state
+from tests.fakeboard import BOOT, BOOT_2, ENTITIES, garage_state
 from tests.helpers import auth
 
 OTA = (Path(__file__).parent / "fixtures" / "firmware" / "synthetic.ota").read_bytes()
@@ -50,6 +50,7 @@ async def device(db, lan):
         entities=ENTITIES,
         state=garage_state(rev=1),
         rev=1,
+        boot_id=BOOT,
         online=True,
         uptime_s=100,
     )
@@ -216,6 +217,18 @@ async def test_an_update_installs_the_version_and_follows_the_board(
     assert after["last_update"]["by"] == {"id": user.id, "name": "Ada"}
 
 
+async def test_the_board_is_read_as_soon_as_its_update_ends(
+    client, board, catalogue, admin, monkeypatch
+):
+    woken = []
+    monkeypatch.setattr(poller, "wake", lambda pk: woken.append((pk, updating.is_updating(pk))))
+
+    response = await install(client, admin[1])
+    await finished(response.json()["id"])
+
+    assert woken == [(1, False)]  # once it is free: a claimed device is not read
+
+
 async def test_a_test_version_or_an_upload_can_be_installed_on_purpose(
     client, board, catalogue, admin
 ):
@@ -225,6 +238,7 @@ async def test_a_test_version_or_an_upload_can_be_installed_on_purpose(
     assert response.json()["source"] == "upload"
     assert (await finished(response.json()["id"])).result == "ok"
 
+    board.boot_after = "0000000c"
     downgrade = await install(client, headers, "2.0.5")  # older: allowed (the UI warns)
     assert (await finished(downgrade.json()["id"])).result == "ok"
     assert (await stored_device()).sw_version == "2.0.5"
@@ -310,6 +324,20 @@ async def test_back_on_another_version(client, board, catalogue, admin):
 
     assert (await finished(response.json()["id"])).result == "wrong_version"
     assert (await stored_device()).sw_version == "2.0.5"  # what it runs
+
+
+async def test_another_board_takes_the_address_without_a_failed_request(
+    client, board, catalogue, admin
+):
+    _, headers = admin
+    board.ignore_firmware = True  # never silent: nothing makes the client ask again who it is
+
+    response = await install(client, headers)
+    board.device_id = "garage-ffffff"
+    board.state = {**board.state, "boot_id": BOOT_2}
+
+    assert (await finished(response.json()["id"])).result == "failed:device_mismatch"
+    assert (await stored_device()).sw_version == "2.0.6"
 
 
 async def test_another_board_answers_after_the_restart(client, board, catalogue, admin):
@@ -421,7 +449,7 @@ async def test_while_it_updates_the_device_is_left_alone(client, board, catalogu
     assert (await stored_device()).online is True
     await finished(started["id"])
     # Only the update's own watcher reached the board meanwhile.
-    assert all(r.url.path == "/api/v1/state" for r in board.requests[requests:])
+    assert {r.url.path for r in board.requests[requests:]} <= {"/api/v1/health", "/api/v1/state"}
 
 
 async def test_updates_are_rate_limited(client, board, catalogue, admin, monkeypatch):
@@ -565,22 +593,63 @@ async def test_a_poll_racing_the_claim_is_skipped_not_failed(device, board, monk
     assert (await stored_device()).online is True
 
 
-async def test_a_restart_is_seen_by_an_uptime_below_the_last_one_read(
-    client, board, catalogue, admin
-):
-    """A board whose clock runs fast (the simulators at SIM_SPEED 10) is back with an uptime above
-    the time since the request, but below the uptime read before it (100 s)."""
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        (None, BOOT),  # 2.2.0 → 3.0.0
+        (BOOT, BOOT_2),  # 3.0.0 → 3.0.x
+        (BOOT, None),  # 3.0.0 → 2.2.0
+    ],
+)
+async def test_the_board_is_back_when_it_runs_again(client, board, catalogue, admin, before, after):
     _, headers = admin
-    board.boot_uptime = 50
+    board.state, board.boot_after = garage_state(rev=1, boot=before), after
+    await DevicePoller(1).poll_once()
 
     response = await install(client, headers)
 
     assert (await finished(response.json()["id"])).result == "ok"
+    assert (await stored_device()).sw_version == "2.0.7"
+    events = bus.subscribe()
+    await DevicePoller(1).poll_once()  # the restart, for everybody else
+    assert Rebooted(1) in [events.get_nowait() for _ in range(events.qsize())]
 
 
-async def test_an_uptime_above_both_is_not_a_restart(client, board, catalogue, admin):
+async def test_the_same_run_is_not_back_whatever_its_uptime(client, board, catalogue, admin):
     _, headers = admin
-    board.boot_uptime = 500
+    board.boot_after = BOOT
+
+    response = await install(client, headers)
+
+    assert (await finished(response.json()["id"])).result == "timeout"
+
+
+@pytest.mark.parametrize(
+    ("status", "result"), [(None, "failed:no_answer"), (500, "failed:internal")]
+)
+async def test_nothing_is_sent_when_the_state_cannot_be_read_before(
+    client, board, catalogue, admin, status, result
+):
+    _, headers = admin
+    if status is None:
+        board.unreachable = True
+    else:
+        board.failures["state"] = (status, "internal")
+
+    response = await install(client, headers)
+
+    assert (response.status_code, response.json()["result"]) == (202, result)
+    assert board.firmware_urls == []
+    assert not updating.is_updating(1)
+
+
+async def test_the_run_before_the_update_is_the_one_read_not_the_stored_one(
+    client, board, catalogue, admin
+):
+    """It restarted since the last poll: that is not the restart of the update."""
+    _, headers = admin
+    board.state = garage_state(rev=1, boot="0000000c")
+    board.ignore_firmware = True
 
     response = await install(client, headers)
 

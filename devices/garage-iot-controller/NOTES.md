@@ -1,6 +1,6 @@
 # Garage IoT Controller v2: working notes
 
-Last updated: 2026-11-16.
+Last updated: 2026-12-24.
 
 Living document with the status, decisions and open items of the rewrite.
 Usage documentation (pins, API, build) is in [README.md](README.md).
@@ -17,7 +17,7 @@ Rewrite the garage controller from scratch (Arduino UNO R4 WiFi, door + light bu
 
 | What | Status |
 |------|--------|
-| New firmware in `firmware/` | 2.2.0: lists the WiFi networks it sees (`GET /api/v1/networks`, for the network pickers). Builds for `arduino:renesas_uno:unor4wifi` (48 % flash, 69 % RAM). 2.1.0 (state push) checked on the bench board on 2026-12-15, see "State push"; 2.2.0 on 2026-12-18, see "WiFi scan" |
+| New firmware in `firmware/` | 3.0.0 (not released yet): token on every endpoint, `/health`, real dates, see "Time and dates". 2.2.0: lists the WiFi networks it sees (`GET /api/v1/networks`, for the network pickers). Builds for `arduino:renesas_uno:unor4wifi` (48 % flash, 69 % RAM without the fixed 8 KB heap: with it and the 1 KB stack, about 98 %). 2.1.0 (state push) checked on the bench board on 2026-12-15, see "State push"; 2.2.0 on 2026-12-18, see "WiFi scan" |
 | Host test of the logic (`test/run.sh`) | **Passes** |
 | Garage board | In production since 2026-11-17 (`garage-3562d4`, 10.1.3.103, modem_fw 0.6.0, RSSI -77 to -83 dBm); runs 2.1.0 since 2026-12-18 (network update with `make update`; 2.0.6 from 2026-11-27). Installation checks done on 2026-11-19, see below |
 | Web page | Works in the browser (reviewed 2026-11-19) |
@@ -207,6 +207,30 @@ the firmware misbehaves, stay on v2 and fix it: the wiring is already the new on
   the board counts a failure and retries with the current state, the same `rev` or a newer one, which
   the platform's `rev` rule takes as a repeat or a change.
 
+### Time and dates (3.0.0)
+
+Plan: `docs/plans/board-time.md`. Why: on 2026-12-23 the production board stopped updating in the platform after the server's nightly
+outage. The board's uptime runs about 0.11 % slow, the platform compared it with its own clock, and took a board 25-60 s behind for
+an old answer, for good.
+
+- **The board stamps, its clients say the time.** An event read hours later keeps the date it happened. No NTP: the board asks nobody;
+  any request with the token may bring `Nexus-Time` (the platform always, the board's own page with the browser's time).
+- **No source, no date**: `null`, never a made-up one. What happened before the first time is dated backwards from the uptime.
+- **Ahead at once, behind only when two agree** (`clock.cpp`): a request can arrive late, never early.
+- **`boot_id` and `seq`**: a random number per start and a counter per event. Clients order and tell repeated events apart with them, not
+  with clocks. The page shows only how long ago things happened, from the uptime.
+- **Every endpoint needs the token, `/health` apart** (user decision): so any time that arrives is from someone trusted.
+- **Bench board (2026-12-24, T064**, evidence in `docs/tasks/evidence/T064/bench/`), with the platform in the dev stack:
+  - 2.2.0 → 3.0.0 from the platform in 32 s, settings kept; `make update` 3.0.0 → 3.0.0 too; `make smoke` as expected.
+  - Three restarts: three `boot_id`, each event once in the platform, with the board's dates. The counter build gives consecutive ids.
+  - Platform stopped 30 min with commands meanwhile: on return the state was right at once, and the 10 events had their real times (0.7 s apart at most).
+  - Restarted with nobody telling the time: `null` everywhere. One header 5 s late changes nothing, two do, a right one restores it.
+  - Load: 5 min of commands, reads and pages through the platform, 312 requests with one connection reset by the board, cause not found; none
+    in the 160 of a repeat nor in the 684 of T065. No restart, no 5xx; 40 full logs of 40 read whole.
+  - A scan takes 7.4 s here in 2.2.0 and in 3.0.0 alike (6.7 s on 2026-12-18): it depends on the networks around.
+  - Not checked, it needs hands on the board: a power cut, and `/health` in setup mode.
+- **RAM**: 4 bytes more per log entry (16 in all, 1 KB for the log). `/log` is written in parts instead of being built whole.
+
 ### WiFi scan (probe, 2026-12-18)
 
 Bench board, `test/bench/scan_probe/scan_probe.ino` (T038, raw log in `docs/tasks/evidence/T038/probe.log`),
@@ -249,7 +273,7 @@ module firmware **0.6.0**, scans **not connected** to any network (connected-sta
   probe keeps its boot marker in the VBATT backup registers (`R_SYSTEM->VBTBKR`).
 - **Pickers (T040)**: one script for both pages, `web_picker.h` (`PICKER_JS`), one raw literal per line (the
   ARM compiler rejects a raw string spanning lines inside a `#define`; the host g++ accepts it). Page sizes:
-  `SETUP_PAGE` 5582 → 9266 bytes, `WEB_PAGE` 21003 → 24934 bytes; flash 45 → 48 % (RAM unchanged, 69 %). Signal
+  `SETUP_PAGE` 5582 → 9266 bytes, `WEB_PAGE` 21003 → 24934 bytes; flash 45 → 48 % (RAM unchanged, 69 % without the 8 KB heap). Signal
   as text glyphs in the option (`▂▃▅▇`, `▁` for a missing bar): an `<option>` holds text only, and `█` renders as
   a white square.
 
@@ -259,16 +283,28 @@ module firmware **0.6.0**, scans **not connected** to any network (connected-sta
   web page as "Recent activity". Lost on reset: accepted, persistence was not worth the complexity.
 - Bounded by count, not by time: on a quiet day it covers much more than one hour; with floating
   inputs on the bench it fills in minutes.
-- Timestamps are uptime seconds (the board has no clock); the client turns them into "x ago".
+- Timestamps are uptime seconds, plus a date once a client has told the board the time (3.0.0, `clock.cpp`).
 - The tick counter is 64-bit, so uptime, door "since" and log ages do not wrap after 497 days
   (covered by the host test). All `millis()` uses in the main loop are differences, safe across its 49-day wrap.
-- Costs about 4 KB of RAM (log, copy and a 4 KB JSON buffer): 34 % → 47 %.
+- Since 3.0.0 each entry has a number and a date (16 bytes each, 1 KB in all) and the answer is sent in parts, without a copy of the log.
+
+### RAM
+
+32 KB: static data, then the core's fixed 8 KB heap, a free gap, and the core's 1 KB main stack at the top. `tools/build.sh` prints
+the gap in every build and fails under 2 KB.
+
+- 3.0.0 has 5960 bytes free (840 before the last task of the plan, 576 in 2.2.0). `/networks` is sent in parts, as `/log` is, so
+  `http.cpp`'s `body` went from 7168 to 2048 bytes. Its widest answers are `/info` (889) and the state and settings (about 640): host tests hold it.
+- **The main stack needs more than its 1 KB**: 1700 bytes at start-up (WiFi) and 2232 at most when saving the settings, measured on the bench
+  board on 2026-12-24 by painting the RAM under it (5 min of load, network scans and pushes included). It grows into the gap, which is why the gap
+  matters beyond the next feature. In 2.2.0 it reached the top of the heap, which the board never fills (4.6 of its 8 KB), so nothing broke.
+- So: no large local buffers, and no copies of `settings::Data` (about 300 bytes each) without need.
 
 ### Security
 
-- Token from the stored settings required on POST and on `GET /settings`.
+- Token from the stored settings required on every request except `GET /health`.
 - POSTs whose `Origin` differs from `Host` are rejected (another web site open in a LAN browser cannot open the door).
-- GETs are open. Everything is plain HTTP.
+- Every request needs the token, reads included, except `GET /health` (user decision 2026-12-24, 3.0.0). Everything is plain HTTP.
 
 ### Language
 

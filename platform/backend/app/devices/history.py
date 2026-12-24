@@ -1,9 +1,9 @@
-"""Event history: the boards' logs, collected once, with absolute times.
+"""Event history: the boards' logs, collected once, with the dates the boards gave them.
 
-A board keeps its last 64 events in RAM with `t` in seconds since its boot, newest first, and loses
-them on a restart. The collector reads `GET /log` when the poller publishes a change (and at least
-every LOG_READ_EVERY_S per online device), keeps one `DeviceBoot` per run of the board, and stores
-the entries it has not stored yet: the fetched log overlaps the tail of what is stored.
+A board keeps its last 64 events in RAM, newest first, numbered (`seq`) from 1 at each start and
+dated by itself (`at`), and loses them on a restart. The collector reads `GET /log` when the poller
+publishes a change (and at least every LOG_READ_EVERY_S per online device) and stores the entries
+after the last one it has of that run of the board (`DeviceBoot.last_seq`).
 """
 
 import asyncio
@@ -12,7 +12,7 @@ import logging
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, NamedTuple
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,26 +21,34 @@ from app.core.config import get_settings
 from app.core.db import get_sessionmaker
 from app.core.errors import AppError
 from app.core.types import MAX_DB_INT
+from app.devices import poller
 from app.devices.bus import Rebooted, StateChanged, bus
 from app.devices.client import DeviceError
 from app.devices.commands import attribute
-from app.devices.models import Device, DeviceBoot, DeviceEvent
+from app.devices.models import Device, DeviceEvent
 from app.devices.service import client_for
+from app.devices.state import board_date, boot_id, newest_boot
 
 log = logging.getLogger(__name__)
 
 LOG_SIZE = 64  # entries a garage board keeps
-BOOT_SLACK_S = 10  # read time - uptime moves by a request's latency, not by this much
-DRIFT = 0.001  # …plus the board's clock drift over the time since the last read (generous)
-
-Entry = tuple[int, str, str, str, int]  # t, event, source, reason, value
 UINT32_MAX = 2**32 - 1
 NAME = re.compile(r"^[a-z0-9_]{1,32}\Z")
 
 
+class Entry(NamedTuple):
+    seq: int
+    t: int
+    at: datetime | None  # None: the board did not know the date yet
+    event: str
+    source: str
+    reason: str
+    value: int
+
+
 @dataclass
 class Log:
-    uptime_s: int
+    boot_id: str
     entries: list[Entry]  # oldest first
 
 
@@ -50,98 +58,63 @@ def _count(value: object, maximum: int) -> bool:
 
 def parse_log(answer: dict[str, Any]) -> Log:
     """The `/log` answer, oldest first; malformed entries are skipped."""
-    uptime = answer.get("uptime_s")
-    events = answer.get("events")
-    if not _count(uptime, MAX_DB_INT) or not isinstance(events, list):
+    boot, events = boot_id(answer), answer.get("events")
+    if boot is None or not isinstance(events, list):
         raise DeviceError(200, "device_bad_answer", "Not a /log answer")
     entries = []
     for e in reversed(events):
         if not isinstance(e, dict):
             continue
-        entry = (e.get("t"), e.get("event"), e.get("source"), e.get("reason"), e.get("value"))
-        types = (int, str, str, str, int)
-        if all(
-            isinstance(v, k) and not isinstance(v, bool) for v, k in zip(entry, types, strict=True)
-        ):
-            t, event, source, reason, value = entry
-            # The board sends uint32 values; a t after the uptime would sit after the read itself.
-            if not (_count(t, uptime) and _count(value, UINT32_MAX)):
-                continue
-            # Names are firmware identifiers (`door_opening`, `api`): anything else, a NUL or a lone
-            # surrogate included, would not even go into the database.
-            if not all(NAME.match(n) for n in (event, source, reason)):
-                continue
-            entries.append((t, event[:32], source[:16], reason[:32], value))
-    return Log(uptime, entries)
+        seq, t, value, at = e.get("seq"), e.get("t"), e.get("value"), board_date(e.get("at"))
+        # `t` is not compared with the board's uptime: a counter that fell behind loses no event.
+        if not (_count(seq, UINT32_MAX) and _count(t, MAX_DB_INT) and _count(value, UINT32_MAX)):
+            continue
+        if at is None and e.get("at") is not None:
+            continue
+        # Names are firmware identifiers (`door_opening`, `api`): anything else, a NUL or a lone
+        # surrogate included, would not even go into the database.
+        event, source, reason = names = (e.get("event"), e.get("source"), e.get("reason"))
+        if not all(isinstance(n, str) and NAME.match(n) for n in names):
+            continue
+        entries.append(Entry(seq, t, at, event[:32], source[:16], reason[:32], value))
+    return Log(boot, entries)
 
 
-def new_entries(stored: list[Entry], fetched: list[Entry]) -> list[Entry]:
-    """The part of `fetched` (oldest first) not yet in `stored` (the current boot's tail, oldest
-    first).
+async def store_log(db: AsyncSession, device: Device, board_log: Log, now: datetime) -> int | None:
+    """Store the new entries of `board_log`; returns how many, None when the device is gone.
 
-    A log that is not full holds everything since the boot: what is stored is its prefix, exactly.
-    A full log has lost its oldest entries: skip the longest prefix of `fetched` that equals a
-    suffix of `stored`. Only a full log of entries repeating in the same second (a burst of
-    identical toggles) is ambiguous there; it is then counted short, never twice.
+    An entry the board has not dated yet stops the reading there: a later one gets it with its date.
     """
-    if len(fetched) < LOG_SIZE and len(stored) < LOG_SIZE and fetched[: len(stored)] == stored:
-        return fetched[len(stored) :]
-    for k in range(min(len(stored), len(fetched)), 0, -1):
-        if stored[-k:] == fetched[:k]:
-            return fetched[k:]
-    return fetched
-
-
-def same_boot(boot: DeviceBoot, started_at: datetime, uptime_s: int, now: datetime) -> bool:
-    if uptime_s < boot.last_uptime_s:
-        return False
-    allowed = BOOT_SLACK_S + DRIFT * (now - boot.last_read_at).total_seconds()
-    return abs((started_at - boot.started_at).total_seconds()) <= allowed
-
-
-async def store_log(db: AsyncSession, device: Device, board_log: Log, now: datetime) -> int:
-    """Store the new entries of `board_log` read at `now`; returns how many."""
-    started_at = now - timedelta(seconds=board_log.uptime_s)
+    # The device before its boot, as store_state does: the events reference both, and the other
+    # order could deadlock with a state being stored.
+    held = select(Device.id).where(Device.id == device.id)
+    if await db.scalar(held.with_for_update(read=True, key_share=True)) is None:
+        return None
     boot = await db.scalar(
-        select(DeviceBoot).where(DeviceBoot.device_pk == device.id).order_by(DeviceBoot.id.desc())
+        newest_boot(device.id, board_log.boot_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
-    stored: list[Entry] = []
-    if boot is not None and same_boot(boot, started_at, board_log.uptime_s, now):
-        rows = await db.scalars(
-            select(DeviceEvent)
-            .where(DeviceEvent.boot_id == boot.id)
-            .order_by(DeviceEvent.id.desc())
-            .limit(LOG_SIZE)
-        )
-        stored = [(e.t, e.event, e.source, e.reason, e.value) for e in reversed(rows.all())]
-    else:
-        boot = DeviceBoot(device_pk=device.id, started_at=started_at)
-        db.add(boot)
-    boot.started_at, boot.last_uptime_s, boot.last_read_at = started_at, board_log.uptime_s, now
-    await db.flush()
-    # Entries older than the retention are left out before comparing: the clean-up deletes them
-    # from what is stored, so the fetched log must not offer them again (a board up for longer than
-    # the retention would otherwise get them re-inserted after every clean-up).
+    if boot is None:  # its state is not stored yet: the poller does it, then this log is read again
+        poller.wake(device.id)
+        return 0
     oldest = now - timedelta(days=get_settings().event_retention_days)
-    current = [x for x in board_log.entries if started_at + timedelta(seconds=x[0]) >= oldest]
-    fresh = new_entries(stored, current)
-    if stored and fresh and fresh is current:  # no overlap: some events were lost
+    last, lost, fresh = boot.last_seq, False, []
+    for entry in board_log.entries:
+        if entry.seq <= last:
+            continue
+        if entry.at is None:
+            break
+        lost = lost or (last > 0 and entry.seq != last + 1)
+        last = entry.seq
+        if entry.at >= oldest:  # an older one would go in the next clean-up
+            fresh.append(entry)
+    boot.last_seq = last
+    if lost:
         log.warning(
             "Device %s logged more than %d events between two reads", device.device_id, LOG_SIZE
         )
-    rows = [
-        DeviceEvent(
-            device_pk=device.id,
-            boot_id=boot.id,
-            t=t,
-            at=started_at + timedelta(seconds=t),
-            event=event,
-            source=source,
-            reason=reason,
-            value=value,
-        )
-        for t, event, source, reason, value in fresh
-    ]
+    rows = [DeviceEvent(device_pk=device.id, boot_id=boot.id, **entry._asdict()) for entry in fresh]
     await attribute(db, device.id, rows)  # before adding them: its queries must not see them
     db.add_all(rows)
     await db.commit()
@@ -152,7 +125,7 @@ async def collect(device_pk: int) -> int | None:
     """Read one device's log and store what is new; None when it could not be read."""
     async with get_sessionmaker()() as db:
         snapshot = await db.get(Device, device_pk)
-    if snapshot is None:
+    if snapshot is None or snapshot.firmware_outdated:  # its log has no numbers and no dates
         return None
     try:
         board_log = parse_log(await client_for(snapshot).log())
@@ -161,10 +134,7 @@ async def collect(device_pk: int) -> int | None:
         return None
     now = datetime.now(UTC)
     async with get_sessionmaker()() as db:
-        device = await db.get(Device, device_pk)
-        if device is None:
-            return None
-        return await store_log(db, device, board_log, now)
+        return await store_log(db, snapshot, board_log, now)
 
 
 class Collector:

@@ -3,7 +3,7 @@
 #include <Arduino.h>
 
 #ifndef FW_VERSION  // can be overridden from the build command (bench tests of the update)
-#define FW_VERSION "2.2.0"
+#define FW_VERSION "3.0.0"
 #endif
 
 // "Scan again" on the setup page (GET /api/v1/networks?scan=1 with the setup network up): the bench probe

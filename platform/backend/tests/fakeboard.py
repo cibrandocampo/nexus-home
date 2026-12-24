@@ -9,9 +9,12 @@ import asyncio
 import json
 import re
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
+
+from app.devices.history import Entry, Log
 
 ENTITIES = [
     {
@@ -43,9 +46,17 @@ ENTITIES = [
 COMMANDS = {f"{e['id']}/{c}" for e in ENTITIES for c in e.get("commands", [])}
 
 
-def garage_state(rev: int = 1, uptime_s: int = 100, door: str = "closed") -> dict[str, Any]:
+BOOT = "0000000a"  # the run of the board in the states of the tests, and the ones after a restart
+BOOT_2 = "0000000b"
+
+
+def garage_state(
+    rev: int = 1, uptime_s: int = 100, door: str = "closed", boot: str | None = BOOT
+) -> dict[str, Any]:
+    """`boot=None`: firmware before 3.0.0, which has no `boot_id`."""
     return {
         "rev": rev,
+        **({"boot_id": boot} if boot else {}),
         "uptime_s": uptime_s,
         "door": {
             "state": door,
@@ -105,8 +116,10 @@ class FakeBoard:
     flash_to: str | None = None
     ignore_firmware: bool = False  # takes the request and does nothing (no flash)
     lose: set[str] = field(default_factory=set)  # paths whose answer never arrives
-    boot_uptime: int = 1  # its uptime when back from the restart
+    boot_after: str | None = BOOT_2  # its boot_id when back; None: a firmware without one
     push: bool = False  # firmware 2.1.0+: says so in /info and takes hub_url (set it in settings)
+    # 3.0.0: GET /health says who it is, and everything else needs the token. Off: no /health.
+    firmware3: bool = False
     flashing: int = 0
     _flash_version: str = ""
 
@@ -128,6 +141,20 @@ class FakeBoard:
             **({"push": True} if self.push else {}),
         }
 
+    def log_answer(self) -> dict[str, Any]:
+        """`log` (newest first), numbered and dated as the board does where a test did not."""
+        uptime, now = self.state["uptime_s"], datetime.now(UTC)
+        events = [
+            {
+                "seq": len(self.log) - i,
+                "at": iso(now - timedelta(seconds=uptime - e["t"])) if _dated(e, uptime) else None,
+                **e,
+            }
+            for i, e in enumerate(self.log)
+        ]
+        boot = {"boot_id": self.state["boot_id"]} if "boot_id" in self.state else {}
+        return {**boot, "uptime_s": uptime, "time": iso(now), "events": events}
+
     def authorised(self, request: httpx.Request) -> bool:
         return self.token is None or request.headers.get("Authorization") == f"Bearer {self.token}"
 
@@ -144,7 +171,10 @@ class FakeBoard:
                 self.flashing -= 1
                 if not self.flashing:  # back from the restart
                     self.sw_version = self._flash_version
-                    self.state = {**self.state, "uptime_s": self.boot_uptime, "rev": 1}
+                    self.state = {**self.state, "uptime_s": 1, "rev": 1}
+                    self.state.pop("boot_id", None)
+                    if self.boot_after:
+                        self.state["boot_id"] = self.boot_after
                     self.restarts += 1
                 raise httpx.ConnectTimeout("flashing", request=request)
             response = self.answer(request)
@@ -161,14 +191,20 @@ class FakeBoard:
         if path in self.failures:
             status, code = self.failures[path]
             return error(status, code)
-        needs_auth = request.method == "POST" or path == "settings"
+        if path == "health" and request.method == "GET":
+            if not self.firmware3:
+                return error(405, "method_not_allowed")
+            return httpx.Response(200, json={"status": "ok", "id": self.device_id})
+        if self.firmware3 and self.token is None and (request.method, path) != ("POST", "settings"):
+            return error(401, "no_token")
+        needs_auth = self.firmware3 or request.method == "POST" or path == "settings"
         if needs_auth and not self.authorised(request):
             return error(401, "unauthorized")
         if request.method == "GET":
             body = {
                 "info": self.info,
                 "state": lambda: self.state,
-                "log": lambda: {"uptime_s": self.state["uptime_s"], "events": self.log},
+                "log": self.log_answer,
                 "settings": lambda: self.settings,
             }.get(path)
             return httpx.Response(200, json=body()) if body else error(404, "not_found")
@@ -219,6 +255,28 @@ class FakeBoard:
         if "name" in body:
             self.name = body["name"]
         return httpx.Response(200, json={"result": "ok", "settings": self.settings})
+
+
+def iso(at: datetime) -> str:
+    return at.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _dated(entry: dict[str, Any], uptime: int) -> bool:
+    return isinstance(entry.get("t"), int) and 0 <= entry["t"] <= uptime
+
+
+def board_log(
+    uptime: int, entries: list[tuple], now: datetime, boot: str = BOOT, first: int = 1
+) -> Log:
+    """A parsed log read at `now` from (t, event, source, reason, value), oldest first."""
+    start = now - timedelta(seconds=uptime)
+    return Log(
+        boot,
+        [
+            Entry(first + i, e[0], start + timedelta(seconds=e[0]), *e[1:])
+            for i, e in enumerate(entries)
+        ],
+    )
 
 
 def error(status: int, code: str) -> httpx.Response:

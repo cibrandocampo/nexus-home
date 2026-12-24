@@ -1,4 +1,5 @@
 #include "net.h"
+#include "bootid.h"
 #include "config.h"
 #include "garage.h"
 #include "http.h"
@@ -160,6 +161,7 @@ void begin(Mode m) {
   }
   strncpy(modemStr, WiFi.firmwareVersion(), sizeof modemStr - 1);
   readMac();
+  bootid::begin();
   Serial.print("[net] modem firmware ");
   Serial.println(modemStr);
   if (m == Mode::Setup) {

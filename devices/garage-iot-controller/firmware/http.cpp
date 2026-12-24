@@ -1,5 +1,6 @@
 #include "http.h"
 #include "api.h"
+#include "clock.h"
 #include "config.h"
 #include "display.h"
 #include "garage.h"
@@ -25,9 +26,9 @@ WiFiServer server(80);
 WiFiClient cli;
 bool       active = false;
 uint32_t   startedAt = 0, lastAccept = 0;
-char       req[1024];
+char       req[1152];
 size_t     reqLen = 0;
-char       body[7168];  // sized for the event log (64 entries of up to ~105 bytes)
+char       body[api::ANSWER_MAX];
 char       tx[1280];
 const char* headers = req;  // where the header search starts
 // Actions that must wait until the answer has been sent.
@@ -53,13 +54,14 @@ const char* reason(int code) {
   }
 }
 
-void sendAll(const char* p, size_t n) {
+bool sendAll(const char* p, size_t n) {
   while (n) {
     const size_t c = n > CHUNK ? CHUNK : n;
-    if (cli.write((const uint8_t*)p, c) != c) return;
+    if (cli.write((const uint8_t*)p, c) != c) return false;
     p += c;
     n -= c;
   }
+  return true;
 }
 
 void respond(int code, const char* type, const char* data, size_t len) {
@@ -82,10 +84,6 @@ void respondError(int code, const char* errCode, const char* message) {
   respondJson(code, snprintf(body, sizeof body, "{\"error\":{\"code\":\"%s\",\"message\":\"%s\"}}", errCode, message));
 }
 
-const char* b(bool v) { return v ? "true" : "false"; }
-
-using api::esc;
-
 // The state with the live network and push values (api::stateJson writes it).
 size_t currentState(char* out, size_t n) {
   const api::Network wifi{net::ip(), net::rssi(), net::ssid()};
@@ -101,18 +99,55 @@ void respondResult(const char* result) {
   respondJson(200, n);
 }
 
-void respondLog() {
-  static garage::LogEntry entries[cfg::LOG_SIZE];
-  const size_t count = garage::recent(entries, cfg::LOG_SIZE);
-  size_t n = snprintf(body, sizeof body, "{\"uptime_s\":%lu,\"events\":[", (unsigned long)garage::state().uptimeS);
-  for (size_t i = 0; i < count && n + 128 < sizeof body; ++i) {
-    const garage::LogEntry& e = entries[i];
-    n += snprintf(body + n, sizeof body - n, "%s{\"t\":%lu,\"event\":\"%s\",\"source\":\"%s\",\"reason\":\"%s\",\"value\":%lu}",
-                  i ? "," : "", (unsigned long)e.t, garage::name(e.event), garage::name(e.source), garage::name(e.reason),
-                  (unsigned long)e.value);
+// An answer too long for `body`, sent in writes of up to CHUNK. Without Content-Length: the end of the connection ends
+// the answer, and one cut halfway is not valid JSON.
+struct Parts {
+  size_t n;
+  bool   ok = true;
+
+  Parts() {
+    n = snprintf(body, CHUNK, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n");
   }
-  n += snprintf(body + n, sizeof body - n, "]}");
-  respondJson(200, n);
+  bool room(size_t part) {  // makes room for a part; false: the client is gone
+    if (n + part > CHUNK) end();
+    return ok;
+  }
+  void add(const char* text) {  // a short one, in the room of the part it belongs to
+    while (*text) body[n++] = *text++;
+  }
+  void end() {
+    ok = ok && sendAll(body, n);
+    n = 0;
+  }
+};
+static_assert(sizeof body >= CHUNK, "a write is gathered in body");
+
+void respondLog() {
+  Parts out;
+  out.n += api::logHeadJson(body + out.n, CHUNK - out.n, garage::state());
+  const uint32_t newest = garage::lastSeq();
+  garage::LogEntry e;
+  for (uint32_t seq = newest; garage::entry(seq, e); --seq) {  // stops at one overwritten meanwhile
+    if (!out.room(api::LOG_PART)) return;
+    if (seq != newest) out.add(",");
+    out.n += api::logEntryJson(body + out.n, CHUNK - out.n, seq, e);
+  }
+  if (!out.room(2)) return;
+  out.add("]}");
+  out.end();
+}
+
+void respondNetworks(const scan::Table& t) {
+  Parts out;
+  out.add("{\"networks\":[");
+  for (uint8_t i = 0; i < t.count; ++i) {
+    if (!out.room(api::NETWORK_PART)) return;
+    if (i) out.add(",");
+    out.n += api::networkJson(body + out.n, CHUNK - out.n, t.nets[i]);
+  }
+  if (!out.room(api::NETWORK_PART)) return;
+  out.n += api::networksTailJson(body + out.n, CHUNK - out.n, t, millis(), garage::state().now);
+  out.end();
 }
 
 const char* modeName() {
@@ -148,13 +183,21 @@ const char* header(const char* name, const char* headEnd, size_t& len) {
   return nullptr;
 }
 
+// Whether the request carries the stored token (there is one: handle() looks first).
 bool authorized(const char* headEnd) {
   const char* token = settings::get().token;
   const size_t tokenLen = strlen(token);
-  if (tokenLen == 0) return true;
   size_t len;
   const char* v = header("Authorization", headEnd, len);
   return v && len == tokenLen + 7 && strncasecmp(v, "Bearer ", 7) == 0 && memcmp(v + 7, token, tokenLen) == 0;
+}
+
+// The board has no clock: any client with the token tells it the time with its request.
+void takeTime(const char* headEnd) {
+  size_t len;
+  int64_t ms;
+  const char* v = header("Nexus-Time", headEnd, len);
+  if (v && clk::parse(v, len, ms)) garage::offerTime(ms);  // anything else is ignored
 }
 
 // Browsers send Origin on cross-site POSTs: reject them so other web pages cannot open the door.
@@ -204,28 +247,15 @@ void handleCommand(const char* path, const char* query, const char* payload) {
   respondError(404, "not_found", "Unknown command");
 }
 
-// Settings as JSON. The WiFi password is never returned; the token only in setup mode
-// (physical access to the board is required to be in that mode).
-size_t settingsJson(char* out, size_t n) {
-  const settings::Data& d = settings::get();
-  char name[2 * sizeof d.name], ssid[2 * sizeof d.ssid], token[2 * sizeof d.token], hub[2 * sizeof d.hubUrl];
-  esc(name, sizeof name, d.name);
-  esc(ssid, sizeof ssid, d.ssid);
-  esc(token, sizeof token, net::mode() == net::Mode::Setup ? d.token : "");
-  esc(hub, sizeof hub, d.hubUrl);
-  return snprintf(out, n,
-                  "{\"name\":\"%s\",\"wifi_ssid\":\"%s\",\"wifi_password_set\":%s,\"token_set\":%s,%s%s%s"
-                  "\"open_s\":%u,\"close_s\":%u,\"light_s\":%u,\"night_level\":%u,\"display\":%s,\"hub_url\":\"%s\","
-                  "\"stored\":%s,\"wifi_trying\":%s}",
-                  name, ssid, b(d.password[0] != 0), b(d.token[0] != 0), token[0] ? "\"token\":\"" : "", token,
-                  token[0] ? "\"," : "", d.openS, d.closeS, d.lightS, d.nightLevel, b(d.display), hub, b(settings::stored()),
-                  b(net::trying() || networkAfter));
+// The token is in the answer only in setup mode (physical access to the board is required to be in that mode).
+size_t currentSettings(char* out, size_t n) {
+  return api::settingsJson(out, n, settings::get(), net::mode() == net::Mode::Setup, settings::stored(), net::trying() || networkAfter);
 }
 
 void respondSettings(const char* result) {
   size_t n = 0;
   if (result) n = snprintf(body, sizeof body, "{\"result\":\"%s\",\"settings\":", result);
-  n += settingsJson(body + n, sizeof body - n);
+  n += currentSettings(body + n, sizeof body - n);
   if (result && n < sizeof body - 1) body[n++] = '}';
   respondJson(200, n);
 }
@@ -297,10 +327,10 @@ bool doorBusy() {
   return st.door == garage::Door::Opening || st.door == garage::Door::Closing || st.relayPulse;
 }
 
-// POST /api/v1/settings (normal mode, token). Name, token and timings are saved at once;
+// POST /api/v1/settings (normal mode; token, unless the board has none yet). Name, token and timings are saved at once;
 // a new WiFi network is tried first and only saved once it connects (net::tryNetwork).
 void handleSettings(const char* payload) {
-  const settings::Data old = settings::get();
+  const settings::Data& old = settings::get();  // as they are until save(); a copy more is 300 bytes of stack
   settings::Data d = old;
   bool wifiChanged;
   if (const char* err = applyFields(payload, d, wifiChanged)) return respondInvalid(err);
@@ -385,16 +415,27 @@ void handle(char* headEnd, const char* payload) {
   if (strncmp(path, "/api/v1/", 8) != 0) return respondError(404, "not_found", "Not found");
   path += 8;
 
-  if (!strcmp(path, "info")) return get ? respondInfo() : respondError(405, "method_not_allowed", "Use GET");
-  if (!strcmp(path, "settings") && get) {
-    if (!setup && !authorized(headEnd)) return respondError(401, "unauthorized", "Missing or invalid bearer token");
-    return respondSettings(nullptr);
+  if (!strcmp(path, "health")) {  // the one answer without the token, so a client can tell which board this is
+    if (!get) return respondError(405, "method_not_allowed", "Use GET");
+    return respondJson(200, snprintf(body, sizeof body, "{\"status\":\"ok\",\"id\":\"%s\"}", net::deviceId()));
   }
+  if (!setup) {  // setup mode needs no token: the jumper on the setup pin is the protection
+    if (!settings::get().token[0]) {  // only its first token can be set, by the platform
+      if (!post || strcmp(path, "settings") != 0)
+        return respondError(401, "no_token", "This board has no access token yet: set one with POST /settings");
+    } else if (!authorized(headEnd)) {
+      return respondError(401, "unauthorized", "Missing or invalid bearer token");
+    } else {
+      takeTime(headEnd);  // before any answer is built, so this one already has the date
+    }
+  }
+
+  if (!strcmp(path, "info")) return get ? respondInfo() : respondError(405, "method_not_allowed", "Use GET");
+  if (!strcmp(path, "settings") && get) return respondSettings(nullptr);
   if (!strcmp(path, "networks")) {  // both modes: the network pickers of the setup page and Settings
     if (!get) return respondError(405, "method_not_allowed", "Use GET");
-    if (!setup && !authorized(headEnd)) return respondError(401, "unauthorized", "Missing or invalid bearer token");
     const scan::Table& t = scan::get(millis(), setup, scan::scanAsked(query));  // may scan: the board answers nothing meanwhile
-    return respondJson(200, api::networksJson(body, sizeof body, t, millis()));
+    return respondNetworks(t);
   }
   if (setup) {  // only the setup page works in setup mode
     if (!post) return respondError(405, "method_not_allowed", "Use POST");
@@ -409,7 +450,6 @@ void handle(char* headEnd, const char* payload) {
   }
   if (!post) return respondError(405, "method_not_allowed", "Use POST");
   if (!sameOrigin(headEnd)) return respondError(403, "forbidden", "Cross-origin request rejected");
-  if (!authorized(headEnd)) return respondError(401, "unauthorized", "Missing or invalid bearer token");
   if (!strcmp(path, "settings")) return handleSettings(payload);
   if (!strcmp(path, "restart")) return handleRestart();
   if (!strcmp(path, "firmware")) return handleFirmware(payload);

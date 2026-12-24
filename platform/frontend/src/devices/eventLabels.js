@@ -21,6 +21,8 @@ export const EVENT_GROUPS = {
     'watchdog_reset',
     'settings_changed',
     'settings_save_failed',
+    'firmware_update_failed',
+    'clock_set',
     'setup_mode',
   ],
 };
@@ -34,6 +36,9 @@ export function eventTitle(t, { event, value }, locale) {
   }
   if (event === 'close_failed') {
     return t('history.events.close_failed', { time: formatSeconds(value, locale) });
+  }
+  if (event === 'clock_set' && value > 0) {
+    return t('history.events.clock_corrected', { time: formatSeconds(value, locale) });
   }
   return t(`history.events.${event}`, { defaultValue: event });
 }

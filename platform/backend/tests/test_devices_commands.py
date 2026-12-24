@@ -12,10 +12,10 @@ from app.core.security import create_access_token
 from app.devices.bus import StateChanged, bus
 from app.devices.commands import attribute
 from app.devices.crypto import encrypt_token
-from app.devices.history import Log, collect, store_log
-from app.devices.models import Device, DeviceCommand, DeviceEvent
+from app.devices.history import collect, store_log
+from app.devices.models import Device, DeviceBoot, DeviceCommand, DeviceEvent
 from app.users.models import Role
-from tests.fakeboard import ENTITIES, error, garage_state
+from tests.fakeboard import BOOT, BOOT_2, ENTITIES, board_log, error, garage_state
 from tests.helpers import auth
 
 HOST = "10.1.3.50"
@@ -33,9 +33,12 @@ async def device(db, lan):
         entities=ENTITIES,
         state=garage_state(rev=1),
         rev=1,
+        boot_id=BOOT,
         online=True,
     )
     db.add(row)
+    await db.flush()
+    db.add(DeviceBoot(device_pk=row.id, board_boot_id=BOOT))
     await db.commit()
     return row
 
@@ -119,6 +122,23 @@ async def test_without_a_body_nothing_is_sent(client, lan, device, ana):
     await send(client, headers, "light/on")
 
     assert lan.boards[HOST].requests[-1].content == b""
+
+
+async def test_a_command_to_a_board_that_restarted_wakes_the_poller(
+    client, lan, device, ana, monkeypatch
+):
+    _, headers = ana
+    woken = []
+    monkeypatch.setattr("app.devices.poller.wake", woken.append)
+    lan.boards[HOST].state = garage_state(rev=1, uptime_s=3, boot=BOOT_2)
+
+    response = await send(client, headers, "door/open")
+
+    assert (response.status_code, response.json()["result"]) == (200, "ok")
+    assert woken == [device.id]
+    saved = await stored_device(device.id)
+    assert (saved.rev, saved.boot_id) == (1, BOOT)  # the poller stores it, after reading /info
+    assert (await audit())[0].result == "ok"
 
 
 async def test_a_noop_is_passed_through(client, lan, device, ana):
@@ -301,7 +321,7 @@ async def history() -> list[tuple[str, str, int | None]]:
 async def read(db, device, uptime, entries):
     # The board booted at T0 - 100 s; this read happens at its uptime `uptime`.
     now = T0 - timedelta(seconds=100) + timedelta(seconds=uptime)
-    await store_log(db, device, Log(uptime, entries), now)
+    await store_log(db, device, board_log(uptime, entries, now), now)
 
 
 async def test_a_command_s_events_name_its_user(db, device, ana, make_user):
@@ -507,3 +527,13 @@ async def test_a_pending_command_does_not_take_an_event_it_cannot_cause(db, devi
     )
 
     assert [u for _, _, u in await history()] == [None, user.id]
+
+
+@pytest.mark.parametrize(("behind_s", "credited"), [(2, True), (4, True), (5, False)])
+async def test_a_board_whose_clock_is_behind(db, device, ana, behind_s, credited):
+    user, _ = ana
+    await command(db, device, user, "light", "on", T0 + timedelta(seconds=behind_s))
+
+    await read(db, device, 110, [ev(100, "light_on", reason="none")])  # dated T0
+
+    assert [u for _, _, u in await history()] == [user.id if credited else None]

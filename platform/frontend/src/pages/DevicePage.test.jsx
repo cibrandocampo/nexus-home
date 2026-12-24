@@ -54,6 +54,73 @@ describe('device page', () => {
     );
   });
 
+  it('has no notices while all is well', async () => {
+    server.use(withSession());
+    showDevice();
+    renderWithProviders(<AppRoutes />, { route: '/devices/1' });
+
+    await screen.findByRole('heading', { name: 'Garage', level: 1 });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('tells a user what is wrong with the device, the token first', async () => {
+    server.use(withSession());
+    showDevice(makeDevice({ token_refused: true, firmware_outdated: true }));
+    renderWithProviders(<AppRoutes />, { route: '/devices/1' });
+
+    const [token, firmware, ...others] = await screen.findAllByRole('alert');
+    expect(others).toEqual([]);
+    expect(token).toHaveAccessibleName('The device refuses its access token');
+    expect(token).toHaveTextContent('Ask an administrator to enter it again.');
+    expect(firmware).toHaveAccessibleName('Firmware update needed');
+    expect(firmware).toHaveTextContent('its history is not kept until it is updated');
+    expect(firmware).toHaveTextContent('Ask an administrator to update it.');
+    for (const alert of [token, firmware]) {
+      expect(within(alert).queryByRole('link')).not.toBeInTheDocument();
+    }
+  });
+
+  it('keeps an admin at the notices when the settings cannot be loaded', async () => {
+    server.use(
+      withSession(makeUser({ role: 'admin' })),
+      http.get('/api/devices/1/settings', () => apiError(409, 'device_token_invalid')),
+      http.get('/api/devices/1/firmware', () => apiError(500, 'internal_error')),
+    );
+    showDevice(makeDevice({ token_refused: true }));
+    renderWithProviders(<AppRoutes />, { route: '/devices/1' });
+
+    for (const name of ['Stored on the device', 'Firmware']) {
+      const section = await screen.findByRole('region', { name });
+      const alert = await within(section).findByRole('alert');
+      expect(alert).not.toHaveFocus(); // the focus scrolls the page to it
+    }
+  });
+
+  it.each([
+    ['token_refused', 'Enter the token again', '/devices/1#connection', 'Access token'],
+    ['firmware_outdated', 'Go to its firmware', '/devices/1#firmware', 'Firmware'],
+  ])('takes an admin to what solves %s, again too', async (flag, name, href, section) => {
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+    server.use(
+      withSession(makeUser({ role: 'admin' })),
+      http.get('/api/devices/1/settings', () => apiError(409, 'device_token_invalid')),
+      http.get('/api/firmware', () => HttpResponse.json({ items: [] })),
+    );
+    showDevice(makeDevice({ [flag]: true }));
+    renderWithProviders(<AppRoutes />, { route: '/devices/1' });
+
+    const link = await screen.findByRole('link', { name });
+    expect(link).toHaveAttribute('href', href);
+    const target = await screen.findByRole('region', { name: section });
+    scrolled.mockClear();
+    for (const times of [1, 2]) {
+      await userEvent.click(link);
+      await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(times));
+      expect(scrolled.mock.contexts.at(-1)).toBe(target);
+    }
+    scrolled.mockRestore();
+  });
+
   it('shows a failed close and the night', async () => {
     server.use(withSession());
     showDevice(makeDevice({ state: { door: { state: 'open', close_failed: true }, night: true } }));
@@ -215,7 +282,7 @@ describe('device page firmware notice', () => {
   it('shows admins that an update is available next to the version', async () => {
     server.use(
       withSession(makeUser({ role: 'admin' })),
-      http.get('/api/devices/1/settings', () => HttpResponse.json({})),
+      http.get('/api/devices/1/settings', () => apiError(409, 'device_offline')),
       http.get('/api/devices/1/firmware', () =>
         HttpResponse.json(noUpdate({ latest_version: '2.0.7', update_available: true })),
       ),

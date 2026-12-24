@@ -14,11 +14,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
+from app.devices import poller
 from app.devices.bus import StateChanged, bus
 from app.devices.client import DeviceError
 from app.devices.models import Device, DeviceCommand, DeviceEvent
 from app.devices.service import client_for, get_device, settle_token
-from app.devices.state import store_state
+from app.devices.state import received, store_state
 from app.users.models import User
 
 log = logging.getLogger(__name__)
@@ -41,6 +42,8 @@ PARAMS = {("light", "on"): {"duration"}}
 # An event the command caused right away is logged within a second or two of it (board times are
 # whole seconds); a door movement's end belongs to the movement that started it.
 IMMEDIATE_S = 5
+# The board's clock may be a little behind ours: its event is dated before the command.
+BEHIND_S = 4
 ENDS = {"door_open", "door_closed", "close_failed"}
 STARTS = {"door_opening", "door_closing"}
 # What each command can cause right away, and the event that uses it up. A reversal (open a door
@@ -114,16 +117,19 @@ async def send(
     except AppError as exc:  # the stored token does not decrypt
         await _record(db, row, exc.code, None)
         raise
-    read_at = datetime.now(UTC)
+    read_at, number = datetime.now(UTC), received()
     result, state = answer.get("result"), answer.get("state")
-    changed = False
+    changed = suspect = False
     if isinstance(state, dict) and isinstance(state.get("rev"), int):
         # Locks the row and refreshes `device`: a newer state stored meanwhile (a push) stays.
-        stored = await store_state(db, device.id, state, read_at)
+        stored = await store_state(db, device.id, state, read_at, number)
         changed = stored is not None and stored.changed_rev
+        suspect = stored is not None and stored.suspect
     await _record(db, row, result if isinstance(result, str) else "ok", 200)
     if changed:  # after the audit row: the history reads the log now and credits this command
         bus.publish(StateChanged(device.id, state["rev"]))
+    if suspect:  # the board restarted since its last read: the poller stores its state, now
+        poller.wake(device.id)
     log.info("Command %s/%s to device %s: %s", entity, command, device.device_id, row.result)
     return {"result": row.result, "state": device.state, "state_age_s": 0}
 
@@ -141,7 +147,7 @@ async def attribute(db: AsyncSession, device_pk: int, events: list[DeviceEvent])
 
     - An event a command causes right away (the door starting or stopping, the light switching)
       takes the user of the oldest successful command on that entity, not yet used up, sent between
-      IMMEDIATE_S before and 2 s after it (board times are whole seconds), and only if that command
+      IMMEDIATE_S before and BEHIND_S after it (board times are whole seconds), and only if it
       can cause that event (EXPECTS). Its target event uses the command up: one command names the
       events it caused, never a later one sent from elsewhere.
     - The end of a door movement (open at the end of the travel, closed by the sensor, close failed)
@@ -172,7 +178,7 @@ async def _credit(db: AsyncSession, device_pk: int, entity: str, ev: DeviceEvent
             DeviceCommand.result == "ok",
             DeviceCommand.used.is_(False),
             DeviceCommand.at >= ev.at - timedelta(seconds=IMMEDIATE_S),
-            DeviceCommand.at <= ev.at + timedelta(seconds=2),
+            DeviceCommand.at <= ev.at + timedelta(seconds=BEHIND_S),
         )
         .order_by(DeviceCommand.at, DeviceCommand.id)
     )

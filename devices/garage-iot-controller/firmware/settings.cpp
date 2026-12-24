@@ -11,8 +11,8 @@ namespace {
 // Two 1 KB data flash blocks used in turn: a save writes the block not holding the current copy,
 // so a power cut during a save leaves the previous settings intact.
 constexpr uint32_t MAGIC = 0x47415233;  // "GAR3": since 2.1.0 (hub URL for the state push)
-constexpr uint32_t BLOCK = 1024;
-constexpr uint32_t SLOTS = 2;
+constexpr uint32_t BLOCK = FLASH_BLOCK;
+constexpr uint32_t SLOTS = FLASH_END / BLOCK;
 
 struct Record {
   uint32_t magic;
@@ -100,7 +100,7 @@ bool number(const char*& p, size_t maxDigits, unsigned long max, unsigned long& 
 }
 
 #ifdef HOST_TEST
-uint8_t flash[SLOTS * BLOCK];
+uint8_t flash[FLASH_END + BLOCK];  // and the block of bootid.cpp
 bool readSlot(int slot, void* r, size_t n) { memcpy(r, flash + slot * BLOCK, n); return true; }
 bool writeSlot(int slot, const void* r, size_t n) {
   memset(flash + slot * BLOCK, 0xFF, BLOCK);

@@ -11,9 +11,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
-from app.devices.client import DeviceClient, DeviceError, host_lock
+from app.devices.client import DeviceClient, DeviceError, Health, host_lock
 from app.devices.crypto import decrypt_token, encrypt_token
-from app.devices.drivers import device_type
+from app.devices.drivers import device_type, driver_for
 from app.devices.models import Device
 from app.devices.updating import ensure_idle
 
@@ -23,6 +23,7 @@ DEVICE_NOT_FOUND = AppError.define(404, "device_not_found", "Device not found")
 DEVICE_EXISTS = AppError.define(409, "device_exists", "This device is already registered")
 UNREACHABLE = AppError.define(502, "device_unreachable", "The device did not answer")
 NOT_A_DEVICE = AppError.define(422, "not_a_device", "No nexusHome device API at this address")
+OTHER_DEVICE = AppError.define(409, "device_mismatch", "Another device answers at this address")
 TOKEN_INVALID = AppError.define(400, "device_token_invalid", "The device refused this token")
 TOKEN_REQUIRED = AppError.define(400, "device_token_required", "This device has a token: enter it")
 
@@ -34,7 +35,9 @@ def device_error(exc: DeviceError) -> AppError | type[AppError]:
     """A board failure as the platform reports it (no board error code leaks unmapped)."""
     if exc.status is None:
         return UNREACHABLE
-    if exc.code == "unauthorized":
+    if exc.code == "device_mismatch":
+        return OTHER_DEVICE
+    if exc.status == 401:  # another token, or none (`no_token`: its settings were erased)
         return AppError(409, "device_token_invalid", "The device refused the stored token")
     return AppError(502, "device_error", f"The device answered {exc.status} {exc.code}")
 
@@ -79,7 +82,7 @@ def device_token(device: Device) -> str | None:
 def client_for(device: Device) -> DeviceClient:
     """The client for platform requests to a registered board; 409 while its firmware updates."""
     ensure_idle(device.id)
-    return DeviceClient(device.host, device_token(device))
+    return DeviceClient(device.host, device_token(device), device_id=device.device_id)
 
 
 async def list_devices(
@@ -108,69 +111,93 @@ async def get_device(db: AsyncSession, pk: int) -> Device:
     return device
 
 
-async def check_token(host: str, token: str) -> None:
+async def identify(host: str, *, wait_s: float | None = None) -> Health:
+    """The nexusHome board at `host`, asked without a token, or `not_a_device`."""
+    try:
+        health = await DeviceClient(host, timeout=wait_s).health()
+    except DeviceError as exc:
+        raise (UNREACHABLE if exc.status is None else NOT_A_DEVICE) from None
+    if health.info is not None:
+        check_info(health.info)
+    elif not DEVICE_ID.match(health.id) or driver_for(device_type(health.id)) is None:
+        raise NOT_A_DEVICE  # only an id to go by: it must be of a known type
+    return health
+
+
+async def check_token(host: str, token: str, device_id: str) -> None:
     """An authenticated read: the board accepts `token`, or `device_token_invalid`."""
     try:
-        await DeviceClient(host, token).settings()
+        await DeviceClient(host, token, device_id=device_id).settings()
     except DeviceError as exc:
         if exc.status == 401:
             raise TOKEN_INVALID from None
         raise device_error(exc) from None
 
 
-async def _give_token(host: str) -> str:
+async def _give_token(host: str, device_id: str) -> str:
     """Set a new random token on a board that has none (user decision 2026-11-27)."""
     token = secrets.token_urlsafe(24)  # 32 characters, within the boards' 8 to 64
     try:
         await DeviceClient(host).post("settings", {"token": token})
     except DeviceError as exc:
-        raise device_error(exc) from None
-    await check_token(host, token)
+        if exc.status == 401:  # it has one already (3.0.0 says so only here)
+            raise TOKEN_REQUIRED from None
+        if not exc.unclear or not await _may_have_taken(host, token, device_id):
+            raise device_error(exc) from None
+    log.info("Set a new token on device %s", device_id)
     return token
 
 
-async def _read_info(host: str) -> dict[str, Any]:
+async def _may_have_taken(host: str, token: str, device_id: str) -> bool:
+    """After an answer to a new token that says nothing. False only when the board shows it is not
+    on it: in doubt it is stored, as a board on a token nobody knows can only be reset by hand."""
     try:
-        return check_info(await DeviceClient(host).info())
+        settings = await DeviceClient(host, token, device_id=device_id).settings()
     except DeviceError as exc:
-        if exc.status is None:
-            raise UNREACHABLE from None
-        raise NOT_A_DEVICE from None
-
-
-async def _token_for(host: str, info: dict[str, Any], token: str | None) -> str:
-    """The token to store: the admin's (checked), or a new one for a board that has none."""
-    if token is not None:
-        await check_token(host, token)
-        return token
-    if info.get("auth") is False:
-        token = await _give_token(host)
-        log.info("Set a new token on device %s", info["id"])
-        return token
-    raise TOKEN_REQUIRED
+        return exc.status != 401
+    return settings.get("token_set") is not False
 
 
 async def add_device(db: AsyncSession, host: str, token: str | None) -> Device:
-    info = await _read_info(host)
+    health = await identify(host)
     # One registration per board at a time (one app instance): a second admin adding the same new
     # board waits, then finds it registered, instead of giving it a second token.
-    async with host_lock(f"register:{info['id']}"):
-        return await _register(db, host, info, token)
+    async with host_lock(f"register:{health.id}"):
+        return await _register(db, host, health, token)
 
 
-async def _register(db: AsyncSession, host: str, info: dict[str, Any], token: str | None) -> Device:
-    if await db.scalar(select(Device.id).where(Device.device_id == info["id"])):
+async def _register(db: AsyncSession, host: str, health: Health, token: str | None) -> Device:
+    if await db.scalar(select(Device.id).where(Device.device_id == health.id)):
         raise DEVICE_EXISTS
-    token = await _token_for(host, info, token)
+    given = token is None
+    if token is not None:
+        await check_token(host, token, health.id)
+    elif health.info is not None and health.info.get("auth") is not False:
+        raise TOKEN_REQUIRED
+    else:
+        token = await _give_token(host, health.id)
+    try:
+        info = check_info(await DeviceClient(host, token, device_id=health.id).info())
+        if info["id"] != health.id:
+            raise OTHER_DEVICE
+    except (DeviceError, AppError) as exc:
+        if not given:
+            raise device_error(exc) if isinstance(exc, DeviceError) else exc from None
+        # The board has its new token: stored whatever fails now. The poller reads /info later.
+        log.info("Device %s registered before reading its /info", health.id)
+        info = health.info
     device = Device(
-        device_id=info["id"],
-        type=device_type(info["id"]),
+        device_id=health.id,
+        type=device_type(health.id),
+        name=health.id,
+        entities=[],
         host=host,
         token_encrypted=encrypt_token(token),
         online=True,
         last_seen_at=datetime.now(UTC),
     )
-    apply_info(device, info)
+    if info is not None:
+        apply_info(device, info)
     db.add(device)
     try:
         await db.commit()
@@ -189,10 +216,10 @@ async def delete_device(db: AsyncSession, pk: int) -> None:
     log.info("Removed device %s", device.device_id)
 
 
-async def accepts(host: str, token: str) -> bool:
+async def accepts(device: Device, token: str) -> bool:
     """Whether the board answers an authenticated read with this token."""
     try:
-        await DeviceClient(host, token).settings()
+        await DeviceClient(device.host, token, device_id=device.device_id).settings()
     except DeviceError:
         return False
     return True
@@ -206,9 +233,9 @@ async def settle_token(db: AsyncSession, device: Device) -> bool:
     if device.token_previous_encrypted is None:
         return True
     current = device_token(device)
-    if current is not None and await accepts(device.host, current):
+    if current is not None and await accepts(device, current):
         device.token_previous_encrypted = None
-    elif await accepts(device.host, decrypt_token(device.token_previous_encrypted)):
+    elif await accepts(device, decrypt_token(device.token_previous_encrypted)):
         device.token_encrypted, device.token_previous_encrypted = (
             device.token_previous_encrypted,
             None,

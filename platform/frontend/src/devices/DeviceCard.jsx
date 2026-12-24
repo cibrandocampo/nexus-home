@@ -8,6 +8,7 @@ import { useDeviceFirmware } from '../firmware/firmwareApi';
 import { UpdateBadge } from '../firmware/UpdateBadge';
 
 import classes from './DeviceCard.module.css';
+import { DeviceBadges } from './DeviceNotices';
 import { DoorControl } from './DoorControl';
 import { LightControl } from './LightControl';
 import { OnlineStatus } from './OnlineStatus';
@@ -47,6 +48,7 @@ export function DeviceCard({ device }) {
             <ChevronRight size={18} aria-hidden className={classes.chevron} />
           </Group>
         </Link>
+        <DeviceBadges device={device} />
         {admin && firmware.data?.update_available && (
           <Anchor
             component={Link}

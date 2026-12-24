@@ -110,7 +110,7 @@ services:
       SIM_TOKEN: ${SIM_GARAGE_A_TOKEN:-sim-garage-a-token}
       SIM_SPEED: ${SIM_SPEED:-1}
     healthcheck: &sim-health
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost/api/v1/info')"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost/api/v1/health')"]
       interval: 5s
       timeout: 3s
       retries: 20

@@ -24,7 +24,10 @@ if [ -z "$GARAGE_TOKEN" ]; then
   stty -echo; read -r GARAGE_TOKEN; stty echo; echo
 fi
 
-from=$(curl -fsS -m 5 "http://$board/api/v1/info" | sed -n 's/.*"sw_version":"\([^"]*\)".*/\1/p')
+# Firmware before 3.0.0 answers its reads without the token too; it ignores the header.
+auth="Authorization: Bearer $GARAGE_TOKEN"
+
+from=$(curl -fsS -m 5 -H "$auth" "http://$board/api/v1/info" | sed -n 's/.*"sw_version":"\([^"]*\)".*/\1/p')
 echo "controller at $board runs $from, installing $version"
 
 python3 -m http.server "$port" --bind "$me" --directory dist >/dev/null 2>&1 &
@@ -36,7 +39,7 @@ sleep 1
 # board took longer to come back): before reporting a failure, ask which version it runs.
 fail() {
   echo "$1" >&2
-  now=$(curl -s -m 5 "http://$board/api/v1/info" | sed -n 's/.*"sw_version":"\([^"]*\)".*/\1/p')
+  now=$(curl -s -m 5 -H "$auth" "http://$board/api/v1/info" | sed -n 's/.*"sw_version":"\([^"]*\)".*/\1/p')
   [ "$now" = "$version" ] && [ "$from" != "$version" ] && { echo "but the controller now runs $version: done"; exit 0; }
   echo "the controller runs '${now:-not answering}'" >&2
   exit 1
@@ -48,7 +51,7 @@ url="http://$me:$port/garage-$version.ota"
 curl -fsS -I -m 5 -o /dev/null "$url" || { echo "the local server does not answer at $url" >&2; exit 1; }
 echo "asking it to download $url"
 echo "(if it says server_unreachable, allow incoming TCP port $port on this computer's firewall)"
-answer=$(curl -sS -m 150 -X POST -H "Authorization: Bearer $GARAGE_TOKEN" -H 'Content-Type: application/json' \
+answer=$(curl -sS -m 150 -X POST -H "$auth" -H 'Content-Type: application/json' \
   -d "{\"url\":\"$url\"}" -w '\n%{http_code}' "http://$board/api/v1/firmware") || true
 code=$(echo "$answer" | tail -n 1)
 echo "$answer" | sed '$d'
@@ -63,9 +66,9 @@ echo "downloaded and verified; flashing and restarting (about a minute)..."
 i=0
 while [ $i -lt 90 ]; do
   sleep 2
-  up=$(curl -s -m 2 "http://$board/api/v1/state" | sed -n 's/.*"uptime_s":\([0-9]*\).*/\1/p')
+  up=$(curl -s -m 2 -H "$auth" "http://$board/api/v1/state" | sed -n 's/.*"uptime_s":\([0-9]*\).*/\1/p')
   if [ -n "$up" ] && [ "$up" -lt $((i * 2 + 5)) ]; then
-    now=$(curl -s -m 2 "http://$board/api/v1/info" | sed -n 's/.*"sw_version":"\([^"]*\)".*/\1/p')
+    now=$(curl -s -m 2 -H "$auth" "http://$board/api/v1/info" | sed -n 's/.*"sw_version":"\([^"]*\)".*/\1/p')
     if [ "$now" = "$version" ]; then echo "done: $from -> $version"; exit 0; fi
     fail "restarted but runs '$now', not $version"
   fi

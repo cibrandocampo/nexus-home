@@ -403,6 +403,22 @@
       "weak": "Feble",
       "poor": "Mala",
       "value": "{{quality}} ({{rssi}} dBm)"
+    },
+    "notices": {
+      "token": {
+        "badge": "Token rexeitado",
+        "title": "O dispositivo rexeita o seu token de acceso",
+        "text": "O token gardado aquí xa non é válido: os comandos non funcionan e o que amosa esta páxina pode ser antigo.",
+        "solve": "Volver introducir o token",
+        "ask": "Pídelle a un administrador que volva introducilo."
+      },
+      "firmware": {
+        "badge": "Falta actualizar",
+        "title": "Hai que actualizar o firmware",
+        "text": "O firmware deste dispositivo é anterior á versión 3.0.0. Podes ver o seu estado e usalo, pero non se garda o seu historial ata que se actualice.",
+        "solve": "Ir ao seu firmware",
+        "ask": "Pídelle a un administrador que o actualice."
+      }
     }
   },
   "entities": {
@@ -464,6 +480,8 @@
       "watchdog_reset": "Reinicio polo watchdog",
       "settings_changed": "Axustes cambiados",
       "settings_save_failed": "Axustes non gardados",
+      "firmware_update_failed": "Actualización de firmware fallida",
+      "clock_set": "Reloxo posto en hora ou corrixido",
       "setup_mode": "Modo configuración"
     },
     "events": {
@@ -487,6 +505,9 @@
       "watchdog_reset": "Reiniciado polo watchdog",
       "settings_changed": "Axustes cambiados",
       "settings_save_failed": "Non se puideron gardar os axustes",
+      "firmware_update_failed": "Fallou a actualización do firmware",
+      "clock_set": "Reloxo posto en hora",
+      "clock_corrected": "Reloxo corrixido en {{time}}",
       "setup_mode": "Entrou en modo configuración"
     },
     "sources": {
@@ -526,6 +547,7 @@
     "actions": "Accións",
     "actionsFor": "Accións de {{name}}",
     "where": "{{id}} en {{host}}, firmware {{version}}",
+    "whereNoVersion": "{{id}} en {{host}}",
     "added": "{{name}} engadido.",
     "removed": "{{name}} quitado.",
     "stored": "Gardado no dispositivo",

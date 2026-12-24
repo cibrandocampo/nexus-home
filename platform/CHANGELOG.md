@@ -5,6 +5,34 @@ a published GitHub release `platform-vX.Y.Z` publishes the image tags `X.Y.Z` an
 
 ## Unreleased
 
+## 1.3.0 — 2026-12-24
+
+**Deploy it before updating any board to firmware 3.0.0**: 1.2.x cannot read those boards. This version still reads, commands and updates
+boards on 2.x, marked "Firmware update needed", but keeps no history of them until they are updated.
+
+**Going back to 1.2.x**: 1.2.x does not start on a database migrated by this version. Install 2.2.0 on the boards first; then, still with
+the 1.3.0 image, undo the migrations, and only then change `DOCKER_NEXUS_VERSION` and start:
+`docker compose stop app && docker compose run --rm --entrypoint alembic app downgrade c41f6a8d2e57`.
+
+### Added
+- Real dates (`docs/plans/board-time.md`): the platform tells each board the time with every request, and the board dates its own
+  events, also those the platform reads hours later. Needs firmware 3.0.0 and the server's clock right.
+- Notices on the dashboard and the device page: a board that refuses the stored access token (it stays online; an admin enters the
+  new one), and firmware too old to keep the history. The history names clock corrections and failed firmware updates.
+- Every request to a board carries its token (firmware 3.0.0 asks for it to read too), sent only after the board at that address says it is
+  the registered one.
+
+### Changed
+- Which state is the newest, restarts and repeated events come from what the board counts (`boot_id`, `rev`, `seq`), no longer from
+  comparing its uptime with the platform's clock.
+- Database: two migrations add the boards' `boot_id` and event numbers, one the refused-token mark. Existing history stays.
+
+### Fixed
+- A board whose uptime had fallen behind during an outage of the server was taken for an old answer: the platform kept showing the
+  state from before the outage until the board restarted (seen on 2026-12-23).
+- After a firmware update the device page shows the board's new state at once, not at the next heartbeat.
+- A device page whose settings cannot be loaded no longer jumps down to that error.
+
 ## 1.2.0 — 2026-12-23
 
 ### Added

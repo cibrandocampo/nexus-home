@@ -296,7 +296,7 @@ function Scan({ onAdd, added }) {
                 <div>
                   <Text fw={600}>{found.name || found.device_id}</Text>
                   <Text size="sm" c="dimmed">
-                    {t('adminDevices.where', {
+                    {t(found.sw_version ? 'adminDevices.where' : 'adminDevices.whereNoVersion', {
                       id: found.device_id,
                       host: found.host,
                       version: found.sw_version,

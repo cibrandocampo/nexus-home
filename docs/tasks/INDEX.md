@@ -146,3 +146,26 @@ Plan: [docs/plans/install-banner.md](../plans/install-banner.md) · Branch: `fea
 ```
 T048 ─► T049 ─► T050
 ```
+
+## Series T055–T065 — Board time
+Plan: [docs/plans/board-time.md](../plans/board-time.md) · Branch: `feat/board-time`
+(T051–T054 belong to the email settings, on `feat/email-settings`.)
+
+| ID | Title | Depends on | Status | QA |
+|----|-------|------------|--------|----|
+| T055 | Firmware: clock module, dated events and boot id | — | Completed | Approved |
+| T056 | Platform: token and time on every request, identity through /health | — | Completed | Approved |
+| T057 | Firmware and simulator: token on every endpoint, /health | T055, T056 | Completed | Approved |
+| T058 | Firmware and simulator: dates, boot_id and seq in the answers | T055, T057 | Completed | Approved |
+| T059 | Board web page: ask for the token, send the time, relative times | T058 | Completed | Approved |
+| T060 | Platform: state and restarts by boot_id, no clocks | T056, T058 | Completed | Approved |
+| T061 | Platform: history by boot and seq, with the board's dates | T060 | Completed | Approved |
+| T062 | Platform pages: outdated firmware, refused token, clock events | T060, T061 | Completed | Approved |
+| T063 | End to end and documentation | T059, T062 | Completed | Approved |
+| T065 | Firmware: free RAM for what comes next | T063 | Completed | Approved |
+| T064 | Bench board and release preparation | T065 | Completed | Approved |
+
+```
+T055 ─┬─► T057 ─► T058 ─┬─► T059 ─────────────────┬─► T063 ─► T065 ─► T064
+T056 ─┘                 └─► T060 ─► T061 ─► T062 ─┘
+```

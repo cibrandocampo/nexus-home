@@ -2,28 +2,45 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import func, select, update
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import func, select, text, update
 
 from app.core.config import get_settings
-from app.core.db import get_sessionmaker
+from app.core.db import get_engine, get_sessionmaker
 from app.core.scheduler import cleanup
 from app.core.security import create_access_token
 from app.devices import history
 from app.devices.bus import StateChanged, WentOnline, bus
 from app.devices.client import DeviceError
 from app.devices.crypto import encrypt_token
-from app.devices.history import Collector, Log, collect, new_entries, parse_log, store_log
+from app.devices.history import Collector, Entry, collect, parse_log, store_log
 from app.devices.models import Device, DeviceBoot, DeviceEvent
+from app.devices.state import received, store_state
 from app.users.models import Role
-from tests.fakeboard import garage_state
+from tests.fakeboard import BOOT, BOOT_2, board_log, garage_state, iso
 from tests.helpers import auth
 
 HOST = "10.1.3.50"
 NOW = datetime(2026, 11, 27, 12, 0, tzinfo=UTC)
 
 
-def entry(t, event="light_on", source="api", reason="none", value=0):
-    return {"t": t, "event": event, "source": source, "reason": reason, "value": value}
+def entry(t, event="light_on", source="api", reason="none", value=0, **extra):
+    return {"t": t, "event": event, "source": source, "reason": reason, "value": value, **extra}
+
+
+def answer(uptime, *events, boot=BOOT):
+    """A `/log` answer with its events numbered (newest first) and without dates."""
+    numbered = [
+        {"seq": len(events) - i, "at": None, **x} if isinstance(x, dict) else x
+        for i, x in enumerate(events)
+    ]
+    return {"boot_id": boot, "uptime_s": uptime, "events": numbered}
+
+
+async def store(db, device, uptime, entries, now=None, **kw):
+    now = now or NOW
+    return await store_log(db, device, board_log(uptime, entries, now, **kw), now)
 
 
 def e(t, event="light_on", source="api", reason="none", value=0):
@@ -43,6 +60,8 @@ async def device(db, lan):
         online=True,
     )
     db.add(row)
+    await db.flush()
+    db.add(DeviceBoot(device_pk=row.id, board_boot_id=BOOT))
     await db.commit()
     return row
 
@@ -58,151 +77,212 @@ async def boots(_db=None) -> list[DeviceBoot]:
         return list(await fresh.scalars(select(DeviceBoot).order_by(DeviceBoot.id)))
 
 
-# ---- parsing and overlap ----
+async def last_seqs() -> list[int]:
+    return [b.last_seq for b in await boots()]
+
+
+# ---- parsing ----
 
 
 def test_the_log_is_read_oldest_first_and_bad_entries_are_skipped():
-    answer = {
-        "uptime_s": 90,
-        "events": [
-            entry(80, "door_open"),
+    log = parse_log(
+        answer(
+            90,
+            entry(80, "door_open", at="2026-11-27T11:59:50Z"),
             {"t": 70, "event": "x"},  # missing fields
             entry(60, value=True),  # a boolean is not a number
             "nonsense",
             entry(50, "boot", source="none"),
-        ],
-    }
+        )
+    )
 
-    assert parse_log(answer) == Log(90, [e(50, "boot", "none"), e(80, "door_open")])
+    assert log.boot_id == BOOT
+    assert log.entries == [
+        Entry(1, 50, None, "boot", "none", "none", 0),
+        Entry(5, 80, NOW - timedelta(seconds=10), "door_open", "api", "none", 0),
+    ]
 
 
 @pytest.mark.parametrize(
-    "answer", [{}, {"uptime_s": "9", "events": []}, {"uptime_s": 9, "events": {}}]
+    "bad",
+    [
+        {},
+        {"boot_id": BOOT, "uptime_s": 9, "events": {}},
+        {"uptime_s": 9, "events": []},  # firmware before 3.0.0
+        {"boot_id": "x", "uptime_s": 9, "events": []},
+    ],
 )
-def test_an_answer_that_is_not_a_log(answer):
+def test_an_answer_that_is_not_a_log(bad):
     with pytest.raises(DeviceError):
-        parse_log(answer)
+        parse_log(bad)
 
 
 def test_a_long_source_is_cut_to_its_column():
-    log = parse_log({"uptime_s": 1, "events": [entry(1, "e" * 32, "s" * 20, "r" * 32)]})
+    (parsed,) = parse_log(answer(1, entry(1, "e" * 32, "s" * 20, "r" * 32))).entries
 
-    assert log.entries == [e(1, "e" * 32, "s" * 16, "r" * 32)]
+    assert parsed[3:6] == ("e" * 32, "s" * 16, "r" * 32)
 
 
 @pytest.mark.parametrize(
-    ("stored", "fetched", "new"),
+    "bad",
     [
-        ([], [e(1), e(2)], [e(1), e(2)]),  # first read
-        ([e(1), e(2)], [e(1), e(2)], []),  # nothing new
-        ([e(1), e(2)], [e(1), e(2), e(3)], [e(3)]),
-        ([e(1), e(2), e(3)], [e(2), e(3), e(4), e(5)], [e(4), e(5)]),  # the log slid
-        ([e(1), e(2)], [e(7), e(8)], [e(7), e(8)]),  # no overlap: more than a log since
-        # The same event twice in one second, then a third: one new.
-        ([e(5, "light_off"), e(5), e(5)], [e(5, "light_off"), e(5), e(5), e(5)], [e(5)]),
+        {"seq": None},
+        {"seq": -1},
+        {"seq": 2**32},
+        {"seq": "4"},
+        {"at": "2026-02-30T00:00:00Z"},
+        {"at": "2026-11-27T11:59:50"},  # of no zone
+        {"at": 1798045200},
     ],
 )
-def test_new_entries(stored, fetched, new):
-    assert new_entries(stored, fetched) == new
+def test_an_entry_without_a_number_or_with_a_strange_date_is_skipped(bad):
+    log = parse_log(answer(100, entry(90, **bad), entry(0, "boot")))
 
-
-def test_a_burst_of_identical_toggles_is_counted_exactly_until_the_log_is_full():
-    total = [e(0, "light_on" if i % 2 == 0 else "light_off") for i in range(64)]
-    stored: list = []
-    for end in (10, 25, 40, 55, 63, 64):  # the log is full only at the last read
-        stored += new_entries(stored[-64:], total[:end])
-
-    assert stored == total
-
-
-def test_a_full_log_of_identical_toggles_is_counted_short_never_twice():
-    # The documented limit: the overlap cannot be told apart, the longest is taken.
-    total = [e(0, "light_on" if i % 2 == 0 else "light_off") for i in range(70)]
-    stored = total[:60]
-
-    new = new_entries(stored, total[6:70])
-
-    assert new == total[66:]  # 4 of the 10 new ones: short, and no duplicate
+    assert [x.event for x in log.entries] == ["boot"]
 
 
 # ---- storing ----
 
 
-async def test_the_first_read_stores_the_log_with_absolute_times(db, device):
-    count = await store_log(db, device, Log(100, [e(0, "boot", "none"), e(40, "door_open")]), NOW)
+async def test_the_first_read_stores_the_log_with_the_board_s_dates(db, device):
+    # Read hours later: the dates are the board's, whatever the time of the read.
+    log = board_log(100, [e(0, "boot", "none"), e(40, "door_open")], NOW)
 
-    assert count == 2
+    assert await store_log(db, device, log, NOW + timedelta(hours=5)) == 2
+
     rows = await stored(db)
-    assert [(r.event, r.at) for r in rows] == [
-        ("boot", NOW - timedelta(seconds=100)),
-        ("door_open", NOW - timedelta(seconds=60)),
+    assert [(r.seq, r.t, r.event, r.at) for r in rows] == [
+        (1, 0, "boot", NOW - timedelta(seconds=100)),
+        (2, 40, "door_open", NOW - timedelta(seconds=60)),
     ]
     (boot,) = await boots(db)
-    assert (boot.started_at, boot.last_uptime_s, boot.last_read_at) == (
-        NOW - timedelta(seconds=100),
-        100,
-        NOW,
-    )
+    assert boot.last_seq == 2
     assert {r.boot_id for r in rows} == {boot.id}
 
 
-async def test_a_later_read_stores_only_what_is_new(db, device):
-    await store_log(db, device, Log(100, [e(0), e(40)]), NOW)
+async def test_overlapping_reads_store_each_event_once(db, device):
+    await store(db, device, 100, [e(0), e(40)])
 
     later = NOW + timedelta(seconds=30)
-    count = await store_log(db, device, Log(130, [e(0), e(40), e(120, "light_off")]), later)
+    assert await store(db, device, 130, [e(0), e(40), e(120, "light_off")], later) == 1
+    assert await store(db, device, 130, [e(0), e(40), e(120, "light_off")], later) == 0
 
-    assert count == 1
     assert [r.event for r in await stored(db)] == ["light_on", "light_on", "light_off"]
-    assert len(await boots(db)) == 1
+    assert await last_seqs() == [3]
 
 
-async def test_a_restart_opens_a_new_boot(db, device):
-    await store_log(db, device, Log(100, [e(0, "boot", "none"), e(40)]), NOW)
+async def test_two_reads_at_once_store_each_event_once(db, device):
+    async def read():
+        async with get_sessionmaker()() as session:
+            return await store(session, device, 100, [e(0), e(40)])
 
-    later = NOW + timedelta(seconds=30)
-    await store_log(db, device, Log(5, [e(0, "boot", "none")]), later)
-
-    first, second = await boots(db)
-    assert second.started_at == later - timedelta(seconds=5)
-    rows = await stored(db)
-    assert [(r.event, r.boot_id) for r in rows] == [
-        ("boot", first.id),
-        ("light_on", first.id),
-        ("boot", second.id),
-    ]
+    assert sorted(await asyncio.gather(read(), read())) == [0, 2]
+    assert len(await stored()) == 2
 
 
-async def test_a_restart_while_nobody_read_the_log_is_still_a_new_boot(db, device):
-    await store_log(db, device, Log(100, [e(0, "boot", "none")]), NOW)
+async def test_a_burst_of_identical_events_is_stored_whole(db, device):
+    burst = [e(7, "light_on" if i % 2 == 0 else "light_off") for i in range(100)]
 
-    # Two hours later the board answers with an uptime of one hour: it restarted meanwhile.
-    later = NOW + timedelta(hours=2)
-    await store_log(db, device, Log(3600, [e(0, "boot", "none")]), later)
+    for end in (30, 64, 100):  # the log always holds the last 64
+        first = max(0, end - 64)
+        await store(db, device, 10, burst[first:end], first=first + 1)
 
-    assert len(await boots(db)) == 2
-    assert len(await stored(db)) == 2
-
-
-async def test_clock_drift_is_not_a_restart(db, device):
-    await store_log(db, device, Log(100, [e(0)]), NOW)
-
-    # A day later the board's clock is 20 s behind the server's: within the drift allowance.
-    later = NOW + timedelta(days=1)
-    await store_log(db, device, Log(100 + 86_400 - 20, [e(0), e(500)]), later)
-
-    assert len(await boots(db)) == 1
-    assert len(await stored(db)) == 2
+    assert [r.event for r in await stored()] == [x[1] for x in burst]
 
 
-async def test_a_full_log_with_no_overlap_is_stored_and_logged(db, device, caplog):
-    await store_log(db, device, Log(100, [e(1)]), NOW)
-    fresh = [e(200 + i) for i in range(64)]
+async def test_events_lost_between_two_reads_are_logged(db, device, caplog):
+    await store(db, device, 100, [e(1)])
+    assert "logged more than" not in caplog.text
 
-    await store_log(db, device, Log(300, fresh), NOW + timedelta(seconds=200))
+    await store(db, device, 300, [e(200 + i) for i in range(64)], first=10)
 
     assert len(await stored(db)) == 65
     assert "Device garage-abc123 logged more than 64 events between two reads" in caplog.text
+
+
+async def test_a_board_up_for_long_before_its_first_read_lost_nothing(db, device, caplog):
+    await store(db, device, 9000, [e(8000), e(8001)], first=500)
+
+    assert len(await stored(db)) == 2
+    assert "logged more than" not in caplog.text
+
+
+async def test_a_restart_starts_the_numbers_again(db, device):
+    await store(db, device, 100, [e(0, "boot", "none"), e(40)])
+    db.add(DeviceBoot(device_pk=device.id, board_boot_id=BOOT_2))
+    await db.commit()
+
+    later = NOW + timedelta(seconds=30)
+    await store(db, device, 5, [e(0, "boot", "none")], later, boot=BOOT_2)
+    # The log of the previous boot, read before the restart, comes last.
+    await store(db, device, 110, [e(0, "boot", "none"), e(40), e(105, "light_off")])
+
+    first, second = await boots(db)
+    assert [(r.event, r.boot_id, r.seq) for r in await stored(db)] == [
+        ("boot", first.id, 1),
+        ("light_on", first.id, 2),
+        ("boot", second.id, 1),
+        ("light_off", first.id, 3),
+    ]
+
+
+async def test_a_repeated_boot_id_belongs_to_its_newest_boot(db, device):
+    await store(db, device, 100, [e(0, "boot", "none"), e(40)])
+    db.add(DeviceBoot(device_pk=device.id, board_boot_id=BOOT))
+    await db.commit()
+
+    assert await store(db, device, 5, [e(0, "boot", "none")], NOW + timedelta(hours=1)) == 1
+
+    assert await last_seqs() == [2, 1]
+
+
+async def test_the_log_of_a_boot_not_stored_yet_waits_for_the_poller(db, device, monkeypatch):
+    woken = []
+    monkeypatch.setattr("app.devices.poller.wake", woken.append)
+    log = [e(0, "boot", "none")]
+
+    async with get_sessionmaker()() as other:
+        assert await store(other, device, 5, log, boot=BOOT_2) == 0
+
+    assert (woken, await stored(), len(await boots())) == ([device.id], [], 1)
+    async with get_sessionmaker()() as other:
+        state = garage_state(boot=BOOT_2)
+        await store_state(other, device.id, state, NOW, received(), new_boot=True)
+        await other.commit()
+    assert await store(db, device, 5, log, boot=BOOT_2) == 1
+
+
+async def test_an_entry_without_a_date_is_stored_by_a_later_read(db, device):
+    dated = board_log(100, [e(0, "boot", "none"), e(40), e(50, "light_off")], NOW)
+    undated = board_log(100, [e(0, "boot", "none"), e(40), e(50, "light_off")], NOW)
+    undated.entries[1] = undated.entries[1]._replace(at=None)
+
+    assert await store_log(db, device, undated, NOW) == 1  # stops there, to keep the order
+    assert await last_seqs() == [1]
+    assert await store_log(db, device, dated, NOW) == 2
+
+    assert [r.seq for r in await stored()] == [1, 2, 3]
+
+
+async def test_a_state_and_a_log_stored_at_once_do_not_block_each_other(db, device):
+    async def write(state):
+        await store_state(db, device.id, state, NOW, received())
+
+    async def write_log():
+        async with get_sessionmaker()() as other:
+            return await store(other, device, 100, [e(0), e(1)])
+
+    await write(garage_state(rev=1))
+    await db.commit()
+    # This state holds the device and will write its boot when it commits; the log needs both too.
+    await write({**garage_state(rev=2), "booted_at": "2026-11-27T11:00:00Z"})
+    log = asyncio.create_task(write_log())
+    await asyncio.sleep(0.2)
+    assert not log.done()
+
+    await db.commit()
+
+    assert await log == 2
 
 
 # ---- collector ----
@@ -216,6 +296,26 @@ async def test_collect_reads_the_board_log(db, lan, device):
     assert await collect(device.id) == 2
     assert await collect(device.id) == 0
     assert [r.event for r in await stored(db)] == ["boot", "door_opening"]
+
+
+async def test_a_night_without_the_platform_keeps_its_dates(db, lan, device):
+    """An event at 03:00 read at 08:00, from a board whose clock lost 28 s of uptime meanwhile."""
+    board, at = lan.boards[HOST], datetime.now(UTC).replace(microsecond=0) - timedelta(hours=5)
+    board.state = garage_state(uptime_s=5 * 3600 - 28)
+    board.log = [entry(10, "door_opening", source="button", at=iso(at))]
+
+    assert await collect(device.id) == 1
+
+    assert [r.at for r in await stored()] == [at]
+
+
+async def test_an_old_firmware_is_not_asked_for_its_log(db, lan, device):
+    device.state = garage_state(boot=None)
+    await db.commit()
+
+    assert await collect(device.id) is None
+
+    assert lan.boards[HOST].requests == []
 
 
 async def test_collect_skips_a_board_that_does_not_answer(db, lan, device):
@@ -332,28 +432,32 @@ async def test_start_and_stop_subscribe_and_unsubscribe():
 
 
 async def test_old_events_and_the_boots_they_leave_empty_are_deleted(db, device):
-    old = NOW - timedelta(days=400)
-    await store_log(db, device, Log(10, [e(1, "boot", "none")]), old)
-    await store_log(db, device, Log(10, [e(1, "boot", "none")]), old + timedelta(days=10))
-    await store_log(db, device, Log(10, [e(1, "boot", "none")]), datetime.now(UTC))
-    first, second, latest = await boots(db)
+    now = datetime.now(UTC)
+    first = (await boots(db))[0]
+    await store(db, device, 10, [e(1, "boot", "none")], now)
+    db.add(DeviceBoot(device_pk=device.id, board_boot_id=BOOT_2))
     # A latest boot whose events all expired is kept: the next read continues it.
     lone = Device(device_id="garage-000009", type="garage", name="Lone", host="10.1.3.9")
     db.add(lone)
+    await db.flush()
+    db.add(DeviceBoot(device_pk=lone.id, board_boot_id=BOOT))
     await db.commit()
-    await store_log(db, lone, Log(10, [e(1)]), old)
+    await store(db, device, 10, [e(1, "boot", "none")], now, boot=BOOT_2)
+    await store(db, lone, 10, [e(1)], now)
+    old = now - timedelta(days=400)
+    for boot_id in (first.id, first.id + 2):
+        await db.execute(update(DeviceEvent).where(DeviceEvent.boot_id == boot_id).values(at=old))
+    await db.commit()
 
     await cleanup(db)
 
-    remaining = await stored(db)
-    assert [r.boot_id for r in remaining] == [latest.id]
-    kept = {b.id for b in await boots(db)}
-    assert first.id not in kept and second.id not in kept and latest.id in kept
-    assert len(kept) == 2  # the lone device's latest boot stays
+    assert [r.boot_id for r in await stored(db)] == [first.id + 1]
+    assert [b.id for b in await boots(db)] == [first.id + 1, first.id + 2]
+    assert await store(db, lone, 20, [e(1), e(15, "light_off")], now) == 1
 
 
 async def test_retention_follows_the_setting(db, device, monkeypatch):
-    await store_log(db, device, Log(10, [e(1)]), datetime.now(UTC) - timedelta(days=3))
+    await store(db, device, 10, [e(1)], datetime.now(UTC) - timedelta(days=3))
     monkeypatch.setenv("EVENT_RETENTION_DAYS", "2")
     get_settings.cache_clear()
     try:
@@ -377,9 +481,11 @@ async def as_user(make_user):
 async def history_rows(db, device):
     other = Device(device_id="garage-000002", type="garage", name="Shed", host="10.1.3.99")
     db.add(other)
+    await db.flush()
+    db.add(DeviceBoot(device_pk=other.id, board_boot_id=BOOT))
     await db.commit()
-    await store_log(db, device, Log(100, [e(0, "boot", "none"), e(50, "door_open"), e(90)]), NOW)
-    await store_log(db, other, Log(100, [e(60, "door_closed")]), NOW)
+    await store(db, device, 100, [e(0, "boot", "none"), e(50, "door_open"), e(90)])
+    await store(db, other, 100, [e(60, "door_closed")])
     return device, other
 
 
@@ -513,7 +619,6 @@ async def test_events_go_with_their_device(client, db, as_user, history_rows):
     "bad",
     [
         entry(-5),  # before its own boot
-        entry(500),  # after the read (uptime 100)
         entry(10, value=-1),
         entry(10, value=2**32),
         entry(2**31),
@@ -521,21 +626,26 @@ async def test_events_go_with_their_device(client, db, as_user, history_rows):
     ],
 )
 def test_entries_out_of_range_are_skipped(bad):
-    log = parse_log({"uptime_s": 100, "events": [entry(90, "light_off"), bad, entry(0, "boot")]})
+    log = parse_log(answer(100, entry(90, "light_off"), bad, entry(0, "boot")))
 
-    assert log.entries == [e(0, "boot"), e(90, "light_off")]
+    assert [(x.seq, x.event) for x in log.entries] == [(1, "boot"), (3, "light_off")]
 
 
 def test_the_largest_values_a_board_sends_fit():
-    log = parse_log({"uptime_s": 2**31 - 1, "events": [entry(2**31 - 1, value=2**32 - 1)]})
+    top = entry(2**31 - 1, value=2**32 - 1, seq=2**32 - 1)
 
-    assert log.entries == [e(2**31 - 1, value=2**32 - 1)]
+    (parsed,) = parse_log(answer(2**31 - 1, top)).entries
+
+    assert (parsed.seq, parsed.t, parsed.value) == (2**32 - 1, 2**31 - 1, 2**32 - 1)
 
 
-@pytest.mark.parametrize("uptime", [-1, 2**31, 2**63, True])
-def test_an_uptime_out_of_range_is_not_a_log(uptime):
-    with pytest.raises(DeviceError):
-        parse_log({"uptime_s": uptime, "events": []})
+def test_an_event_from_before_the_uptime_fell_behind_is_kept():
+    log = parse_log(answer(40, entry(95, "door_opening"), entry(0, "boot")))
+
+    assert [(x.seq, x.t, x.event) for x in log.entries] == [
+        (1, 0, "boot"),
+        (2, 95, "door_opening"),
+    ]
 
 
 async def test_one_bad_entry_does_not_stop_the_history(db, lan, device):
@@ -553,18 +663,18 @@ async def test_a_board_up_for_longer_than_the_retention_gets_nothing_back(db, de
     monkeypatch.setenv("EVENT_RETENTION_DAYS", "1")
     get_settings.cache_clear()
     try:
-        now = datetime.now(UTC)
-        three_days = 3 * 86_400
-        board_log = Log(three_days, [e(0, "boot", "none"), e(three_days - 60, "light_on")])
-        await store_log(db, device, board_log, now)
+        now, three_days = datetime.now(UTC), 3 * 86_400
+        assert await store(db, device, three_days, [e(0, "boot", "none")], now) == 0
+        assert await last_seqs() == [1]  # not stored, and yet not to be looked at again
+        entries = [e(0, "boot", "none"), e(three_days - 60, "light_on")]
+        assert await store(db, device, three_days, entries, now) == 1
+        assert await last_seqs() == [2]  # the boot entry is past the retention, and dealt with
         await cleanup(db)
-        later = Log(three_days + 30, board_log.entries)  # the same boot, 30 s later
-        await store_log(db, device, later, now + timedelta(seconds=30))
-        await cleanup(db)
+        assert await store(db, device, three_days, entries, now) == 0
     finally:
         get_settings.cache_clear()
 
-    assert [r.event for r in await stored()] == ["light_on"]  # the boot entry is past the retention
+    assert [r.event for r in await stored()] == ["light_on"]
 
 
 # ---- texts the database cannot hold ----
@@ -582,9 +692,9 @@ async def test_a_board_up_for_longer_than_the_retention_gets_nothing_back(db, de
     ],
 )
 def test_entries_whose_names_are_not_identifiers_are_skipped(bad):
-    log = parse_log({"uptime_s": 100, "events": [bad, entry(0, "boot")]})
+    log = parse_log(answer(100, bad, entry(0, "boot")))
 
-    assert log.entries == [e(0, "boot")]
+    assert [x.event for x in log.entries] == ["boot"]
 
 
 @pytest.mark.parametrize("bad", ["\\u0000", "\\ud800"])
@@ -593,8 +703,9 @@ async def test_one_entry_with_an_unstorable_text_does_not_stop_the_history(db, l
 
     board = lan.boards[HOST]
     body = (
-        '{"uptime_s": 30, "events": [{"t": 20, "event": "door' + bad + '", "source": "api",'
-        ' "reason": "none", "value": 0}, {"t": 0, "event": "boot", "source": "none",'
+        '{"boot_id": "0000000a", "uptime_s": 30, "events": [{"seq": 2, "t": 20, "at": null,'
+        ' "event": "door' + bad + '", "source": "api", "reason": "none", "value": 0},'
+        ' {"seq": 1, "t": 0, "at": "2026-12-24T00:00:00Z", "event": "boot", "source": "none",'
         ' "reason": "none", "value": 0}]}'
     )
     board.raw["log"] = httpx.Response(
@@ -629,3 +740,56 @@ async def test_one_device_failing_does_not_stop_the_others(db, lan, device, monk
 
     assert sorted(read) == sorted([device.id, other.id])
     assert f"Reading the log of device {device.id} failed" in caplog.text
+
+
+# ---- migration ----
+
+
+async def test_the_history_survives_going_back_to_1_2_and_up_again():
+    async def run(statement):
+        async with get_engine().begin() as conn:
+            return await conn.execute(text(statement))
+
+    config = Config("alembic.ini")
+    await asyncio.to_thread(command.downgrade, config, "c41f6a8d2e57")  # the head of 1.2.x
+    try:
+        await run(
+            "INSERT INTO devices (id, device_id, type, name, model, host, sw_version, modem_fw,"
+            " mode, reset_reason, mac, entities, online) VALUES"
+            " (1, 'garage-000001', 'garage', 'A', '', 'h1', '', '', '', '', '', '[]', true)"
+        )
+        await run(
+            "INSERT INTO device_boots (id, device_pk, started_at, last_uptime_s, last_read_at)"
+            " VALUES (1, 1, '2026-12-01T10:00:00Z', 50, '2026-12-01T10:00:50Z')"
+        )
+        await run(
+            "INSERT INTO device_events (device_pk, boot_id, t, at, event, source, reason, value)"
+            " VALUES (1, 1, 5, '2026-12-01T10:00:05Z', 'boot', 'none', 'none', 0)"
+        )
+        await asyncio.to_thread(command.upgrade, config, "head")
+        await run(
+            "INSERT INTO device_boots (id, device_pk, board_boot_id, last_seq)"
+            " VALUES (2, 1, '0000000a', 7)"
+        )
+        await asyncio.to_thread(command.downgrade, config, "c41f6a8d2e57")
+        old = (
+            await run(
+                "SELECT id, started_at < now() - interval '1 day', last_uptime_s,"
+                " last_read_at > now() - interval '1 minute' FROM device_boots ORDER BY id"
+            )
+        ).all()
+    finally:
+        await asyncio.to_thread(command.upgrade, config, "head")
+
+    # An uptime above any board's: 1.2 opens a new boot instead of going on with one of these.
+    assert old == [(1, True, 2**31 - 1, True), (2, False, 2**31 - 1, True)]
+    (event,) = await stored()
+    assert (event.event, event.seq, event.at) == (
+        "boot",
+        None,
+        datetime(2026, 12, 1, 10, 0, 5, tzinfo=UTC),
+    )
+    assert [(b.id, b.board_boot_id, b.last_seq) for b in await boots()] == [
+        (1, None, 0),
+        (2, None, 0),
+    ]

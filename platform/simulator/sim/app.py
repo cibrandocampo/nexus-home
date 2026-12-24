@@ -1,5 +1,5 @@
 """HTTP front of the simulated board, routed like http.cpp `handle()`: same paths, methods, order of
-checks (method, origin, token) and error envelope. Test hooks live under /sim/ (a real board answers
+checks (token, method, origin) and error envelope. Test hooks live under /sim/ (a real board answers
 404 there) and can be switched off with SIM_HOOKS=0.
 
 Configuration (environment): SIM_ID (garage-<6 hex>), SIM_TOKEN (empty = no token, as a new board),
@@ -49,7 +49,7 @@ def default_ip() -> str:
 def device_from_env(env: os._Environ | dict = os.environ) -> Device:
     identity = Identity(
         id=env.get("SIM_ID", "garage-5e1a00"),
-        version=env.get("SIM_VERSION", "2.0.6"),
+        version=env.get("SIM_VERSION", "3.0.0"),
         ip=env.get("SIM_IP") or default_ip(),
     )
     device = Device(
@@ -104,13 +104,23 @@ def make_app(device: Device, hooks: bool = True, background: bool = True) -> Sta
         get, post = method == "GET", method == "POST"
         auth = request.headers.get("authorization")
 
+        if path == "health":
+            if not get:
+                return error(405, "method_not_allowed", "Use GET")
+            return answer(200, {"status": "ok", "id": device.identity.id})
+        if not device.settings.token:
+            if not (post and path == "settings"):
+                message = "This board has no access token yet: set one with POST /settings"
+                return error(401, "no_token", message)
+        elif not device.authorized(auth):
+            return error(401, "unauthorized", "Missing or invalid bearer token")
+        else:
+            device.garage.offer_time(request.headers.get("nexus-time"))
         if path == "info":
             return (
                 answer(200, device.info()) if get else error(405, "method_not_allowed", "Use GET")
             )
         if path == "settings" and get:
-            if not device.authorized(auth):
-                return error(401, "unauthorized", "Missing or invalid bearer token")
             return answer(200, device.settings_json())
         if path in ("state", "log"):
             if not get:
@@ -121,8 +131,6 @@ def make_app(device: Device, hooks: bool = True, background: bool = True) -> Sta
         origin = request.headers.get("origin")
         if origin is not None and origin != f"http://{request.headers.get('host', '')}":
             return error(403, "forbidden", "Cross-origin request rejected")
-        if not device.authorized(auth):
-            return error(401, "unauthorized", "Missing or invalid bearer token")
         # The raw body: the board reads fields out of it as text (fwjson), it never parses JSON.
         body = await request.body()
         if path == "settings":
@@ -185,6 +193,14 @@ def make_app(device: Device, hooks: bool = True, background: bool = True) -> Sta
             device.fail_next_firmware = str(body.get("code", "download_failed"))
         elif name == "power_cycle":
             device.power_cycle()
+        elif name == "clock":  # only the date: the uptime goes on as it was
+            if g.clock.offset is None:
+                return error(409, "no_time", "The board has no date to move yet")
+            g.clock.offset += int(float(body.get("offset_s", 0)) * 1000)
+        elif name == "boot_id":
+            g.next_boot_id = str(body["value"]) if "value" in body else g.boot_id
+        elif name == "uptime_lag":  # ticks lost, as on 2026-12-23: the uptime falls behind
+            g.alive_s = max(0.0, g.alive_s - float(body.get("seconds", 0)))
         elif name == "push_pause":
             device.pusher.paused = True
         elif name == "push_resume":

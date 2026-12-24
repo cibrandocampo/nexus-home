@@ -39,7 +39,8 @@ details[open] summary{margin-bottom:10px}
 label{display:block;font-size:14px;color:var(--mut);margin:12px 0 4px}
 input{width:100%;font:inherit;color:var(--fg);background:#253041;border:1px solid var(--line);border-radius:10px;padding:11px 12px}
 .hint{font-size:13px;color:var(--mut);margin-top:4px}
-.err{font-size:13px;color:var(--bad);margin-top:4px}
+.err{font-size:14px;color:#ff8a80;margin-top:6px}
+input:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 [hidden],label:has(+select[hidden]){display:none!important}
 #s_net{width:100%}
 input[type=range]{padding:0;border:0;background:none;accent-color:var(--acc);height:32px}
@@ -66,6 +67,20 @@ dd.fx{display:flex;justify-content:flex-end;align-items:center}
 </style></head><body><main>
 <header><h1 id="title">Garage</h1><span id="conn">connecting…</span></header>
 
+<section id="notoken" hidden><h2>No access token yet</h2>
+This controller has no access token, so it answers nobody. Add it to the platform, which sets one, or set one from its setup mode.
+</section>
+
+<section id="ask" hidden><h2 id="ask_h">Access token</h2>
+<form id="tf" aria-labelledby="ask_h">
+<label for="t_in">Access token of this controller</label>
+<input id="t_in" name="token" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" enterkeyhint="go" required aria-describedby="t_err t_hint">
+<div class="err" id="t_err" role="alert"></div>
+<div class="hint" id="t_hint">Asked once: this browser remembers it.</div>
+<div class="row" style="margin-top:14px"><button type="button" id="t_show" aria-pressed="false">Show token</button><button class="p" id="t_go">Continue</button></div>
+</form></section>
+
+<div id="app" hidden>
 <section><h2>Door</h2>
 <div class="st"><span class="dot" id="dd"></span><span id="ds">—</span></div>
 <div class="sub" id="dsub"></div>
@@ -132,6 +147,7 @@ dd.fx{display:flex;justify-content:flex-end;align-items:center}
 <ul id="log"><li><span>—</span></li></ul>
 <div class="sub" style="margin:10px 0 0">Kept in memory: cleared when the controller restarts.</div>
 </section>
+</div>
 <div id="msg" hidden></div>
 </main><script>
 const $=id=>document.getElementById(id),API='/api/v1/';
@@ -177,14 +193,16 @@ function describe(e){
     case 'wifi_changed':return['WiFi network changed','The new network connected and was saved'];
     case 'wifi_change_failed':return['WiFi change failed','The new network did not connect: back to the previous one'];
     case 'firmware_update_failed':return['Firmware update failed','The file could not be downloaded, did not pass the checks, or the update could not start'];
+    case 'clock_set':return[e.value?'Clock corrected by '+dur(e.value):'Clock set',''];
     case 'setup_mode':return['Setup mode','Jumper on pin 7 at start-up: own WiFi network for the setup page'];
   }
   return[e.event,who];
 }
 const RR={power:'power on',pin:'reset button',software:'firmware update or restart',watchdog:'watchdog (hang)',unknown:'—'};
 let log=null,logRev=-1;
-const ERR={door_busy:'The door is moving, please wait',unauthorized:'Wrong token',forbidden:'Request rejected'};
+const ERR={door_busy:'The door is moving, please wait',unauthorized:'Wrong token: this controller does not accept it',forbidden:'Request rejected'};
 let last=null,lastAt=0,fails=0,busy=false,scanning=false,mt;
+let locked='',saving=false,info=false;  // locked: why nothing is shown, no_token or unauthorized
 // Light level (0 bright - 1023 dark) as five icons, suns giving way to moons.
 const moons=l=>Math.round(l*5/1023);
 const sky=l=>{const m=moons(l);return '<span class="sky">'+'<i class="s">\u2600\uFE0E</i>'.repeat(5-m)+'<i>\u263E\uFE0E</i>'.repeat(m)+'</span>'};
@@ -196,16 +214,9 @@ function signal(r){
   return '<svg width="19" height="18" viewBox="0 0 15 16" aria-hidden="true">'+b+'</svg>'+w+' ('+r+' dBm)';
 }
 const dur=s=>s<60?s+' s':s<3600?Math.floor(s/60)+' min '+(s%60)+' s':s<86400?Math.floor(s/3600)+' h '+Math.floor(s%3600/60)+' min':Math.floor(s/86400)+' d '+Math.floor(s%86400/3600)+' h';
-const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-// Recent events: relative time. Older ones: clock time, with the weekday or date if not today.
-function when(ago){
-  if(ago<60)return ago<5?'just now':ago+' s ago';
-  if(ago<3600)return Math.floor(ago/60)+' min ago';
-  const d=new Date(Date.now()-ago*1000),n=new Date(),hm=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
-  if(d.toDateString()==n.toDateString())return hm;
-  return (ago<6*86400?DAYS[d.getDay()]:d.getDate()+'/'+(d.getMonth()+1))+' '+hm;
-}
-function msg(t,ok){const m=$('msg');m.textContent=t;m.className=ok?'ok':'';m.hidden=false;clearTimeout(mt);mt=setTimeout(()=>m.hidden=true,ok&&t.length>40?9000:4000)}
+// How long ago. Never a clock time: the board may not know the date.
+const when=ago=>ago<5?'just now':ago<60?ago+' s ago':ago<3600?Math.floor(ago/60)+' min ago':ago<86400?Math.floor(ago/3600)+' h ago':Math.floor(ago/86400)+' d ago';
+function msg(t,ok){if(locked)return;const m=$('msg');m.textContent=t;m.className=ok?'ok':'';m.hidden=false;clearTimeout(mt);mt=setTimeout(()=>m.hidden=true,ok&&t.length>40?9000:4000)}
 function render(){
   const s=last;if(!s)return;
   const el=Math.floor((Date.now()-lastAt)/1000),d=DOOR[s.door.state],mv=s.door.moving,part=s.door.stopped!='none';
@@ -248,26 +259,69 @@ function logTimes(){
 }
 async function loadLog(rev){
   logRev=rev;
-  try{const r=await fetch(API+'log',{cache:'no-store'}),j=await r.json();j.at=Date.now();log=j;buildLog()}
+  try{const{r,j}=await api('GET','log');if(!r.ok)throw 0;j.at=Date.now();log=j;buildLog()}
   catch(e){logRev=-1}
 }
-function got(s){last=s;lastAt=Date.now();fails=0;online(true);render();if(s.rev!==logRev)loadLog(s.rev)}
+async function loadInfo(){
+  info=true;
+  try{
+    const{r,j}=await api('GET','info');if(!r.ok)throw 0;
+    $('fw').textContent=$('fw_cur').textContent=j.sw_version;$('rr').textContent=RR[j.reset_reason]||j.reset_reason;
+    resetReason='Cause: '+$('rr').textContent;if(log)buildLog();
+    document.title=$('title').textContent=j.name;
+  }catch(e){info=false}
+}
+// The board refused the token: hides everything, and asks for one unless the board has none either.
+function shut(why,error){
+  $('conn').textContent='';fails=0;
+  if(locked==why)return;
+  locked=why;log=null;logRev=-1;info=false;
+  $('msg').hidden=true;$('set').open=false;$('app').hidden=true;
+  const ask=why=='unauthorized';
+  $('notoken').hidden=ask;$('ask').hidden=!ask;
+  if(ask){tokenError(error);$('t_in').focus()}
+}
+function tokenError(t){$('t_err').textContent=t;$('t_in').setAttribute('aria-invalid',t?'true':'false')}
+function got(s){
+  if(locked=='unauthorized')return;  // an answer from before the board refused the token
+  locked='';$('notoken').hidden=$('ask').hidden=true;$('app').hidden=false;
+  last=s;lastAt=Date.now();fails=0;online(true);render();if(s.rev!==logRev)loadLog(s.rev);if(!info)loadInfo();
+}
 async function poll(){
-  if(document.hidden||busy||scanning)return;  // paused while the board scans: it answers nothing meanwhile
-  try{const r=await fetch(API+'state',{cache:'no-store'});got(await r.json())}
+  if(document.hidden||busy||scanning||locked=='unauthorized')return;  // paused while the board scans: it answers nothing meanwhile
+  try{const{r,j}=await api('GET','state');if(r.ok)got(j);else if(!locked)throw 0}
   catch(e){if(++fails>1)online(false)}
 }
-// Calls the API with the stored token; asks for the token once on 401.
-async function api(method,path,body,retry){
-  const h={},t=localStorage.getItem('token');if(t)h.Authorization='Bearer '+t;
+const isToken=t=>/^[!-~]+$/.test(t);  // what a header can carry
+const stored=()=>{const t=localStorage.getItem('token')||'';return isToken(t)?t:''};
+// Every request: with the token (t: one to try) and the time of this browser, from which the board takes its own.
+async function api(method,path,body,t){
+  const h={'Nexus-Time':new Date().toISOString()},tk=t||stored();
+  if(tk)h.Authorization='Bearer '+tk;
   if(body)h['Content-Type']='application/json';
   const r=await fetch(API+path,{method,headers:h,body:body?JSON.stringify(body):undefined,cache:'no-store'}),j=await r.json();
-  if(r.status==401&&!retry){
-    const n=prompt('Access token');
-    if(n){localStorage.setItem('token',n.trim());return api(method,path,body,true)}
+  if(r.status==401){
+    if(j.error.code=='no_token')shut('no_token');
+    else if(!t&&!saving&&tk==stored())shut('unauthorized',tk?'The token this browser had is no longer valid':'');  // not one replaced meanwhile
   }
   return{r,j};
 }
+$('tf').onsubmit=async ev=>{
+  ev.preventDefault();
+  const t=$('t_in').value.trim();let e='';
+  tokenError('');$('t_go').disabled=true;
+  if(!isToken(t))e=ERR.unauthorized;
+  else try{
+    const{r,j}=await api('GET','state',null,t);
+    if(r.ok){localStorage.setItem('token',t);$('t_in').value='';showToken(false);locked='';got(j)}
+    else if(locked=='unauthorized')e=errText(r,j);
+  }catch(x){e='Cannot reach the garage controller'}
+  $('t_go').disabled=false;
+  if(e){tokenError(e);$('t_in').focus()}
+};
+$('t_in').oninput=()=>tokenError('');
+function showToken(on){$('t_in').type=on?'text':'password';$('t_show').setAttribute('aria-pressed',on)}
+$('t_show').onclick=()=>showToken($('t_in').type=='password');
 const errText=(r,j)=>ERR[j.error&&j.error.code]||(j.error&&j.error.message)||'Error '+r.status;
 async function cmd(path){
   busy=true;render();
@@ -319,6 +373,7 @@ $('sf').onsubmit=async ev=>{
   $('s_save').disabled=true;
   const b=pk.body({name:$('s_name').value.trim(),open_s:+$('s_open').value,close_s:+$('s_close').value,light_s:+$('s_light').value,night_level:+$('s_night').value});
   const nt=$('s_token').value.trim();if(nt)b.token=nt;
+  saving=!!nt;
   try{
     const{r,j}=await api('POST','settings',b);
     if(!r.ok)msg(errText(r,j));
@@ -330,7 +385,7 @@ $('sf').onsubmit=async ev=>{
       $('title').textContent=document.title=j.settings.name;
     }
   }catch(e){msg('Cannot reach the garage controller')}
-  $('s_save').disabled=false;
+  saving=false;$('s_save').disabled=false;
 };
 $('s_restart').onclick=async()=>{
   if(!confirm('Restart the garage controller now?'))return;
@@ -342,8 +397,7 @@ $('s_restart').onclick=async()=>{
 };
 document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>cmd(b.dataset.c));
 $('bon').onclick=()=>cmd('light/on?duration='+$('dur').value);
-fetch(API+'info').then(r=>r.json()).then(i=>{$('fw').textContent=i.sw_version;$('fw_cur').textContent=i.sw_version;$('rr').textContent=RR[i.reset_reason]||i.reset_reason;resetReason='Cause: '+$('rr').textContent;if(log)buildLog();document.title=i.name;$('title').textContent=i.name}).catch(()=>{});
-setInterval(poll,1500);setInterval(()=>{render();if(!document.hidden)logTimes()},1000);
+setInterval(poll,1500);setInterval(()=>{if(locked)return;render();if(!document.hidden)logTimes()},1000);
 document.addEventListener('visibilitychange',poll);poll();
 </script></body></html>
 )HTML";

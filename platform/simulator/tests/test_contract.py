@@ -60,22 +60,49 @@ def all_keys(value) -> set[str]:
     return set()
 
 
+def tell_time(board: Board) -> None:
+    board.get("state", headers={"Nexus-Time": "2026-12-23T17:00:00.123Z"})
+
+
 def test_state_matches_the_readme_example(board: Board):
+    tell_time(board)
+    board.post("light/on")
     assert shape(board.state()) == shape(example("### State"))
 
 
 def test_log_matches_the_readme_example(board: Board):
+    tell_time(board)
     board.post("light/on")
     assert shape(board.get("log").json()) == shape(example("### Event log"))
+
+
+def test_dates_are_null_before_any_time(board: Board):
+    board.post("light/on")
+    state, log = board.state(), board.get("log").json()
+    dates = [
+        state["time"],
+        state["booted_at"],
+        state["door"]["changed_at"],
+        state["light"]["off_at"],
+    ]
+    assert dates + [log["time"]] + [e["at"] for e in log["events"]] == [None] * 9
 
 
 def test_command_answer_matches_the_readme(board: Board):
     text = json_blocks(API[API.index("### Commands") :])[0]
     documented = json.loads(text.replace("{ ... }", "{}"))
+    tell_time(board)
     answer = board.post("light/on").json()
     assert set(answer) == set(documented)
     assert answer["result"] in ("ok", "noop")
     assert shape(answer["state"]) == shape(example("### State"))
+
+
+def test_health_matches_the_readme(board: Board):
+    health = board.get("health", auth=False).json()
+    assert shape(health) == shape(example("### Health"))
+    line = next(x for x in HTTP_CPP.splitlines() if '\\"status\\":\\"ok\\"' in x)
+    assert set(health) == set(re.findall(r'\\"(\w+)\\":', line))
 
 
 def test_error_envelope_matches_the_readme(board: Board):
@@ -86,6 +113,11 @@ def test_error_envelope_matches_the_readme(board: Board):
 def test_answers_carry_the_keys_http_cpp_writes(board: Board):
     assert all_keys(board.get("info").json()) == cpp_keys("size_t infoJson(")
     assert all_keys(board.state()) == cpp_keys("size_t stateJson(")
+    log = cpp_keys("size_t logHeadJson(") | cpp_keys("size_t logEntryJson(")
+    assert all_keys(board.get("log").json()) == log
+    # The simulator has no /networks: the README's example stands in for it.
+    parts = ("void respondNetworks(", "size_t networkJson(", "size_t networksTailJson(")
+    assert all_keys(example("### Networks")) == set().union(*map(cpp_keys, parts))
     # settingsJson adds "token" only in setup mode, which the simulator does not have.
     settings = board.get("settings", headers=board.auth).json()
     assert set(settings) == cpp_keys("size_t settingsJson(") - {"token"}
@@ -143,9 +175,10 @@ def produce(board: Board) -> dict[str, int]:
 
     keep(board.post("light/on?duration=x"))
     keep(board.post("light/on", auth=False))
+    keep(Board(token="").get("state"))
     keep(board.post("light/on", headers={"Origin": "http://evil.example"}))
     keep(board.post("door/nope"))
-    keep(board.client.post("/api/v1/info"))
+    keep(board.post("info"))
     board.post("door/open")
     keep(board.post("door/close"))
     for body in (

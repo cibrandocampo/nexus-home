@@ -30,7 +30,7 @@ Fill in at least:
 | SMTP settings, `EMAIL_FROM` | Your mail provider (sign-in codes). |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The first administrator. |
 | `SCAN_RANGES` | The LAN where the boards live, e.g. `10.1.2.0/23`. |
-| `DEVICE_BASE_URL` | `http://<NAS LAN IP>:<APP_PORT>`, e.g. `http://10.1.1.20:8000`: where the boards download firmware updates and push their state (firmware 2.1.0+). An IPv4 address, not a hostname (a board cannot resolve names); plain HTTP on the LAN, not the HTTPS address. |
+| `DEVICE_BASE_URL` | `http://<NAS LAN IP>:<APP_PORT>`, e.g. `http://10.1.1.20:8000`: where the boards download firmware updates and push their state. An IPv4 address, not a hostname (a board cannot resolve names); plain HTTP on the LAN, not the HTTPS address. |
 | `TRUSTED_PROXIES` | The reverse proxy as the app sees it (step 5). |
 
 ## 3. The firewall
