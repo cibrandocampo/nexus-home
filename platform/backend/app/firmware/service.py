@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.devices.drivers import driver_for
-from app.firmware import ota, store, sync
+from app.firmware import ota, sync, versions
 from app.firmware.models import FirmwareFile, FirmwareSync, Source
 from app.users.models import User
 
@@ -28,7 +28,7 @@ _syncing = False  # one sync at a time (one app instance, one event loop)
 
 
 def _newest(rows):
-    return sorted(rows, key=lambda r: store.version_key(r[0].version), reverse=True)
+    return sorted(rows, key=lambda r: versions.version_key(r[0].version), reverse=True)
 
 
 async def list_firmware(
@@ -88,25 +88,22 @@ async def upload(
         data = await asyncio.to_thread(ota.encode, data)
     else:
         ota.check(data)
-    filename = f"{device_type}/upload-{version}.ota"
     row = FirmwareFile(
         device_type=device_type,
         version=version,
         source=Source.upload,
         test=True,
-        sha256=store.sha256(data),
+        sha256=versions.sha256(data),
         size=len(data),
-        filename=filename,
+        data=data,
         uploaded_by=user.id,
     )
     db.add(row)
     try:
-        await db.flush()
+        await db.commit()
     except IntegrityError:
         await db.rollback()
         raise EXISTS from None
-    store.save(filename, data)
-    await db.commit()
     log.info("Firmware %s %s uploaded by user %s", device_type, version, user.id)
     return row
 
@@ -119,4 +116,3 @@ async def remove(db: AsyncSession, file_id: int) -> None:
         raise RELEASE
     await db.delete(row)
     await db.commit()
-    store.remove(row.filename)

@@ -35,7 +35,7 @@ from app.devices.models import Device
 from app.devices.schemas import Ref
 from app.devices.service import apply_info, check_info, device_token, get_device, settle_token
 from app.devices.state import boot_id
-from app.firmware import download, store
+from app.firmware import download, versions
 from app.firmware.models import FirmwareFile, FirmwareUpdate, Source
 from app.firmware.schemas import DeviceFirmwareOut, UpdateIn, UpdateOut
 from app.firmware.service import NOT_FOUND
@@ -99,7 +99,7 @@ async def latest_release(db: AsyncSession, device_type: str) -> FirmwareFile | N
             FirmwareFile.test.is_(False),
         )
     )
-    return max(stable, key=lambda f: store.version_key(f.version), default=None)
+    return max(stable, key=lambda f: versions.version_key(f.version), default=None)
 
 
 async def device_firmware(db: AsyncSession, device_pk: int) -> DeviceFirmwareOut:
@@ -124,7 +124,7 @@ async def device_firmware(db: AsyncSession, device_pk: int) -> DeviceFirmwareOut
         update_available=bool(
             latest
             and installed
-            and store.version_key(latest.version) > store.version_key(installed)
+            and versions.version_key(latest.version) > versions.version_key(installed)
         ),
         last_update=update_out(*last) if last else None,
     )
@@ -176,7 +176,7 @@ async def start(
         updating.release(device.id)
         raise
     name = f"{device.type}-{file.version}.ota"
-    ticket = download.issue(file.filename, name)
+    ticket = download.issue(file.id, name)
     url = f"{base}/api/firmware/download/{ticket}/{name}"
     answered: asyncio.Future[str | None] = asyncio.get_running_loop().create_future()
     task = _tasks[row.id] = asyncio.create_task(

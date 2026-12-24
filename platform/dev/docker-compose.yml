@@ -51,8 +51,6 @@ services:
       SMTP_USER: ""
       SMTP_PASSWORD: ""
       SITE_URL: http://localhost:15173
-      # Firmware files in the bind-mounted backend folder (owned by you; git ignores it).
-      FIRMWARE_DIR: /app/.firmware
       # The boards (the simulators, or bench boards on the LAN) download updates from and push their
       # state to this address: an IPv4 (a board cannot resolve names). A LAN-reachable one for bench
       # checks: DEV_DEVICE_BASE_URL in .env.

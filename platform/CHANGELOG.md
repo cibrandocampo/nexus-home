@@ -5,6 +5,21 @@ a published GitHub release `platform-vX.Y.Z` publishes the image tags `X.Y.Z` an
 
 ## Unreleased
 
+**Upgrading**: take a database dump first (`docs/configuration.md`, Backups). Copy the new `docker-compose.yml` over the old one, then
+`docker compose pull && docker compose up -d --remove-orphans` (it removes the old `firmware-perms` container): the project is two
+containers, both healthy. Releases come back from GitHub by themselves when the app starts (if it could not reach GitHub: Firmware →
+Check GitHub now); **firmware files uploaded by hand must be uploaded again**. Once the list is back, `data/firmware` can be deleted. The
+old `docker-compose.yml` still works while that folder exists, with its extra container.
+
+**Going back to 1.3.0**: with the 1.3.1 image, `docker compose stop app && docker compose run --rm --entrypoint alembic app downgrade
+f6c2d8e40b17`; create an empty `data/firmware` if you deleted it (Container Manager does not); then the old `docker-compose.yml`,
+`DOCKER_NEXUS_VERSION=1.3.0`, and start.
+
+### Changed
+- Firmware files are kept in the database, no longer in `data/firmware`: the database dump includes them (`.env`, with
+  `DEVICE_TOKEN_KEY`, still needs its own backup), and the app writes nothing on the disk. The `firmware-perms` container and
+  `FIRMWARE_DIR` are gone.
+
 ## 1.3.0 — 2026-12-24
 
 **Deploy it before updating any board to firmware 3.0.0**: 1.2.x cannot read those boards. This version still reads, commands and updates
