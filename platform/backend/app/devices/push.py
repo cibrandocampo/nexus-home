@@ -13,6 +13,7 @@ import ipaddress
 import json
 import logging
 import secrets
+import time
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
@@ -31,18 +32,21 @@ from app.devices.client import storable
 from app.devices.crypto import decrypt_token
 from app.devices.models import Device, PlatformInstance
 from app.devices.service import DEVICE_ID
-from app.devices.state import store_state
+from app.devices.state import received, store_state
 from app.devices.updating import is_updating
 
 log = logging.getLogger(__name__)
 
 MAX_BODY = 8192  # a board's state is about 600 bytes
+CLOCK_WARN_S = 10  # a board this far from our time gets a warning in the log
+CLOCK_WARN_EVERY_S = 3600  # ... at most this often
 NOT_FOUND = AppError.define(404, "not_found", "Not found")
 TOO_LARGE = AppError.define(413, "push_too_large", "The push is larger than 8 KiB")
 BAD_PUSH = AppError.define(400, "invalid_push", "Expected {device_id, state} with an integer rev")
 UNAUTHORIZED = AppError.define(401, "unauthorized", "Unknown device or wrong token")
 
 _instance_id: str | None = None
+_clock_warned: dict[int, float] = {}  # device pk → when (monotonic) its clock was last warned of
 
 
 async def instance_id() -> str:
@@ -64,6 +68,7 @@ def reset() -> None:
     """Forget the cached id (tests empty the tables between runs)."""
     global _instance_id
     _instance_id = None
+    _clock_warned.clear()
 
 
 async def push_url() -> str | None:
@@ -181,6 +186,21 @@ async def _authenticate(db: AsyncSession, device: Device | None, token: str | No
     return True
 
 
+def _check_clock(device: Device, state: dict[str, Any], now: datetime) -> None:
+    """Warn when the board's date is off: only the log needs it, nothing here depends on it."""
+    try:
+        off_s = (datetime.fromisoformat(state["time"]) - now).total_seconds()
+    except KeyError, TypeError, ValueError:  # no date yet, or none we understand
+        return
+    last = _clock_warned.get(device.id)
+    if abs(off_s) <= CLOCK_WARN_S or (
+        last is not None and time.monotonic() - last < CLOCK_WARN_EVERY_S
+    ):
+        return
+    _clock_warned[device.id] = time.monotonic()
+    log.warning("The clock of device %s is %+.0f s off", device.device_id, off_s)
+
+
 @router.post("/{instance}", status_code=204)
 async def receive_push(instance: InstancePath, request: Request, db: Db) -> Response:
     if not hmac.compare_digest(instance.encode(), (await instance_id()).encode()):
@@ -188,6 +208,7 @@ async def receive_push(instance: InstancePath, request: Request, db: Db) -> Resp
     ip = ratelimit.client_ip(request)
     ratelimit.PUSH_IP.hit(ip)
     device_id, state = _parse(await _body(request))
+    now, number = datetime.now(UTC), received()
     device = await db.scalar(select(Device).where(Device.device_id == device_id))
     if not await _authenticate(db, device, _bearer(request)):
         log.warning("Refused a push for device %s from %s", device_id, ip)
@@ -195,13 +216,13 @@ async def receive_push(instance: InstancePath, request: Request, db: Db) -> Resp
     ratelimit.PUSH_DEVICE.hit(str(device.id))
     if is_updating(device.id):  # flashing and restarting: the update follows the board itself
         return Response(status_code=202)
-    now = datetime.now(UTC)
-    uptime = state.get("uptime_s")
-    if isinstance(uptime, int) and poller.restarted(device, uptime, now):
-        # A restart needs /info read again and a forced store: the poller's job, now.
+    _check_clock(device, state, now)
+    stored = await store_state(db, device.id, state, now, number)
+    if stored is not None and stored.suspect:
+        # A restart needs /info read again before anything is stored: the poller's job, now.
+        await db.commit()
         poller.wake(device.id)
         return Response(status_code=202)
-    stored = await store_state(db, device.id, state, now)
     events: list = []
     if stored is not None and not device.online:  # the row store_state locked and refreshed
         device.online = True

@@ -1,6 +1,8 @@
 import asyncio
 import logging
+from datetime import UTC, datetime
 
+import httpx
 import pytest
 
 from app.core.config import get_settings
@@ -11,7 +13,8 @@ from app.devices.client import DeviceError
 from app.devices.crypto import decrypt_token, encrypt_token
 from app.devices.models import Device
 from app.devices.poller import DevicePoller, Supervisor
-from tests.fakeboard import FakeBoard, garage_state
+from app.devices.state import received, store_state
+from tests.fakeboard import BOOT, BOOT_2, FakeBoard, garage_state
 
 HOST = "10.1.3.50"
 
@@ -156,18 +159,18 @@ async def test_a_stored_token_that_no_longer_decrypts_counts_as_a_failure(db, la
     assert (await reload(db, device)).online is False
 
 
-async def test_uptime_going_back_is_a_reboot_and_info_is_read_again(db, lan, device, events):
+async def test_another_boot_id_is_a_restart_and_info_is_read_again(db, lan, device, events):
     board = lan.boards[HOST]
     p = DevicePoller(device.id)
     board.state = garage_state(rev=9, uptime_s=5000)
     await p.poll_once()
     drain(events)
-    board.state = garage_state(rev=1, uptime_s=4)
+    board.state = garage_state(rev=1, uptime_s=4, boot=BOOT_2)
     board.sw_version = "2.0.7"
 
     await p.poll_once()
 
-    assert drain(events) == [Rebooted(device.id, 4), StateChanged(device.id, 1)]
+    assert drain(events) == [Rebooted(device.id), StateChanged(device.id, 1)]
     row = await reload(db, device)
     assert (row.sw_version, row.uptime_s, row.rev) == ("2.0.7", 4, 1)
 
@@ -175,13 +178,11 @@ async def test_uptime_going_back_is_a_reboot_and_info_is_read_again(db, lan, dev
 async def test_after_a_restart_nothing_is_saved_until_info_confirms_the_board(
     db, lan, device, events, caplog
 ):
-    import httpx
-
     board = lan.boards[HOST]
     p = DevicePoller(device.id)
     board.state = garage_state(rev=9, uptime_s=5000)
     await p.poll_once()
-    board.state = garage_state(rev=1, uptime_s=4)
+    board.state = garage_state(rev=1, uptime_s=4, boot=BOOT_2)
     board.raw["info"] = httpx.Response(500, text="busy")
 
     with caplog.at_level(logging.INFO):
@@ -194,7 +195,7 @@ async def test_after_a_restart_nothing_is_saved_until_info_confirms_the_board(
 
     await p.poll_once()  # the restart is seen again, /info answers now
 
-    assert drain(events) == [Rebooted(device.id, 4), StateChanged(device.id, 1)]
+    assert drain(events) == [Rebooted(device.id), StateChanged(device.id, 1)]
     assert (await reload(db, device)).rev == 1
 
 
@@ -342,40 +343,115 @@ async def test_adding_and_removing_through_the_api_notifies_the_supervisor(
     assert notified == [1, 1]
 
 
-async def test_a_restart_while_offline_is_noticed_even_if_uptime_grew(db, lan, device, events):
-    from datetime import timedelta
+async def test_the_first_state_ever_is_not_a_restart(db, lan, device, events):
+    await DevicePoller(device.id).poll_once()
 
+    assert drain(events) == [StateChanged(device.id, 1)]
+    assert (await reload(db, device)).boot_id == BOOT
+
+
+async def test_uptime_alone_never_means_a_restart(db, lan, device, events):
     board = lan.boards[HOST]
     p = DevicePoller(device.id)
-    board.state = garage_state(rev=3, uptime_s=100)
+    board.state = garage_state(rev=3, uptime_s=5000)
     await p.poll_once()
-    row = await reload(db, device)
-    row.state_at -= timedelta(hours=1)  # then an hour offline; it restarted 50 min ago
-    await db.commit()
     drain(events)
-    board.state = garage_state(rev=1, uptime_s=3000)
-
-    await p.poll_once()
-
-    assert drain(events)[0] == Rebooted(device.id, 3000)
-
-
-async def test_normal_polls_are_not_restarts(db, lan, device, events):
-    from datetime import timedelta
-
-    board = lan.boards[HOST]
-    p = DevicePoller(device.id)
-    board.state = garage_state(rev=3, uptime_s=100)
-    await p.poll_once()
-    row = await reload(db, device)
-    row.state_at -= timedelta(seconds=60)
-    await db.commit()
-    drain(events)
-    board.state = garage_state(rev=4, uptime_s=158)  # 2 s behind the wall clock: within the slack
+    requests = len(board.requests)
+    board.state = garage_state(rev=4, uptime_s=20)
 
     await p.poll_once()
 
     assert drain(events) == [StateChanged(device.id, 4)]
+    assert len(board.requests) == requests + 1  # /info was not read
+
+
+async def test_a_repeated_boot_id_is_told_by_the_rev_after_reading_twice(db, lan, device, events):
+    board = lan.boards[HOST]
+    p = DevicePoller(device.id)
+    board.state = garage_state(rev=9)
+    await p.poll_once()
+    drain(events)
+    board.requests.clear()
+    board.state = garage_state(rev=2)
+
+    await p.poll_once()
+
+    assert [r.url.path.rsplit("/", 1)[1] for r in board.requests] == ["state", "state", "info"]
+    assert drain(events) == [Rebooted(device.id), StateChanged(device.id, 2)]
+
+
+async def test_a_rev_that_went_back_only_once_is_not_a_restart(db, lan, device, events):
+    board = lan.boards[HOST]
+    p = DevicePoller(device.id)
+    board.state = garage_state(rev=9)
+    await p.poll_once()
+    drain(events)
+    board.requests.clear()
+    answers = [garage_state(rev=2), garage_state(rev=10)]
+
+    async def once_lower(request):
+        board.requests.append(request)
+        return httpx.Response(200, json=answers.pop(0))
+
+    board.handle = once_lower
+
+    await p.poll_once()
+
+    assert [r.url.path.rsplit("/", 1)[1] for r in board.requests] == ["state", "state"]
+    assert drain(events) == [StateChanged(device.id, 10)]
+
+
+async def test_a_push_handled_before_an_older_read_is_not_a_restart(db, lan, device, events):
+    """The board pushes rev 11 just after answering a read with rev 10, and the push wins."""
+    board = lan.boards[HOST]
+    p = DevicePoller(device.id)
+    board.state = garage_state(rev=9)
+    await p.poll_once()
+    row = await reload(db, device)
+    row.online = False
+    await db.commit()
+    drain(events)
+    real, board.state = board.answer, garage_state(rev=11)
+
+    async def pushed_meanwhile(request):
+        board.requests.append(request)
+        if len(board.requests) == 1:
+            async with get_sessionmaker()() as other:
+                now = datetime.now(UTC)
+                await store_state(other, device.id, garage_state(rev=11), now, received())
+                await other.commit()
+            return httpx.Response(200, json=garage_state(rev=10))
+        return real(request)
+
+    board.requests.clear()
+    board.handle = pushed_meanwhile
+
+    assert await p.poll_once() == 0  # read again at once
+    assert drain(events) == [WentOnline(device.id)]  # it did answer
+    row = await reload(db, device)
+    assert (row.rev, row.online) == (11, True)
+    assert await p.poll_once() == get_settings().poll_interval_s
+
+    assert drain(events) == []
+    assert (await reload(db, device)).rev == 11
+
+
+async def test_an_update_from_an_old_firmware_and_back(db, lan, device, events):
+    board = lan.boards[HOST]
+    p = DevicePoller(device.id)
+    board.state = garage_state(rev=9, boot=None)
+    await p.poll_once()
+    assert drain(events) == [StateChanged(device.id, 9)]
+    assert (await reload(db, device)).firmware_outdated
+
+    for boot, version in [(BOOT, "3.0.0"), (None, "2.2.0")]:
+        board.state, board.sw_version = garage_state(rev=1, boot=boot), version
+        await p.poll_once()
+
+        assert drain(events) == [Rebooted(device.id), StateChanged(device.id, 1)]
+        row = await reload(db, device)
+        assert (row.boot_id, row.sw_version) == (boot, version)
+        assert row.firmware_outdated is (boot is None)
 
 
 async def test_after_a_restart_the_same_rev_is_still_a_new_state(db, lan, device, events):
@@ -385,25 +461,12 @@ async def test_after_a_restart_the_same_rev_is_still_a_new_state(db, lan, device
     board.state = garage_state(rev=1, uptime_s=50, door="open")
     await p.poll_once()
     drain(events)
-    board.state = garage_state(rev=1, uptime_s=2, door="closed")  # restarted, door closed by hand
+    board.state = garage_state(rev=1, uptime_s=2, door="closed", boot=BOOT_2)  # door closed by hand
 
     await p.poll_once()
 
-    assert drain(events) == [Rebooted(device.id, 2), StateChanged(device.id, 1)]
+    assert drain(events) == [Rebooted(device.id), StateChanged(device.id, 1)]
     assert (await reload(db, device)).state["door"]["state"] == "closed"
-
-
-async def test_a_restart_with_a_tiny_uptime_is_still_noticed(db, lan, device, events):
-    board = lan.boards[HOST]
-    p = DevicePoller(device.id)
-    board.state = garage_state(rev=1, uptime_s=3)  # just booted
-    await p.poll_once()
-    drain(events)
-    board.state = garage_state(rev=1, uptime_s=1)  # and again
-
-    await p.poll_once()
-
-    assert drain(events)[0] == Rebooted(device.id, 1)
 
 
 async def test_another_board_at_the_address_never_takes_this_ones_identity(
@@ -417,7 +480,7 @@ async def test_another_board_at_the_address_never_takes_this_ones_identity(
     before = await reload(db, device)
     name, state = before.name, before.state
     board.device_id, board.name, board.sw_version = "garage-ffffff", "Shed", "9.9.9"
-    board.state = garage_state(rev=1, uptime_s=4, door="open")
+    board.state = garage_state(rev=1, uptime_s=4, door="open", boot=BOOT_2)
 
     for _ in range(3):
         await p.poll_once()

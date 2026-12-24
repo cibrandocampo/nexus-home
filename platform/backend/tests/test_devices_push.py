@@ -17,7 +17,7 @@ from app.devices.crypto import encrypt_token
 from app.devices.models import Device, PlatformInstance
 from app.devices.poller import DevicePoller, Supervisor
 from app.users.models import Role
-from tests.fakeboard import ENTITIES, FakeBoard, garage_state
+from tests.fakeboard import BOOT, BOOT_2, ENTITIES, FakeBoard, garage_state
 from tests.helpers import auth
 
 HOST = "10.1.3.50"
@@ -37,6 +37,7 @@ async def device(db, lan):
         entities=ENTITIES,
         state=garage_state(rev=5, uptime_s=1000),
         rev=5,
+        boot_id=BOOT,
         uptime_s=1000,
         state_at=now,
         last_seen_at=now,
@@ -144,10 +145,13 @@ async def test_the_same_rev_is_stored_without_an_event(client, device, events):
     assert drain(events) == []
 
 
-async def test_an_older_rev_is_not_stored(client, device, events):
+async def test_a_rev_that_goes_back_is_left_to_the_poller(client, device, events, monkeypatch):
+    woken = []
+    monkeypatch.setattr(poller, "wake", woken.append)
+
     response = await send(client, pushing(4, door="open"))
 
-    assert response.status_code == 204
+    assert (response.status_code, woken) == (202, [device.id])
     row = await stored(device.id)
     assert (row.rev, row.state["door"]["state"]) == (5, "closed")
     assert drain(events) == []
@@ -364,12 +368,14 @@ async def test_a_restart_wakes_the_poller_and_stores_nothing(
     woken = []
     monkeypatch.setattr(poller, "wake", woken.append)
 
-    response = await send(client, pushing(1, uptime_s=3))
+    state = {**pushing(1, uptime_s=3), "boot_id": BOOT_2}
+    response = await send(client, state)
 
     assert response.status_code == 202
     assert woken == [device.id]
     row = await stored(device.id)
     assert (row.rev, row.uptime_s) == (5, 1000)
+    assert row.last_seen_at > device.last_seen_at  # it was heard of
     assert drain(events) == []
     assert lan.boards[HOST].requests == []
 
@@ -387,7 +393,7 @@ async def test_wake_reads_the_device_now(db, lan, device, monkeypatch):
     await supervisor.sync()
     try:
         await _until(lambda: _state_reads(board) == 1)
-        board.state = garage_state(rev=1, uptime_s=2)  # restarted
+        board.state = garage_state(rev=1, uptime_s=2, boot=BOOT_2)  # restarted
 
         poller.wake(device.id)
 
@@ -437,7 +443,7 @@ async def _until(condition, within_s=3.0):
 
 async def test_info_push_marks_the_device_push_capable(db, lan, device, monkeypatch):
     board = lan.boards[HOST]
-    board.state = garage_state(rev=1, uptime_s=2)  # restarted: the poller re-reads /info
+    board.state = garage_state(rev=1, uptime_s=2, boot=BOOT_2)  # the poller re-reads /info
     info = FakeBoard.info
     monkeypatch.setattr(FakeBoard, "info", lambda self: {**info(self), "push": True})
 
@@ -450,9 +456,9 @@ async def test_a_state_without_push_clears_the_push_status(client, db, device):
     await send(client, pushing(6, push_state="failing", fails=2))
 
     async with get_sessionmaker()() as session:
-        from app.devices.state import store_state
+        from app.devices.state import received, store_state
 
-        await store_state(session, device.id, garage_state(rev=7), datetime.now(UTC))
+        await store_state(session, device.id, garage_state(rev=7), datetime.now(UTC), received())
         await session.commit()
 
     row = await stored(device.id)
@@ -461,13 +467,34 @@ async def test_a_state_without_push_clears_the_push_status(client, db, device):
 
 
 async def test_after_a_long_silence_a_push_is_still_stored(client, db, device):
-    # Uptime grew with the wall clock: no restart.
-    device.state_at -= timedelta(seconds=600)
+    # Its clock runs slow: the uptime fell behind ours, and that means nothing.
+    device.state_at -= timedelta(hours=7)
     await db.commit()
 
     response = await send(client, pushing(6, uptime_s=1600))
 
     assert response.status_code == 204
+
+
+async def test_a_wrong_clock_is_logged_once_an_hour(client, device, caplog, monkeypatch):
+    def at(seconds, rev):
+        date = datetime.now(UTC) + timedelta(seconds=seconds)
+        return {**pushing(rev), "time": date.strftime("%Y-%m-%dT%H:%M:%SZ")}
+
+    def warnings():
+        return [r.getMessage() for r in caplog.records if "clock of device" in r.getMessage()]
+
+    for state in (at(5, 6), pushing(7), {**pushing(8), "time": None}, {**pushing(9), "time": "x"}):
+        assert (await send(client, state)).status_code == 204
+    assert warnings() == []
+
+    for rev in (10, 11):
+        assert (await send(client, at(-60, rev))).status_code == 204  # stored all the same
+    assert len(warnings()) == 1
+    assert "garage-abc123 is -6" in warnings()[0]
+    push._clock_warned[device.id] -= push.CLOCK_WARN_EVERY_S
+    await send(client, at(-60, 12))
+    assert len(warnings()) == 2
 
 
 async def test_a_previous_token_swapped_meanwhile_is_still_accepted(db, device, caplog):

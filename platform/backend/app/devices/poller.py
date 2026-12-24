@@ -21,10 +21,10 @@ from app.core.db import get_sessionmaker
 from app.core.errors import AppError
 from app.devices import provision
 from app.devices.bus import Rebooted, StateChanged, WentOffline, WentOnline, bus
-from app.devices.client import DeviceError
+from app.devices.client import DeviceClient, DeviceError
 from app.devices.models import Device
 from app.devices.service import DEVICE_NOT_FOUND, apply_info, check_info, client_for, settle_token
-from app.devices.state import REBOOT_SLACK_S, store_state
+from app.devices.state import Stored, boot_id, received, store_state
 from app.devices.updating import BUSY, is_rotating, is_updating
 
 log = logging.getLogger(__name__)
@@ -32,25 +32,15 @@ log = logging.getLogger(__name__)
 RESYNC_S = 30  # the supervisor re-reads the registry this often (and when notified)
 RESTART_PAUSE_S = 5  # after an unexpected error in a device task
 RETRY_S = 0.5  # after a failed poll, while the device still counts as online
-
-
-def restarted(device: Device, uptime_s: int, now: datetime) -> bool:
-    """Whether the board restarted since its stored state was read: its uptime went down, or it is
-    below what it would be by now (the stored uptime plus the time since that read, minus a slack).
-    The second catches a restart while it was offline longer than its previous uptime."""
-    if device.uptime_s is None or device.state_at is None:
-        return False
-    if uptime_s < device.uptime_s:
-        return True
-    expected = device.uptime_s + (now - device.state_at).total_seconds()
-    return uptime_s < expected - REBOOT_SLACK_S
+REFRESH_READS = 3  # a refresh gives up after this many reads that another write overtook
 
 
 @dataclass
 class Answer:
     state: dict[str, Any]
     read_at: datetime
-    rebooted: bool
+    number: int  # its place in the order of arrival
+    new_boot: bool  # of another run than the snapshot's, confirmed with /info
     info: dict[str, Any] | None  # read after a restart or when never read, None otherwise
 
 
@@ -102,9 +92,14 @@ class DevicePoller:
                 events = self._failed(device, answer)
             else:
                 self.failures = 0
-                device, events = await _answered(db, self.device_pk, answer)
+                device, events, stored = await _answered(db, self.device_pk, answer)
                 if device is None:
                     return None
+                if stored.suspect:  # the row changed while the board answered: read again, now
+                    await db.commit()
+                    for event in events:
+                        bus.publish(event)
+                    return 0
             online, failing = device.online, self.failures > 0
             await db.commit()
         for event in events:
@@ -153,7 +148,7 @@ class DevicePoller:
         """Provisioning runs only on these reads, not on every one: the first after the process
         started, a restart, a board pushing elsewhere whose pushes keep failing, and a heartbeat
         that finds a change no push brought (the board may push to another platform now)."""
-        if not self.provisioned or answer.rebooted:
+        if not self.provisioned or answer.new_boot:
             return True
         if after.push_target == provision.ELSEWHERE:
             return (after.push_fails or 0) >= provision.TAKE_AFTER_FAILS
@@ -184,12 +179,16 @@ class DevicePoller:
             self.woken.clear()
 
 
-async def _answered(db: AsyncSession, device_pk: int, answer: Answer) -> tuple[Device | None, list]:
-    """Store a read (under the row's lock) and return the device and the events to publish after
-    the commit; (None, []) when the device was removed meanwhile."""
-    stored = await store_state(db, device_pk, answer.state, answer.read_at, restart=answer.rebooted)
+async def _answered(
+    db: AsyncSession, device_pk: int, answer: Answer
+) -> tuple[Device | None, list, Stored | None]:
+    """Store a read (under the row's lock) and return the device, the events to publish after the
+    commit and what was stored; (None, [], None) when the device was removed meanwhile."""
+    stored = await store_state(
+        db, device_pk, answer.state, answer.read_at, answer.number, new_boot=answer.new_boot
+    )
     if stored is None:
-        return None, []
+        return None, [], None
     device = await db.get(Device, device_pk)  # the row store_state locked and refreshed
     events: list = []
     device.token_refused = False
@@ -199,31 +198,49 @@ async def _answered(db: AsyncSession, device_pk: int, answer: Answer) -> tuple[D
         events.append(WentOnline(device.id))
     if stored.restarted:
         log.info("Device %s restarted", device.device_id)
-        events.append(Rebooted(device.id, answer.state["uptime_s"]))
+        events.append(Rebooted(device.id))
     if answer.info is not None and (stored.restarted or not device.sw_version):
         apply_info(device, answer.info)
     if stored.changed_rev:
         events.append(StateChanged(device.id, answer.state["rev"]))
-    return device, events
+    return device, events, stored
+
+
+async def _read_state(client: DeviceClient) -> tuple[dict[str, Any], datetime, int]:
+    state = await client.state()
+    read_at, number = datetime.now(UTC), received()
+    if not isinstance(state.get("rev"), int):
+        raise DeviceError(200, "device_bad_answer", "No rev in /state")
+    return state, read_at, number
+
+
+def _another_run(device: Device, state: dict[str, Any]) -> bool:
+    """Whether the state comes from another run of the board than the stored one: another `boot_id`,
+    or the same with a `rev` that went back (a board without randomness may repeat it)."""
+    if device.state is None:
+        return False
+    boot = boot_id(state)
+    if boot != device.boot_id:
+        return True
+    return boot is not None and device.rev is not None and state["rev"] < device.rev
 
 
 async def _ask(device: Device) -> Answer:
     """`/state`, and `/info` after a restart or when it was never read; raises when the answer is
     not this board's."""
     client = client_for(device)
-    state = await client.state()
-    read_at = datetime.now(UTC)
-    if not isinstance(state.get("rev"), int):
-        raise DeviceError(200, "device_bad_answer", "No rev in /state")
-    uptime = state.get("uptime_s")
-    rebooted = isinstance(uptime, int) and restarted(device, uptime, read_at)
+    state, read_at, number = await _read_state(client)
+    new_boot = _another_run(device, state)
+    if new_boot and boot_id(state) == device.boot_id:  # hardly ever: make sure before believing it
+        state, read_at, number = await _read_state(client)
+        new_boot = _another_run(device, state)
     info: dict[str, Any] | None = None
-    if rebooted or not device.sw_version:
+    if new_boot or not device.sw_version:
         try:
             info = check_info(await client.info())
         except DeviceError, AppError:
-            if not rebooted:
-                return Answer(state, read_at, rebooted, None)  # the next read tries again
+            if not new_boot:
+                return Answer(state, read_at, number, new_boot, None)  # the next read tries again
             # Whose state is this? Not saved until /info confirms it (the next poll retries).
             log.info("Could not re-read /info of device %s after its restart", device.device_id)
             raise DeviceError(None, "device_unreachable", "No /info after a restart") from None
@@ -231,7 +248,7 @@ async def _ask(device: Device) -> Answer:
             # Another board answers at this address now (DHCP): never take its identity or state.
             log.warning("Another device answers at the address of %s", device.device_id)
             raise DeviceError(200, "device_mismatch", "Another device answers at this address")
-    return Answer(state, read_at, rebooted, info)
+    return Answer(state, read_at, number, new_boot, info)
 
 
 REFRESH_REUSE_S = 1.0  # a refresh this soon after a stored read returns that read
@@ -255,11 +272,13 @@ async def refresh(device_pk: int, before_read: Callable[[], None]) -> None:
             raise DEVICE_NOT_FOUND
         running = _refreshing.get(device_pk)  # another refresh may have started meanwhile
         if running is None:
-            seen = snapshot.last_seen_at
+            # When the stored state was read, not when the board was last heard of: that includes a
+            # state of a restart nobody confirmed yet, and the stored one is then the old one.
+            read = snapshot.state_at
             if (
                 snapshot.online
-                and seen
-                and datetime.now(UTC) - seen < timedelta(seconds=REFRESH_REUSE_S)
+                and read
+                and datetime.now(UTC) - read < timedelta(seconds=REFRESH_REUSE_S)
             ):
                 return
             before_read()
@@ -277,14 +296,18 @@ def _finished(device_pk: int, done: asyncio.Future[None]) -> None:
 
 
 async def _read_now(snapshot: Device) -> None:
-    answer = await _ask(snapshot)
-    async with get_sessionmaker()() as db:
-        device, events = await _answered(db, snapshot.id, answer)
-        if device is None:
-            raise DEVICE_NOT_FOUND
-        await db.commit()
-    for event in events:
-        bus.publish(event)
+    for _ in range(REFRESH_READS):
+        answer = await _ask(snapshot)
+        async with get_sessionmaker()() as db:
+            device, events, stored = await _answered(db, snapshot.id, answer)
+            if device is None:
+                raise DEVICE_NOT_FOUND
+            await db.commit()
+        for event in events:
+            bus.publish(event)
+        if not stored.suspect:
+            return
+        snapshot = device  # the row changed while the board answered: read again against it
 
 
 class Supervisor:
@@ -338,7 +361,7 @@ def notify() -> None:
 
 
 def wake(device_pk: int) -> None:
-    """Read this device now (a push saw it restart); a no-op when polling is not running."""
+    """Read this device now (a push or a command saw it restart); a no-op without polling."""
     if _supervisor is not None and (task := _supervisor.pollers.get(device_pk)) is not None:
         task.woken.set()
 

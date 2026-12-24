@@ -39,6 +39,9 @@ class Device(Base):
     online: Mapped[bool] = mapped_column(default=True)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     uptime_s: Mapped[int | None]
+    # The run of the board the stored `state` belongs to (`/state.boot_id`); null: firmware before
+    # 3.0.0, or no state yet.
+    boot_id: Mapped[str | None] = mapped_column(String(8))
     # When the stored `state` (and its `uptime_s`) was read from the board; `last_seen_at` also
     # moves on answers that were not stored (an older `rev`).
     state_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -58,6 +61,11 @@ class Device(Base):
     @property
     def has_token(self) -> bool:
         return self.token_encrypted is not None
+
+    @property
+    def firmware_outdated(self) -> bool:
+        """Its firmware is older than 3.0.0: it keeps no dates and says nothing of its restarts."""
+        return self.state is not None and self.boot_id is None
 
     @property
     def state_age_s(self) -> float | None:

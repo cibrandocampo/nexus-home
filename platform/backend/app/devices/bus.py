@@ -30,7 +30,6 @@ class WentOffline:
 @dataclass(frozen=True)
 class Rebooted:
     device_pk: int
-    uptime_s: int
 
 
 @dataclass(frozen=True)

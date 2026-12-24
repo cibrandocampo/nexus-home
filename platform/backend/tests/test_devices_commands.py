@@ -15,7 +15,7 @@ from app.devices.crypto import encrypt_token
 from app.devices.history import Log, collect, store_log
 from app.devices.models import Device, DeviceCommand, DeviceEvent
 from app.users.models import Role
-from tests.fakeboard import ENTITIES, error, garage_state
+from tests.fakeboard import BOOT, BOOT_2, ENTITIES, error, garage_state
 from tests.helpers import auth
 
 HOST = "10.1.3.50"
@@ -33,6 +33,7 @@ async def device(db, lan):
         entities=ENTITIES,
         state=garage_state(rev=1),
         rev=1,
+        boot_id=BOOT,
         online=True,
     )
     db.add(row)
@@ -119,6 +120,23 @@ async def test_without_a_body_nothing_is_sent(client, lan, device, ana):
     await send(client, headers, "light/on")
 
     assert lan.boards[HOST].requests[-1].content == b""
+
+
+async def test_a_command_to_a_board_that_restarted_wakes_the_poller(
+    client, lan, device, ana, monkeypatch
+):
+    _, headers = ana
+    woken = []
+    monkeypatch.setattr("app.devices.poller.wake", woken.append)
+    lan.boards[HOST].state = garage_state(rev=1, uptime_s=3, boot=BOOT_2)
+
+    response = await send(client, headers, "door/open")
+
+    assert (response.status_code, response.json()["result"]) == (200, "ok")
+    assert woken == [device.id]
+    saved = await stored_device(device.id)
+    assert (saved.rev, saved.boot_id) == (1, BOOT)  # the poller stores it, after reading /info
+    assert (await audit())[0].result == "ok"
 
 
 async def test_a_noop_is_passed_through(client, lan, device, ana):

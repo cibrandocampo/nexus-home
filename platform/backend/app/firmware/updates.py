@@ -34,6 +34,7 @@ from app.devices.events import user_name
 from app.devices.models import Device
 from app.devices.schemas import Ref
 from app.devices.service import apply_info, check_info, device_token, get_device, settle_token
+from app.devices.state import boot_id
 from app.firmware import download, store
 from app.firmware.models import FirmwareFile, FirmwareUpdate, Source
 from app.firmware.schemas import DeviceFirmwareOut, UpdateIn, UpdateOut
@@ -46,7 +47,6 @@ POST_TIMEOUT_S = 150  # the board answers after downloading and verifying (DOWNL
 BACK_WITHIN_S = 180  # flashing and restarting, after the answer
 POLL_EVERY_S = 2
 LOST_GRACE_S = 90  # no answer to the request: a board answering unrestarted by then did not flash
-RESTART_SLACK_S = 5  # a fresh uptime: below the time since the request plus this
 IMMEDIATE_S = 3  # the board refuses at once (door_busy): answered as a 409, not as a 202
 SUMMARY_MAX = 255  # Home Assistant's release_summary limit
 
@@ -240,6 +240,12 @@ async def _update(
     if device is None:  # removed meanwhile: the row went with it
         return "failed:device_not_found", None
     token = device_token(device)
+    board = DeviceClient(device.host, token, device_id=device.device_id)
+    try:
+        before = boot_id(await board.state())
+    except DeviceError as exc:  # nothing was sent
+        answered.set_result(exc.code)
+        return f"failed:{_failure(exc)}", None
     loop = asyncio.get_running_loop()
     sent = loop.time()
     lost = False
@@ -250,24 +256,16 @@ async def _update(
     except DeviceError as exc:
         if exc.status is not None:  # the board refused or failed: it did not flash
             answered.set_result(exc.code)
-            code = "device_token_invalid" if exc.code == "unauthorized" else exc.code
-            return f"failed:{code}", None
+            return f"failed:{_failure(exc)}", None
         lost = True  # it may still have downloaded it and be flashing: watch it
     answered.set_result(None)
-    watcher = DeviceClient(device.host, token, device_id=device.device_id)
     deadline = loop.time() + BACK_WITHIN_S
     while loop.time() < deadline:
         await asyncio.sleep(POLL_EVERY_S)
         try:
-            state = await watcher.state()
-            uptime = state.get("uptime_s")
-            if isinstance(uptime, int) and (
-                uptime < loop.time() - sent + RESTART_SLACK_S
-                # or below the uptime the poller last read (a board whose clock runs fast, like the
-                # simulators at SIM_SPEED > 1, or a slow poll here)
-                or (device.uptime_s is not None and uptime < device.uptime_s)
-            ):
-                info = check_info(await watcher.info())
+            # Back when it runs again: another boot_id, also from or to a firmware without one.
+            if boot_id(await board.state()) != before:
+                info = check_info(await board.info())
                 if info["id"] != device.device_id:
                     return "failed:device_mismatch", None
                 return ("ok" if info["sw_version"] == target else "wrong_version"), info
@@ -278,6 +276,12 @@ async def _update(
         if lost and loop.time() - sent > LOST_GRACE_S:
             return "failed:no_answer", None  # answers, never restarted: the update did not start
     return "timeout", None
+
+
+def _failure(exc: DeviceError) -> str:
+    if exc.status is None:
+        return "no_answer"
+    return "device_token_invalid" if exc.code == "unauthorized" else exc.code
 
 
 async def _finish(update_id: int, device_pk: int, result: str, info: dict[str, Any] | None) -> None:

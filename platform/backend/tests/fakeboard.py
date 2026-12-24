@@ -43,9 +43,17 @@ ENTITIES = [
 COMMANDS = {f"{e['id']}/{c}" for e in ENTITIES for c in e.get("commands", [])}
 
 
-def garage_state(rev: int = 1, uptime_s: int = 100, door: str = "closed") -> dict[str, Any]:
+BOOT = "0000000a"  # the run of the board in the states of the tests, and the ones after a restart
+BOOT_2 = "0000000b"
+
+
+def garage_state(
+    rev: int = 1, uptime_s: int = 100, door: str = "closed", boot: str | None = BOOT
+) -> dict[str, Any]:
+    """`boot=None`: firmware before 3.0.0, which has no `boot_id`."""
     return {
         "rev": rev,
+        **({"boot_id": boot} if boot else {}),
         "uptime_s": uptime_s,
         "door": {
             "state": door,
@@ -105,7 +113,7 @@ class FakeBoard:
     flash_to: str | None = None
     ignore_firmware: bool = False  # takes the request and does nothing (no flash)
     lose: set[str] = field(default_factory=set)  # paths whose answer never arrives
-    boot_uptime: int = 1  # its uptime when back from the restart
+    boot_after: str | None = BOOT_2  # its boot_id when back; None: a firmware without one
     push: bool = False  # firmware 2.1.0+: says so in /info and takes hub_url (set it in settings)
     # 3.0.0: GET /health says who it is, and everything else needs the token. Off: no /health.
     firmware3: bool = False
@@ -146,7 +154,10 @@ class FakeBoard:
                 self.flashing -= 1
                 if not self.flashing:  # back from the restart
                     self.sw_version = self._flash_version
-                    self.state = {**self.state, "uptime_s": self.boot_uptime, "rev": 1}
+                    self.state = {**self.state, "uptime_s": 1, "rev": 1}
+                    self.state.pop("boot_id", None)
+                    if self.boot_after:
+                        self.state["boot_id"] = self.boot_after
                     self.restarts += 1
                 raise httpx.ConnectTimeout("flashing", request=request)
             response = self.answer(request)

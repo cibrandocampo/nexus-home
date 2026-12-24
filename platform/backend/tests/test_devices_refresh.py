@@ -14,8 +14,9 @@ from app.devices import poller, updating
 from app.devices.bus import Rebooted, StateChanged, WentOnline, bus
 from app.devices.crypto import encrypt_token
 from app.devices.models import Device
+from app.devices.state import received, store_state
 from app.users.models import Role
-from tests.fakeboard import ENTITIES, garage_state
+from tests.fakeboard import BOOT, BOOT_2, ENTITIES, garage_state
 from tests.helpers import auth
 
 HOST = "10.1.3.50"
@@ -34,6 +35,7 @@ async def device(db, lan):
         entities=ENTITIES,
         state=garage_state(rev=1),
         rev=1,
+        boot_id=BOOT,
         uptime_s=100,
         online=True,
         # Read long enough ago that a refresh asks the board.
@@ -136,7 +138,7 @@ async def test_same_rev_stores_the_counters_and_publishes_nothing(client, lan, d
 async def test_a_restarted_board_is_handled_as_the_poller_does(client, lan, device, ana):
     board = lan.boards[HOST]
     board.sw_version = "2.0.7"
-    board.state = garage_state(rev=1, uptime_s=3)
+    board.state = garage_state(rev=1, uptime_s=3, boot=BOOT_2)
     events = bus.subscribe()
 
     response = await refresh(client, ana[1])
@@ -145,7 +147,7 @@ async def test_a_restarted_board_is_handled_as_the_poller_does(client, lan, devi
     assert [r.url.path for r in board.requests][-2:] == ["/api/v1/state", "/api/v1/info"]
     saved = await stored(device.id)
     assert (saved.sw_version, saved.uptime_s, saved.rev) == ("2.0.7", 3, 1)
-    assert drain(events) == [Rebooted(device.id, 3), StateChanged(device.id, 1)]
+    assert drain(events) == [Rebooted(device.id), StateChanged(device.id, 1)]
 
 
 async def test_an_offline_board_that_answers_comes_back_online(client, db, lan, device, ana):
@@ -159,6 +161,68 @@ async def test_an_offline_board_that_answers_comes_back_online(client, db, lan, 
     assert response.status_code == 200
     assert response.json()["online"] is True
     assert drain(events) == [WentOnline(device.id), StateChanged(device.id, 2)]
+
+
+async def test_a_restart_stored_while_the_board_answers_is_read_again(client, lan, device, ana):
+    """The refresh compared its answer with a run that is no longer the stored one."""
+    board = lan.boards[HOST]
+    board.state = garage_state(rev=1, uptime_s=105)
+    real = board.answer
+
+    async def restarted_meanwhile(request):
+        board.requests.append(request)
+        response = real(request)
+        if request.url.path.endswith("/state") and state_reads(board) == 1:
+            board.state = garage_state(rev=3, uptime_s=2, boot=BOOT_2)
+            async with get_sessionmaker()() as other:
+                now = datetime.now(UTC)
+                await store_state(other, device.id, board.state, now, received(), new_boot=True)
+                await other.commit()
+        return response
+
+    board.handle = restarted_meanwhile
+    board.sw_version = device.sw_version
+
+    response = await refresh(client, ana[1])
+
+    assert (response.status_code, response.json()["rev"]) == (200, 3)
+    assert state_reads(board) == 2
+
+
+async def test_a_refresh_does_not_chase_a_board_for_ever(client, lan, device, ana):
+    """Every answer finds a newer run of the board stored meanwhile."""
+    board = lan.boards[HOST]
+    real, runs = board.answer, iter(range(1, 100))
+
+    async def always_overtaken(request):
+        board.requests.append(request)
+        response = real(request)
+        if request.url.path.endswith("/state"):
+            board.state = garage_state(rev=3, boot=f"{next(runs):08x}")
+            async with get_sessionmaker()() as other:
+                now = datetime.now(UTC)
+                await store_state(other, device.id, board.state, now, received(), new_boot=True)
+                await other.commit()
+        return response
+
+    board.handle = always_overtaken
+    board.state = garage_state(rev=1)
+
+    response = await refresh(client, ana[1])
+
+    assert (response.status_code, state_reads(board)) == (200, 3)
+    assert response.json()["state"]["boot_id"] == "00000003"  # what is stored by then
+
+
+async def test_a_board_heard_of_but_not_stored_is_read(client, db, lan, device, ana):
+    """A push of a restart moves `last_seen_at` only: the stored state is still the old one."""
+    device.state_at = datetime.now(UTC) - timedelta(seconds=30)
+    device.last_seen_at = datetime.now(UTC)
+    await db.commit()
+
+    await refresh(client, ana[1])
+
+    assert state_reads(lan.boards[HOST]) == 1
 
 
 # ---- one read for many callers ----
@@ -177,7 +241,7 @@ async def test_concurrent_refreshes_share_one_read(client, lan, device, ana):
 
 
 async def test_a_read_under_a_second_old_is_reused(client, db, lan, device, ana):
-    device.last_seen_at = datetime.now(UTC) - timedelta(seconds=0.3)
+    device.state_at = datetime.now(UTC) - timedelta(seconds=0.3)
     await db.commit()
 
     response = await refresh(client, ana[1])
@@ -189,7 +253,7 @@ async def test_a_read_under_a_second_old_is_reused(client, db, lan, device, ana)
 
 async def test_an_offline_device_is_always_asked(client, db, lan, device, ana):
     device.online = False
-    device.last_seen_at = datetime.now(UTC) - timedelta(seconds=0.3)
+    device.state_at = datetime.now(UTC) - timedelta(seconds=0.3)
     await db.commit()
 
     await refresh(client, ana[1])
@@ -295,7 +359,7 @@ async def test_a_board_error_uses_the_command_envelope(client, lan, device, ana)
 async def test_another_board_at_the_address_is_refused(client, lan, device, ana):
     board = lan.boards[HOST]
     board.device_id = "garage-ffffff"
-    board.state = garage_state(rev=1, uptime_s=2)
+    board.state = garage_state(rev=1, uptime_s=2, boot=BOOT_2)
 
     response = await refresh(client, ana[1])
 
@@ -341,7 +405,7 @@ async def test_a_reused_read_does_not_count(client, db, lan, device, ana, limits
     user, headers = ana
     for _ in range(ratelimit.COMMAND_USER.limit):
         ratelimit.COMMAND_USER.hit(str(user.id))
-    device.last_seen_at = datetime.now(UTC)
+    device.state_at = datetime.now(UTC)
     await db.commit()
 
     response = await refresh(client, headers)

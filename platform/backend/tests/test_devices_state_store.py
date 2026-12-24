@@ -14,9 +14,9 @@ from app.devices.bus import Rebooted, StateChanged, WentOnline
 from app.devices.crypto import encrypt_token
 from app.devices.models import Device
 from app.devices.poller import Answer, _answered
-from app.devices.state import REBOOT_SLACK_S, Stored, store_state
+from app.devices.state import LATE, SUSPECT, Stored, boot_id, received, store_state
 from app.users.models import Role
-from tests.fakeboard import ENTITIES, FakeBoard, garage_state
+from tests.fakeboard import BOOT, BOOT_2, ENTITIES, FakeBoard, garage_state
 from tests.helpers import auth
 
 HOST = "10.1.3.50"
@@ -35,6 +35,7 @@ async def device(db, lan):
         entities=ENTITIES,
         state=garage_state(rev=5, uptime_s=1000, door="open"),
         rev=5,
+        boot_id=BOOT,
         uptime_s=1000,
         state_at=T0,
         last_seen_at=T0,
@@ -51,10 +52,10 @@ async def ana(make_user):
     return user, auth(create_access_token(user.id, "user"))
 
 
-async def write(pk, state, read_at, *, restart=False) -> Stored | None:
+async def write(pk, state, read_at, *, number=None, new_boot=False) -> Stored | None:
     """store_state in its own session and transaction, as each caller does."""
     async with get_sessionmaker()() as db:
-        stored = await store_state(db, pk, state, read_at, restart=restart)
+        stored = await store_state(db, pk, state, read_at, number or received(), new_boot=new_boot)
         await db.commit()
     return stored
 
@@ -67,20 +68,23 @@ async def stored(pk) -> Device:
 # ---- rev ----
 
 
-async def test_an_older_rev_is_rejected_and_writes_nothing_but_last_seen(device):
+async def test_an_answer_that_arrived_before_the_stored_one_is_dropped(device):
+    first, second = received(), received()
     later = T0 + timedelta(seconds=10)
+    await write(device.id, garage_state(rev=7, uptime_s=1010, door="closing"), later, number=second)
 
-    result = await write(device.id, garage_state(rev=4, uptime_s=1010, door="closed"), later)
+    # Handled last, whatever it says: also a restart that somebody confirmed.
+    for state, new_boot in [
+        (garage_state(rev=6), False),
+        (garage_state(rev=9), False),
+        (garage_state(rev=1, boot=BOOT_2), True),
+    ]:
+        at = later + timedelta(seconds=1)
+        assert await write(device.id, state, at, number=first, new_boot=new_boot) == LATE
 
-    assert result == Stored(accepted=False, changed_rev=False, restarted=False)
     row = await stored(device.id)
-    assert (row.rev, row.state["door"]["state"], row.uptime_s, row.state_at) == (
-        5,
-        "open",
-        1000,
-        T0,
-    )
-    assert row.last_seen_at == later
+    assert (row.rev, row.boot_id, row.state["door"]["state"]) == (7, BOOT, "closing")
+    assert (row.state_at, row.last_seen_at) == (later, later + timedelta(seconds=1))
 
 
 async def test_the_same_rev_is_stored_so_counters_move(device):
@@ -104,7 +108,7 @@ async def test_a_newer_rev_is_stored(device):
 
 
 async def test_the_first_state_of_a_device_is_stored(db, device):
-    device.rev, device.state, device.uptime_s, device.state_at = None, None, None, None
+    device.rev = device.state = device.boot_id = device.uptime_s = device.state_at = None
     await db.commit()
 
     result = await write(device.id, garage_state(rev=1, uptime_s=10), T0)
@@ -135,62 +139,96 @@ async def test_an_invalid_uptime_is_stored_as_unknown(device):
 # ---- restarts ----
 
 
-async def test_a_restart_with_a_lower_uptime_is_stored(device):
-    read_at = T0 + timedelta(seconds=30)
+@pytest.mark.parametrize(
+    "state",
+    [
+        garage_state(rev=1, uptime_s=3, boot=BOOT_2),
+        garage_state(rev=9, uptime_s=2000, boot=BOOT_2),  # it ran for longer than before
+        garage_state(rev=4, uptime_s=1001),  # the same boot_id, but rev went back
+        garage_state(rev=1, uptime_s=3, boot=None),  # back to an old firmware
+    ],
+)
+async def test_another_run_is_stored_only_once_confirmed(device, state):
+    later = T0 + timedelta(seconds=30)
 
-    result = await write(device.id, garage_state(rev=1, uptime_s=20), read_at, restart=True)
+    assert await write(device.id, state, later) == SUSPECT
 
-    assert result == Stored(accepted=True, changed_rev=True, restarted=True)
     row = await stored(device.id)
-    assert (row.rev, row.uptime_s, row.state_at) == (1, 20, read_at)
+    assert (row.rev, row.boot_id, row.uptime_s, row.state_at) == (5, BOOT, 1000, T0)
+    assert row.last_seen_at == later
+
+    confirmed = await write(device.id, state, later, new_boot=True)
+
+    assert confirmed == Stored(accepted=True, changed_rev=True, restarted=True)
+    row = await stored(device.id)
+    assert (row.rev, row.boot_id) == (state["rev"], state.get("boot_id"))
+    assert (row.uptime_s, row.state_at) == (state["uptime_s"], later)
+    assert row.firmware_outdated is ("boot_id" not in state)
 
 
-async def test_a_restart_while_offline_longer_than_the_previous_uptime_is_stored(device):
-    # An hour offline; it restarted 50 minutes ago, so its uptime (3000) is above the stored 1000.
-    read_at = T0 + timedelta(hours=1)
+async def test_two_writers_of_one_restart_make_one_restart(device):
+    results = await asyncio.gather(
+        *(
+            write(device.id, garage_state(rev=1, uptime_s=3, boot=BOOT_2), T0, new_boot=True)
+            for _ in range(2)
+        )
+    )
 
-    result = await write(device.id, garage_state(rev=1, uptime_s=3000), read_at, restart=True)
-
-    assert result.accepted and result.restarted
+    assert sorted(r.restarted for r in results) == [False, True]
 
 
-@pytest.mark.parametrize("state_at", ["last_seen_at", None])
-async def test_the_first_restart_after_the_migration_is_stored(db, device, state_at):
-    # The migration fills state_at from last_seen_at; a device that never had a state has none.
-    device.state_at = device.last_seen_at if state_at else None
+async def test_after_the_platform_restarts_the_board_still_tells_what_is_old(device, monkeypatch):
+    monkeypatch.setattr("app.devices.state._last_stored", {})  # nothing is remembered
+
+    assert await write(device.id, garage_state(rev=4), T0) == SUSPECT  # not taken for a new one
+    assert await write(device.id, garage_state(rev=1, boot=BOOT_2), T0) == SUSPECT
+    assert (await write(device.id, garage_state(rev=5), T0)).accepted
+
+
+async def test_a_night_with_a_slow_clock_and_no_reads_keeps_storing(device):
+    """2026-12-23: 7 h without a read, by a board whose clock loses 0.11 %. Its uptime ended 28 s
+    short, was taken for a restart, and nothing was stored any more."""
+    night = timedelta(hours=7)
+    uptime = 1000 + int(night.total_seconds() * (1 - 0.0011))
+
+    for i in range(3):
+        read_at = T0 + night + timedelta(seconds=60 * i)
+        state = garage_state(rev=5 + i, uptime_s=uptime + 60 * i)
+        result = await write(device.id, state, read_at)
+        assert (result.accepted, result.restarted) == (True, False)
+
+    assert (await stored(device.id)).state_at == read_at
+
+
+async def test_an_uptime_that_falls_behind_is_not_a_restart(device):
+    result = await write(device.id, garage_state(rev=5, uptime_s=900), T0 + timedelta(seconds=60))
+
+    assert result == Stored(accepted=True, changed_rev=False, restarted=False)
+
+
+# ---- firmware before 3.0.0 ----
+
+
+async def test_an_old_firmware_is_stored_as_it_comes(db, device):
+    device.state, device.boot_id = garage_state(rev=5, boot=None), None
     await db.commit()
+    assert device.firmware_outdated
 
-    result = await write(
-        device.id, garage_state(rev=1, uptime_s=5), T0 + timedelta(minutes=1), restart=True
-    )
+    result = await write(device.id, garage_state(rev=2, uptime_s=3, boot=None), T0)
 
-    assert result.accepted and result.restarted
-
-
-@pytest.mark.parametrize("before_boot_s", [2, 1, -(REBOOT_SLACK_S - 1)])
-async def test_a_restart_right_after_a_state_read_is_stored(device, before_boot_s):
-    # The stored state was read just before the boot (or just after, within the clocks' slack).
-    boot = T0 + timedelta(seconds=before_boot_s)
-    read_at = boot + timedelta(seconds=3)
-
-    result = await write(device.id, garage_state(rev=1, uptime_s=3), read_at, restart=True)
-
-    assert result.accepted
+    assert result == Stored(accepted=True, changed_rev=True, restarted=False)
+    # ... and the update to 3.0.0 is a restart.
+    new = garage_state(rev=1, uptime_s=3)
+    assert await write(device.id, new, T0) == SUSPECT
+    assert (await write(device.id, new, T0, new_boot=True)).restarted
+    row = await stored(device.id)
+    assert (row.boot_id, row.firmware_outdated) == (BOOT, False)
 
 
-async def test_a_second_writer_of_the_same_restart_is_rejected(device):
-    boot = T0 + timedelta(seconds=60)
-    first = await write(
-        device.id, garage_state(rev=1, uptime_s=10), boot + timedelta(seconds=10), restart=True
-    )
-    # Another path saw the same restart from an older read (uptime 3), and stores it later.
-    second = await write(
-        device.id, garage_state(rev=1, uptime_s=3), boot + timedelta(seconds=3), restart=True
-    )
-
-    assert first.restarted
-    assert second == Stored(accepted=False, changed_rev=False, restarted=False)
-    assert (await stored(device.id)).uptime_s == 10
+@pytest.mark.parametrize("value", [None, 7, "", "0000000", "0000000A", "0000000a\n", "0000000aa"])
+def test_only_a_boot_id_of_the_boards_counts(value):
+    assert boot_id({"boot_id": value}) is None
+    assert boot_id({"boot_id": BOOT}) == BOOT
 
 
 # ---- a newer state stored while a command waits for its board ----
@@ -223,25 +261,26 @@ async def test_a_push_during_a_command_is_not_overwritten(client, lan, device, a
 
 
 async def test_events_only_for_what_really_changed(db, device):
-    async def answered(state, read_at, *, rebooted=False):
+    async def answered(state, *, number=None, new_boot=False):
         async with get_sessionmaker()() as session:
-            info = FakeBoard(sw_version="2.0.7").info() if rebooted else None
-            _, events = await _answered(session, device.id, Answer(state, read_at, rebooted, info))
+            info = FakeBoard(sw_version="2.0.7").info() if new_boot else None
+            answer = Answer(state, T0, number or received(), new_boot, info)
+            _, events, _ = await _answered(session, device.id, answer)
             await session.commit()
         return events
 
-    t = T0 + timedelta(seconds=1)
-    assert await answered(garage_state(rev=4, uptime_s=1001), t) == []  # older: nothing
-    assert await answered(garage_state(rev=5, uptime_s=1001), t) == []  # same rev: stored, quiet
-    assert await answered(garage_state(rev=6, uptime_s=1002), t) == [StateChanged(device.id, 6)]
-    reboot_at = t + timedelta(seconds=20)
-    assert await answered(garage_state(rev=1, uptime_s=10), reboot_at, rebooted=True) == [
-        Rebooted(device.id, 10),
+    early = received()
+    assert await answered(garage_state(rev=5, uptime_s=1001)) == []  # same rev: stored, quiet
+    assert await answered(garage_state(rev=6, uptime_s=1002)) == [StateChanged(device.id, 6)]
+    assert await answered(garage_state(rev=5), number=early) == []  # late: nothing
+    assert await answered(garage_state(rev=1, boot=BOOT_2)) == []  # not confirmed: nothing
+    late = received()
+    assert await answered(garage_state(rev=1, boot=BOOT_2), new_boot=True) == [
+        Rebooted(device.id),
         StateChanged(device.id, 1),
     ]
     # A second detection of that restart (an older read stored late): no second Rebooted.
-    late = await answered(garage_state(rev=1, uptime_s=2), t + timedelta(seconds=12), rebooted=True)
-    assert late == []
+    assert await answered(garage_state(rev=1, boot=BOOT_2), number=late, new_boot=True) == []
     assert (await stored(device.id)).sw_version == "2.0.7"
 
 
@@ -250,8 +289,8 @@ async def test_an_offline_device_comes_back_even_with_an_older_answer(db, device
     await db.commit()
 
     async with get_sessionmaker()() as session:
-        row, events = await _answered(
-            session, device.id, Answer(garage_state(rev=4), T0, False, None)
+        row, events, _ = await _answered(
+            session, device.id, Answer(garage_state(rev=4), T0, received(), False, None)
         )
         await session.commit()
 
@@ -265,7 +304,8 @@ async def test_answered_for_a_removed_device(db, device):
     await db.commit()
 
     async with get_sessionmaker()() as session:
-        assert await _answered(session, pk, Answer(garage_state(), T0, False, None)) == (None, [])
+        answer = Answer(garage_state(), T0, received(), False, None)
+        assert await _answered(session, pk, answer) == (None, [], None)
 
 
 # ---- state_age_s ----

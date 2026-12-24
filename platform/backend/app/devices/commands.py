@@ -14,11 +14,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
+from app.devices import poller
 from app.devices.bus import StateChanged, bus
 from app.devices.client import DeviceError
 from app.devices.models import Device, DeviceCommand, DeviceEvent
 from app.devices.service import client_for, get_device, settle_token
-from app.devices.state import store_state
+from app.devices.state import received, store_state
 from app.users.models import User
 
 log = logging.getLogger(__name__)
@@ -114,16 +115,19 @@ async def send(
     except AppError as exc:  # the stored token does not decrypt
         await _record(db, row, exc.code, None)
         raise
-    read_at = datetime.now(UTC)
+    read_at, number = datetime.now(UTC), received()
     result, state = answer.get("result"), answer.get("state")
-    changed = False
+    changed = suspect = False
     if isinstance(state, dict) and isinstance(state.get("rev"), int):
         # Locks the row and refreshes `device`: a newer state stored meanwhile (a push) stays.
-        stored = await store_state(db, device.id, state, read_at)
+        stored = await store_state(db, device.id, state, read_at, number)
         changed = stored is not None and stored.changed_rev
+        suspect = stored is not None and stored.suspect
     await _record(db, row, result if isinstance(result, str) else "ok", 200)
     if changed:  # after the audit row: the history reads the log now and credits this command
         bus.publish(StateChanged(device.id, state["rev"]))
+    if suspect:  # the board restarted since its last read: the poller stores its state, now
+        poller.wake(device.id)
     log.info("Command %s/%s to device %s: %s", entity, command, device.device_id, row.result)
     return {"result": row.result, "state": device.state, "state_age_s": 0}
 

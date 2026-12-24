@@ -14,7 +14,7 @@ from app.devices.crypto import encrypt_token
 from app.devices.models import Device, DeviceCommand
 from app.devices.poller import DevicePoller, interval
 from app.users.models import Role
-from tests.fakeboard import ENTITIES, FakeBoard, error, garage_state
+from tests.fakeboard import BOOT_2, ENTITIES, FakeBoard, error, garage_state
 from tests.helpers import auth
 
 HOST = "10.1.3.50"
@@ -267,7 +267,7 @@ async def test_a_restart_read_provisions(db, device, board):
     p = DevicePoller(device.id)
     board.state = pushed(rev=5, uptime_s=1000)
     await p.poll_once()
-    board.state = pushed(rev=1, uptime_s=3)  # restarted
+    board.state = pushed(rev=1, uptime_s=3, boot=BOOT_2)  # restarted
 
     await p.poll_once()
 

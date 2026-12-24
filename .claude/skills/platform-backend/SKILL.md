@@ -87,6 +87,10 @@ Two loops, both started in the lifespan:
   their oldest events). A device task never kills the supervisor; an unexpected error is logged and
   the task resumes after a pause. Tests drive `DevicePoller.poll_once` directly; the ASGI test client
   does not run the lifespan.
+- A board's state is written only by `devices/state.py` `store_state`: the board's `boot_id` and `rev`, and the order of arrival
+  (`received()`, taken as soon as the answer is here), say whether it is newer. Never a clock or an uptime: they drift, and a
+  rule on them froze the state on 2026-12-23. Another run of the board is stored only by who read its `/info` (`new_boot`);
+  anyone else gets `suspect` and wakes the poller.
 
 Anything else needs a queue — ask first.
 
