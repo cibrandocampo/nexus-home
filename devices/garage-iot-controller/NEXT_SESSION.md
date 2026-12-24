@@ -12,7 +12,7 @@ The user wants answers in Spanish (code and repository text in English).
 - **Garage board** (`garage-3562d4`, `http://10.1.3.103/`): in production with the new wiring, runs **2.2.0**
   (release `garage-v2.2.0`, the WiFi network picker; updated by Claude at the user's request on 2026-12-21 with
   `make update`: settings unchanged, `GET /networks` lists the home network in 6.7 s). `hub_url` empty: push off
-  until a platform with an IPv4 `DEVICE_BASE_URL` is deployed. Installation checks: NOTES, "Garage installation".
+  until a platform with an IPv4 address for the boards is deployed. Installation checks: NOTES, "Garage installation".
 - **Bench board** (`garage-33ad84`, `/dev/ttyACM0`, DHCP: `http://10.2.3.114/` on 2026-12-24): nothing wired, A0 floating
   (~200). Door commands can be tested freely. Runs **3.0.0** since 2026-12-24 (the checks of T064, in NOTES "Time and dates"), on the
   home network, with the settings and token it had, `hub_url` empty. A platform on 1.2.x shows it offline.

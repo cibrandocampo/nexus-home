@@ -175,7 +175,7 @@ test('settings: the status for a user; services and users for the admin', async 
   await bar(page).getByRole('link', { name: 'Settings', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Platform status' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Services' })).toBeVisible();
-  await page.getByRole('link', { name: 'Manage users' }).click();
+  await page.getByRole('link', { name: 'Users', exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/users$/);
   await expect(bar(page).getByRole('link', { name: 'Settings', exact: true })).toHaveAttribute(
     'aria-current',
@@ -189,6 +189,6 @@ test('settings: the status for a user; services and users for the admin', async 
   const status = userPage.getByRole('region', { name: 'Platform status' });
   await expect(status.getByText(/^\d+ of \d+ online$/)).toBeVisible();
   await expect(userPage.getByRole('region', { name: 'Services' })).toHaveCount(0);
-  await expect(userPage.getByRole('link', { name: 'Manage users' })).toHaveCount(0);
+  await expect(userPage.getByRole('link', { name: 'Users', exact: true })).toHaveCount(0);
   await context.close();
 });

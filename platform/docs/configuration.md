@@ -11,7 +11,7 @@ limits off).
 1. Copy `docker-compose.yml` and `.env.example` (as `.env`) to the server, for example a folder on a
    Synology NAS used as a Container Manager project.
 2. Fill in `.env`: at least `POSTGRES_PASSWORD`, `SECRET_KEY`, `DEVICE_TOKEN_KEY`, `SITE_URL`,
-   `ADMIN_EMAIL` and `ADMIN_PASSWORD`. The mail server is set later, in Settings → Email.
+   `ADMIN_EMAIL` and `ADMIN_PASSWORD`. The mail server is set later, in Settings → Services → Email.
 3. Start it: `docker compose up -d` (or create the project in Container Manager). The app migrates the
    database on start and creates the first administrator from `ADMIN_EMAIL`.
 4. Point the reverse proxy at `APP_PORT` (see [HTTPS](#https-behind-a-reverse-proxy)).
@@ -66,7 +66,7 @@ which writes in `$DATA_PATH/postgres`. Step by step on a Synology:
 | `SMTP_TIMEOUT_SECONDS` | `10` | Give up on the SMTP server after this long. |
 | `EMAIL_BACKEND` | `smtp` | `memory` keeps emails in memory without sending them (tests only). |
 
-The mail server is not a variable: an administrator sets it in **Settings → Email** (server, port, security, user,
+The mail server is not a variable: an administrator sets it in **Settings → Services → Email** (server, port, security, user,
 password, sender and, if wanted, the start of every subject, such as `[nexus-home]`), and can send a test email before
 saving. The password is stored encrypted, is never shown again and only goes to the server it was saved for.
 
@@ -105,9 +105,8 @@ a scripted installation, the development and end-to-end stacks).
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `DEVICE_TOKEN_KEY` | the development key | Fernet key (url-safe base64 of 32 bytes) that encrypts the device tokens and the mail server's password in the database. **Production refuses to start** with the development key or a malformed one. Generate one: `openssl rand -base64 32 \| tr '+/' '-_'`. Back it up with the database: if it is lost or changed, every stored token becomes unreadable and each device answers `device_token_unreadable` until an admin re-enters its token, and Settings → Email asks for the mail password again. |
+| `DEVICE_TOKEN_KEY` | the development key | Fernet key (url-safe base64 of 32 bytes) that encrypts the device tokens and the mail server's password in the database. **Production refuses to start** with the development key or a malformed one. Generate one: `openssl rand -base64 32 \| tr '+/' '-_'`. Back it up with the database: if it is lost or changed, every stored token becomes unreadable and each device answers `device_token_unreadable` until an admin re-enters its token, and Settings → Services → Email asks for the mail password again. |
 | `DEVICE_TIMEOUT_S` | `3` | Seconds to wait for a board's answer before it counts as unreachable. |
-| `SCAN_RANGES` | `10.1.2.0/23` | Default ranges of the discovery scan (admins can edit them before each scan): comma-separated IPv4 CIDRs or addresses, at most 1024 addresses in all (`scan_too_large`). |
 | `SCAN_CONCURRENCY` | `64` | Addresses probed at once (1 to 256). Each address gets one probe, so no board ever sees more than one request from the scan. |
 | `SCAN_TIMEOUT_S` | `1.5` | Seconds to wait for each address. With the defaults a /24 takes about 8 s and the default /23 about 16 s: most addresses do not answer and wait the full timeout. Each address is probed once: a board busy answering someone else at that moment can be missed; scan again. |
 | `POLL_INTERVAL_S` | `2` | Seconds between two `GET /state` reads of each device (0.5 to 60). The device page shows changes within about this time. |
@@ -125,7 +124,26 @@ a scripted installation, the development and end-to-end stacks).
 | `FIRMWARE_CHECK_HOURS` | `6` | Hours between GitHub checks for new releases, 1 to 168 (the scheduler runs hourly); an admin can also check at once. |
 | `FIRMWARE_MAX_BYTES` | `1048576` | Largest file an admin can upload (`.ota` or `.bin`). |
 | `GITHUB_API_URL` | `https://api.github.com` | GitHub API base. Changed only by tests (e2e points it nowhere). |
-| `DEVICE_BASE_URL` | empty | The app's address as the boards reach it, `http://<LAN IP>:<APP_PORT>` (plain HTTP, no path, at most 48 characters). A board downloads its update from `<this>/api/firmware/download/<ticket>/…`. Boards on firmware 2.1.0+ push their state to `<this>/api/devices/push/<instance id>`: the platform sets that `hub_url` on each board itself, when the board has none or another platform it replaced stopped receiving it (admins can take a board over from another platform). Push needs an IPv4 address here (a board cannot resolve names); with a hostname boards are polled every `POLL_INTERVAL_S`. Empty: updates answer 409 `device_base_url_missing` and boards are polled. On the Synology: its LAN IP and `APP_PORT`, not the HTTPS proxy address. |
+
+### Networks to scan and address for the boards
+
+Two values are not variables: an administrator sets them in **Settings → Services**, and they count at once, with no restart.
+
+- **Networks to scan**: the LAN where the boards live (for example `10.1.2.0/23`), not the Docker network. Comma-separated IPv4
+  ranges or addresses: 16 at most, with 1024 addresses in all. They can also be edited before a single scan.
+- **Address for the boards**: the app as the boards reach it, `http://<LAN IP>:<APP_PORT>`. On the Synology, the NAS's LAN IP and
+  `APP_PORT`, not the HTTPS proxy address. It must be an IPv4 address of a private network with its port: a board cannot resolve names,
+  and it sends its access token there. The boards download their updates from it and push their state to it (firmware 2.1.0+): the
+  platform writes it on each board as its `hub_url`, when the board has none or another platform it replaced stopped receiving it
+  (admins can take a board over from another platform). Empty: no updates, and the boards are polled.
+
+A saved address has to prove itself: Settings shows each board once a push of its own arrives through it. Until then the door and the
+light work as always, the board is polled, and its firmware cannot be updated (an update from a wrong address can hang a board until
+its power is cut). To test an address again, save it again.
+
+`SCAN_RANGES` and `DEVICE_BASE_URL`, which set them until 1.4, are only a seed now: read when the app starts and the database has
+neither yet (an upgrade, a scripted installation, the development and end-to-end stacks). An address imported this way was already in
+use and needs no proof. While the line is in `.env` it still has to be well formed (`http://`, no path) or the app does not start.
 
 ### Device simulators (development only)
 
@@ -144,15 +162,13 @@ The app talks to the boards over plain HTTP on the LAN (`http://<board>/api/v1/�
 `docker-compose.yml` the container reaches the LAN through the host (on a Synology, the NAS's own
 network; Container Manager needs no extra setting); nothing else is needed.
 
-- `SCAN_RANGES` must be the LAN where the boards live (for example `10.1.2.0/23`), not the Docker
-  network.
 - Boards get their address by DHCP: a board registered by IP that moves is followed by the next scan
   (only when its old address no longer answers as that board, so a copied identity never receives the
   token). Reserving their addresses on the router avoids the question.
 - The boards accept one connection at a time; the app never sends them two requests at once. Keep
   other heavy pollers off them.
 - Firmware updates need the opposite direction too: the boards download from the app's LAN address
-  and port (`DEVICE_BASE_URL`), so that port must be open to them.
+  and port (Settings → Services → Address for the boards), so that port must be open to them.
 
 ## HTTPS behind a reverse proxy
 

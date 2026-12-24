@@ -21,12 +21,18 @@ const SEEDED = {
   subject_prefix: '',
 };
 
+// The form is in a dialog: it is opened again after saving and after a reload.
+async function openForm(page) {
+  await page.getByRole('button', { name: 'Edit email' }).click();
+  const form = page.getByRole('form', { name: 'Email' });
+  await expect(form.getByRole('textbox', { name: 'Server' })).toHaveValue(/./);
+  return form;
+}
+
 async function openEmail(page) {
   await loginAsAdmin(page);
   await page.goto('/settings');
-  const form = page.getByRole('form', { name: 'Email' });
-  await expect(form.getByRole('textbox', { name: 'Server' })).toHaveValue('mailpit');
-  return form;
+  return openForm(page);
 }
 
 let seededSender;
@@ -63,7 +69,9 @@ test('an admin changes the sender and the start of the subject, tests it, and a 
 
   await form.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByText('Email settings saved.')).toBeVisible();
+  await expect(form).toHaveCount(0);
   await page.reload();
+  await openForm(page);
   await expect(form.getByRole('textbox', { name: 'Sender' })).toHaveValue(
     'Casa Piñeiro <casa@example.com>',
   );
@@ -88,5 +96,6 @@ test('a wrong server is explained before it is saved', async ({ page }) => {
 
   await expect(form.getByRole('alert')).toHaveText(/The server did not answer/);
   await page.reload();
+  await openForm(page);
   await expect(form.getByRole('textbox', { name: 'Server' })).toHaveValue('mailpit');
 });

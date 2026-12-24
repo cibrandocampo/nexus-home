@@ -315,7 +315,7 @@ export function EmailDialog({ settings, opened, onClose }) {
   return (
     <Modal
       opened={opened}
-      onClose={() => (guard.current.isDirty() ? setStayed(stayed + 1) : close())}
+      onClose={() => (guard.current?.isDirty() ? setStayed(stayed + 1) : close())}
       closeButtonProps={{ 'aria-label': t('common.close'), onClick: close }}
       title={t('settings.emailServer.title')}
     >

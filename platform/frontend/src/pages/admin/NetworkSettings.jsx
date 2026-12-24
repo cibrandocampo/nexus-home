@@ -116,6 +116,9 @@ function NetworksForm({ ranges, onClose }) {
   );
 }
 
+// No board pushes. With an address outside the network they do: that is only a warning.
+const isBlocked = (problem) => Boolean(problem) && problem !== 'device_base_url_not_private';
+
 // Two steps in one dialog: the address, then what saving it means. Every board that pushes here is
 // told, and sends its key there.
 function AddressForm({ settings, onClose }) {
@@ -135,7 +138,7 @@ function AddressForm({ settings, onClose }) {
   const boards = settings.boards.filter((b) => !['polled', 'elsewhere'].includes(b.status));
 
   // Without an address they have not been asked: one may turn out to push to another platform.
-  const unknown = boards.some((b) => b.status === 'off');
+  const unknown = boards.length > 0 && isBlocked(settings.address_problem);
 
   useEffect(() => {
     if (moved.current) (asking ? question : field).current.focus();
@@ -265,8 +268,7 @@ function Address({ settings }) {
   const { t } = useTranslation();
   const [opened, dialog] = useDisclosure(false);
   const problem = settings.address_problem;
-  // With an address outside the network the boards still push: it is only a warning.
-  const blocked = problem && problem !== 'device_base_url_not_private';
+  const blocked = isBlocked(problem);
   return (
     <Service
       name={t('settings.address.title')}

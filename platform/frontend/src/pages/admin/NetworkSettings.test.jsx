@@ -165,18 +165,21 @@ describe('address for the boards', () => {
     expect(sent).toEqual([{ device_base_url: '10.1.0.11:9100/' }]);
   });
 
-  it('does not promise what it cannot know yet of the boards, without an address', async () => {
-    await show(networkSettings({ boards: [board('off'), board('polled', 3, 'Old')] }));
+  it.each(['off', 'offline'])(
+    'does not promise what it cannot know of a board (%s)',
+    async (status) => {
+      await show(networkSettings({ boards: [board(status), board('polled', 3, 'Old')] }));
 
-    await editAddress('10.1.0.11:9100');
-    await press('Continue');
+      await editAddress('10.1.0.11:9100');
+      await press('Continue');
 
-    const dialog = screen.getByRole('dialog');
-    expect(dialog).toHaveTextContent('send their access token there: Garage.');
-    expect(dialog).toHaveTextContent(
-      'A board that already sends its state to another platform is left as it is.',
-    );
-  });
+      const dialog = screen.getByRole('dialog');
+      expect(dialog).toHaveTextContent('send their access token there: Garage.');
+      expect(dialog).toHaveTextContent(
+        'A board that already sends its state to another platform is left as it is.',
+      );
+    },
+  );
 
   it('empties it in its own words', async () => {
     const sent = await show();

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
@@ -406,6 +406,32 @@ describe('closing the email dialog', () => {
     await press('Close');
     await closed();
     expect(sent.saved).toEqual([]);
+  });
+
+  it('closes with Escape before its form is there', async () => {
+    server.use(
+      withSession(makeUser({ role: 'admin' })),
+      http.get('/api/settings/email', () => HttpResponse.json(SAVED)),
+    );
+    // With transitions, as in a browser: the dialog is open a moment before its form is mounted.
+    renderWithProviders(<AppRoutes />, { route: '/settings', env: 'default' });
+    const pencil = await screen.findByRole('button', { name: 'Edit email' });
+
+    fireEvent.click(pencil);
+    expect(screen.queryByRole('form')).not.toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+
+    await closed();
+  });
+
+  it('stays open on a click outside, with changes', async () => {
+    await open();
+    await type(field('Sender'), 'me@new.test');
+
+    await userEvent.click(document.querySelector('.mantine-Modal-overlay'));
+
+    expect(await screen.findByText(STAYED)).toBeInTheDocument();
+    expect(field('Sender')).toHaveValue('me@new.test');
   });
 });
 

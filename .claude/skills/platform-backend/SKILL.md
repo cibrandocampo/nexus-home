@@ -66,7 +66,7 @@ every session of the user. One-time codes: 6 digits, stored hashed, `OTP_MINUTES
 ## Emails
 
 `emails/sender.send_email(db, to, template, lang, context)`; the server, the sender and the start of the
-subject come from the database (`emails/settings.py`, one row, edited in Settings → Email; `SMTP_*` only seed an
+subject come from the database (`emails/settings.py`, one row, edited in Settings → Services → Email; `SMTP_*` only seed an
 empty table), and without a usable one it raises `email_not_configured` (503). Templates in
 `emails/templates/<template>/<lang>.{subject.txt,body.txt,body.html}` for en/es/gl — add all nine
 files for a new template. `EMAIL_BACKEND=memory` keeps them in `sender.outbox` (tests). Never log the
