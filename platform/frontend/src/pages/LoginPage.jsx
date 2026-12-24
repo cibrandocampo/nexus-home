@@ -31,6 +31,7 @@ const KNOWN_ERRORS = [
   'method_mismatch',
   'locked',
   'rate_limited',
+  'email_not_configured',
 ];
 
 function useCountdown() {

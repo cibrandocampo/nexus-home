@@ -33,7 +33,6 @@
       "push": "Push",
       "lastCheck": "Last firmware check",
       "checkResult": "Result",
-      "email": "Email",
       "scanRanges": "Scanned networks",
       "deviceBaseUrl": "Firmware download address",
       "pushReady": "Push from the boards"
@@ -50,10 +49,6 @@
       "sync_failed": "The catalogue could not be updated",
       "error": "Error"
     },
-    "email": {
-      "yes": "Configured",
-      "no": "Not configured"
-    },
     "scanRangesNone": "None",
     "deviceBaseUrlNone": "Not set — firmware updates unavailable",
     "pushReady": {
@@ -63,7 +58,59 @@
       "no": "Not available"
     },
     "usersText": "Who can sign in, and what each account may do.",
-    "manageUsers": "Manage users"
+    "manageUsers": "Manage users",
+    "emailServer": {
+      "title": "Email",
+      "help": "The mail server that sends the sign-in codes.",
+      "host": "Server",
+      "hostHelp": "Leave it empty to turn email off.",
+      "security": "Security",
+      "securityModes": {
+        "starttls": "STARTTLS",
+        "ssl": "SSL/TLS",
+        "none": "None"
+      },
+      "port": "Port",
+      "username": "User",
+      "usernameHelp": "Leave it empty if the server does not ask for one.",
+      "password": "Password",
+      "passwordSaved": "Saved",
+      "passwordAgain": "Type the password again for a different server, port, security or user.",
+      "passwordRemove": "Remove the saved password",
+      "passwordRemoved": "It will be removed when you save.",
+      "passwordKeep": "Keep it",
+      "unreadable": "The saved password can no longer be read. Type it again.",
+      "sender": "Sender",
+      "senderHelp": "An address, or a name and an address.",
+      "subject": "Start of the subject",
+      "subjectHelp": "Optional. Goes before the subject of every email.",
+      "test": "Send test email",
+      "testSent": "Sent to {{email}}. Check your inbox.",
+      "saved": "Email settings saved.",
+      "risk": "Send a test email before saving: if something is wrong, you will not receive your sign-in codes.",
+      "riskOff": "Without email you will not receive your sign-in codes.",
+      "failed": {
+        "connect": "The server did not answer. Check the server, the port and the security.",
+        "tls": "The secure connection failed. Check the security and the port.",
+        "auth": "The server refused the user or the password.",
+        "sender_refused": "The server refused the sender.",
+        "recipient_refused": "The server refused to send to your address.",
+        "other": "The server did not accept the email.",
+        "code": "(Server code: {{code}})"
+      },
+      "invalid": {
+        "host": "Enter a name or an IP address, without http:// or the port.",
+        "hostMissing": "Enter the server to send a test email.",
+        "port": "Enter a port from 1 to 65535.",
+        "username": "This user is not valid.",
+        "userMissing": "Enter the user this password belongs to.",
+        "password": "This password is not valid.",
+        "passwordNeeded": "Type the password again.",
+        "sender": "Enter an address such as name@example.com.",
+        "subject_prefix": "Use at most 50 characters of plain text, in one line.",
+        "other": "This value is not valid."
+      }
+    }
   },
   "notFound": {
     "title": "Page not found",
@@ -178,7 +225,8 @@
       "locked": "Too many failed attempts. Try again in 15 minutes.",
       "rate_limited": "Too many attempts. Please wait a moment and try again.",
       "generic": "Something went wrong. Please try again.",
-      "invalid_email": "Enter a valid email address."
+      "invalid_email": "Enter a valid email address.",
+      "email_not_configured": "Email is not set up on this platform. Ask an administrator."
     },
     "codeDigit": "Code digit {{position}} of {{total}}",
     "codeSentTo": "We have sent a 6-digit code to",

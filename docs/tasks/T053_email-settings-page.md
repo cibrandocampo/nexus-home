@@ -57,6 +57,11 @@ the reason shown. Screenshots. Leave the dev settings as they were.
   harmless, no layer; tests must not assume no `/api/health` call.
 - Remove the old `settings.email.yes/no` keys.
 
+## Added on 2026-12-24 (user)
+Field "Start of the subject" (optional, ≤ 50, placeholder `[nexus-home]`), last in the form, sent with the test too.
+An empty port field must show its error on the field. Clearing the user of a server with a saved password sends
+`password: ""`: without a user the password is of no use.
+
 ## DoD
 1. From `platform/`: `make lint-frontend test-frontend build-frontend` pass, coverage kept.
 2. Screenshots and the Mailpit delivery in `docs/tasks/evidence/T053/`.
@@ -76,3 +81,24 @@ the reason shown. Screenshots. Leave the dev settings as they were.
 | `platform/frontend/src/pages/SettingsPage.jsx`, `SettingsPage.test.jsx` | Modify |
 | `platform/frontend/src/pages/LoginPage.jsx` (+ test) | Modify |
 | `platform/frontend/src/i18n/{en,es,gl}.json` | Modify |
+
+## Execution evidence
+**Date**: 2026-12-24
+**Files**: `src/pages/admin/{EmailSection.jsx,emailSettingsApi.js,EmailSection.test.jsx}` — new; `SettingsPage.jsx`, `LoginPage.jsx`,
+`api/client.js` (`ApiError.extra`), i18n, `test/server.js`.
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | ESLint, 489 tests, build | `docs/tasks/evidence/T053/frontend.txt` | pass |
+| 2 | Browser: light, dark, 360 px | `docs/tasks/evidence/T053/*.png` | reviewed |
+| 3 | e2e | with T054 | — |
+
+### Decisions
+- QA round 1 (RETURNED, 2026-12-24): B1 with the user cleared the password still said "Saved" though it is removed →
+  it says it will be removed; B2 the focus was lost after a failed test → the alert takes it. Both with tests.
+- The browser check ran on the production image of the e2e stack instead of the dev stack (same Mailpit).
+- Security is three visible options (`SegmentedControl`), not a select: there are only three.
+- The password field is `autocomplete="new-password"`, so the browser does not fill in the admin's own.
+
+## QA — round 2: APPROVED (2026-12-24)
+489 tests; browser checks in three languages, light and dark, 360 and 1280 px; both new tests notice when their fix is removed.
