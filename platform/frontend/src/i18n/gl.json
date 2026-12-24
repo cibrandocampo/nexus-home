@@ -388,6 +388,50 @@
       }
     }
   },
+  "pin": {
+    "title": "PIN para abrir a porta",
+    "label": "PIN",
+    "ask": "Escribe o teu PIN. A porta ábrese coa cuarta cifra.",
+    "askSaved": "PIN gardado. Escríbeo para abrir a porta: ábrese coa cuarta cifra.",
+    "wrong_one": "PIN incorrecto. Queda {{count}} intento.",
+    "wrong_other": "PIN incorrecto. Quedan {{count}} intentos.",
+    "mayBeMoving": "Perdeuse a conexión: pode que a porta se estea a mover. Compróbao antes de volver tentalo.",
+    "forgot": "Cambiar o meu PIN",
+    "create": "Crear",
+    "change": "Cambiar",
+    "save": "Gardar PIN",
+    "saved": "PIN gardado.",
+    "state": {
+      "none": "Necesítalo para abrir a porta desde a aplicación.",
+      "set": "Pídese cada vez que abres a porta desde a aplicación.",
+      "blocked": "Bloqueado por demasiados intentos errados. Cámbiao para volver abrir a porta."
+    },
+    "intro": {
+      "none": "Crea un PIN de 4 cifras. Escribiralo cada vez que abras a porta.",
+      "set": "Elixe un PIN novo de 4 cifras.",
+      "blocked": "O teu PIN está bloqueado por demasiados intentos errados. Elixe un novo de 4 cifras."
+    },
+    "choose": "Escribe o PIN novo",
+    "repeat": "Escríbeo outra vez",
+    "new": "PIN novo",
+    "newAgain": "PIN novo outra vez",
+    "different": "Os dous PIN non coinciden. Comeza de novo.",
+    "proof": {
+      "password": "Escribe o teu contrasinal para cambiar o PIN.",
+      "passwordLabel": "Contrasinal",
+      "code": "Para cambiar o PIN enviamos un código a {{email}}.",
+      "codeSent": "Enviamos un código a {{email}}. É válido durante 10 minutos.",
+      "codeLabel": "Código",
+      "send": "Enviarme un código",
+      "sendAgain": "Enviar outro"
+    },
+    "errors": {
+      "invalid_credentials": "Non é correcto. Revísao e volve tentalo.",
+      "locked": "Demasiados intentos errados. Volve tentalo en 15 minutos.",
+      "email_not_configured": "O correo non está configurado nesta plataforma. Pide axuda a un administrador, que pode poñerlle un contrasinal á túa conta.",
+      "method_mismatch": "A túa forma de entrar cambiou. Recarga a páxina e volve tentalo."
+    }
+  },
   "light": {
     "on": "Luz acesa",
     "off": "Luz apagada",

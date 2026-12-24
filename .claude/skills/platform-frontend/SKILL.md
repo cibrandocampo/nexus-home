@@ -208,5 +208,9 @@ Minimal and professional, from nudge's palette; made with the `frontend-design` 
 - Dialogs: name the close button (`closeButtonProps={{ 'aria-label': t('common.close') }}`); a dialog mounted
   on open must give focus back to its trigger on close (or a stable fallback); a failed action moves focus to
   its error alert.
+- Opening a door (`devices/PinPrompt.jsx`, `PinSetup.jsx`, `components/PinField.jsx`): the PIN replaces the confirmation for the
+  commands in the entity's `pin_commands`, and its fourth digit sends the command. The field is a text one masked with CSS,
+  outside any form, so browsers neither save it nor fill it in. The API's answer decides over the session's `user.pin`; the
+  dialog explains every error (no toast) and never sends a command again by itself.
 - Badges are sentence case (`tt: 'none'` in the theme); `SegmentedControl` uses a filled indicator.
 

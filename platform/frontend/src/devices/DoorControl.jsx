@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useCommand } from './devicesApi';
+import { PinPrompt } from './PinPrompt';
 import { useTicking } from './useTicking';
 import classes from './DoorControl.module.css';
 import { formatSeconds, valueAt } from './format';
@@ -31,15 +32,23 @@ function available(state, door) {
 export function DoorControl({ device, entity }) {
   const { t, i18n } = useTranslation();
   const command = useCommand(device);
+  // With the PIN the dialog waits for the answer and explains it: no toast.
+  const opening = useCommand(device, { onError: () => {} });
   const { sinceS } = useTicking(device);
-  const [asking, setAsking] = useState(null);
+  const [opened, setOpened] = useState(false);
+  const [asking, setAsking] = useState('open'); // kept while the dialog closes
   const { state, door, label } = doorView(device, entity);
   const can = available(state, door);
   const offline = !device.online;
+  const needsPin = entity.pin_commands?.includes(asking);
 
   function confirm() {
     command.mutate({ entity: entity.id, command: asking });
-    setAsking(null);
+    setOpened(false);
+  }
+
+  function close() {
+    if (!opening.isPending) setOpened(false);
   }
 
   return (
@@ -72,7 +81,10 @@ export function DoorControl({ device, entity }) {
               className={classes.action}
               variant={name === 'stop' ? 'default' : 'filled'}
               disabled={offline || !can[name] || command.isPending}
-              onClick={() => setAsking(name)}
+              onClick={() => {
+                setAsking(name);
+                setOpened(true);
+              }}
             >
               {t(`door.commands.${name}`)}
             </Button>
@@ -80,21 +92,32 @@ export function DoorControl({ device, entity }) {
         )}
       </Group>
       <Modal
-        opened={asking !== null}
-        onClose={() => setAsking(null)}
-        title={asking && t(`door.confirm.${asking}.title`, { name: device.name })}
+        opened={opened}
+        onClose={close}
+        title={t(`door.confirm.${asking}.title`, { name: device.name })}
         closeButtonProps={{ 'aria-label': t('common.close') }}
       >
-        <Stack>
-          <Text>{t('door.confirm.text')}</Text>
-          <Group justify="flex-end">
-            {/* The safe choice gets the focus (a door command is never sent by a stray Enter). */}
-            <Button variant="default" onClick={() => setAsking(null)} data-autofocus>
-              {t('common.cancel')}
-            </Button>
-            <Button onClick={confirm}>{asking && t(`door.confirm.${asking}.action`)}</Button>
-          </Group>
-        </Stack>
+        {needsPin ? (
+          <PinPrompt
+            opening={opening}
+            send={(pin, callbacks) => {
+              if (!opened) return; // a last digit while the dialog closes
+              opening.mutate({ entity: entity.id, command: asking, body: { pin } }, callbacks);
+            }}
+            onClose={() => setOpened(false)}
+          />
+        ) : (
+          <Stack>
+            <Text>{t('door.confirm.text')}</Text>
+            <Group justify="flex-end">
+              {/* The safe choice gets the focus (a door command is never sent by a stray Enter). */}
+              <Button variant="default" onClick={close} data-autofocus>
+                {t('common.cancel')}
+              </Button>
+              <Button onClick={confirm}>{t(`door.confirm.${asking}.action`)}</Button>
+            </Group>
+          </Stack>
+        )}
       </Modal>
     </Stack>
   );

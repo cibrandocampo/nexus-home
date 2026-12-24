@@ -27,11 +27,13 @@ export function useDevice(id, options = {}) {
 
 // A command answers the new state: written into both caches at once, so the page does not wait for
 // the next refresh. Errors without a local handler are shown as a toast by the query client.
-export function useCommand(device) {
+// (`onError` here takes the toast's place).
+export function useCommand(device, { onError } = {}) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ entity, command, body }) =>
       api(`/devices/${device.id}/entities/${entity}/${command}`, { method: 'POST', body }),
+    onError,
     // The board just answered: its state is fresh (state_age_s 0) in both caches.
     onSuccess: ({ state }) => {
       const fresh = { state, state_age_s: 0 };
