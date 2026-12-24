@@ -29,7 +29,7 @@ function Fields({ rows }) {
   );
 }
 
-// A moment as "Dec 14, 2026, 3:00 PM (5 minutes ago)", in the user's time zone.
+// A moment as "Dec 14, 2026, 15:00 (5 minutes ago)", in the user's time zone.
 function useMoment() {
   const { i18n } = useTranslation();
   const { user } = useAuth();

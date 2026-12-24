@@ -359,17 +359,20 @@ function Actions({ device }) {
 
 // The device page's sections only admins see (`DevicePage` renders them for admins only, so a user
 // never asks for the admin-only settings): the stored settings, firmware, connection and token, and
-// the restart last, as the danger zone.
-export function DeviceAdmin({ device }) {
+// the restart last, as the danger zone. `firmwareFirst`: the page shows the firmware at its top instead;
+// `onInstall`: an install is being chosen here, so it must stay here.
+export function DeviceAdmin({ device, firmwareFirst, onInstall }) {
   const { t } = useTranslation();
   // Never asked for by a user's page, even if one rendered this by mistake: the endpoint is admin-only.
   const settings = useDeviceSettings(device.id, { enabled: useAuth().user.role === 'admin' });
   const { hash, key } = useLocation();
 
-  // A link to `/devices/:id#firmware` arrives before these sections exist (they load on demand):
-  // jump to the section once they are in the page. `key`: the same link followed again.
+  // A link to `/devices/:id#connection` arrives before these sections exist (they load on demand):
+  // jump to the section once they are in the page. `key`: the same link followed again. The firmware
+  // section does its own: it changes place.
   useEffect(() => {
-    if (hash) document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView();
+    if (hash && hash !== '#firmware')
+      document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView();
   }, [hash, key]);
 
   return (
@@ -384,7 +387,7 @@ export function DeviceAdmin({ device }) {
         )}
         {settings.data && <SettingsForm device={device} settings={settings.data} />}
       </Section>
-      <FirmwareSection device={device} />
+      {!firmwareFirst && <FirmwareSection device={device} onInstall={onInstall} />}
       <Actions device={device} />
     </>
   );

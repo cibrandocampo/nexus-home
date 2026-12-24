@@ -50,5 +50,7 @@ export function formatDay(day, locale) {
 }
 
 export function formatTime(iso, locale, timeZone) {
-  return new Intl.DateTimeFormat(locale, { timeStyle: 'short', timeZone }).format(new Date(iso));
+  return new Intl.DateTimeFormat(locale, { timeStyle: 'short', hourCycle: 'h23', timeZone }).format(
+    new Date(iso),
+  );
 }

@@ -114,7 +114,7 @@ Minimal and professional, from nudge's palette; made with the `frontend-design` 
 | Text on filled colours | `#ffffff` | `#14161d` | `--app-color-on-filled`; in dark mode `base.css` maps Mantine's `--mantine-color-white` to it inside filled components (user decision: keep nudge's lavender fill) |
 | Danger (red) | `#9f1239` | `#f87171` | Errors (`--mantine-color-error`), destructive actions |
 | Success (teal) | `#0f766e` | `#2dd4bf` | Confirmations |
-| Brand | the logo (`components/Logo.jsx`, `public/icons/source.svg`): `#1a1a2e` square, `#e2e8f0` house, amber `#FCD34D` dot | same | The amber dot is the one amber element: never actions or page text. One exception, nudge's install notice: the install banner and its sheet use the navy tile, an amber icon, an amber Install button and amber step numbers, nowhere else. Regenerate icons with `make icons` |
+| Brand | the logo (`components/Logo.jsx`, `public/icons/source.svg`): `#1a1a2e` square, `#e2e8f0` house, amber `#FCD34D` dot | same | The amber dot is the one amber element: never actions or page text. One exception, nudge's install notice: the install banner and its sheet use the navy tile, an amber icon, an amber Install button and amber step numbers, and `firmware/UpdateNotice` (user decision 2026-12-24) is a solid amber tile with navy text and button, the frame of its section included; nowhere else. Regenerate icons with `make icons` |
 | Page | `#fafafa` | `#14161d` | `--mantine-color-body` |
 | Surface | `#ffffff` | `#1d2029` | `--app-color-surface`, inputs |
 | Heading | `#0a0a0a` | `#f4f4f6` | h1–h3 |
@@ -124,6 +124,7 @@ Minimal and professional, from nudge's palette; made with the `frontend-design` 
 
 - **Type**: the system font stack; h1 1.75 rem, h2 1.375 rem, h3 1.125 rem, weight 650; sentence case;
   no all-caps labels.
+- **Times**: always the 24-hour clock, whatever the language (user decision 2026-12-24): `formatDateTime` and `formatTime`.
 - **Links**: standalone links are underlined (`Anchor` default); the brand link opts out.
 - **Shape**: radius 6 px (controls), 8 px (surfaces), avatars round. Borders separate surfaces; shadows only on floating
   layers (menus, notifications).
@@ -145,6 +146,8 @@ Minimal and professional, from nudge's palette; made with the `frontend-design` 
   rest: secondary filters in a "Filters (n)" popover, row actions in one "⋯" menu (destructive last, in
   red, after a divider). Tables fit a phone without scrolling sideways: combine cells (name over email),
   show states as badges, narrow columns on small screens.
+- **One message, with its action** (user decision 2026-12-24): a device's firmware says one thing (`firmware/updateMessage.js`: updating, update
+  available or update needed), with its button. While it does, `DevicePage` shows the firmware section first; it stays there until the page is left.
 - **Scroll**: `scrollbar-gutter: stable` on the root, so short and long pages do not shift sideways.
 - **Copy**: plain, active, sentence case; errors say what happened and what to do.
 - Contrast of every token pair is checked (all ≥ 4.5:1 text, ≥ 3:1 controls), with a script over `theme.js` and `base.css` (the template's T015 did it for the current palette).

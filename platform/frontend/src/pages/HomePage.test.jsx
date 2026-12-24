@@ -36,28 +36,30 @@ describe('dashboard', () => {
     expect(garage.getByText('Light off')).toBeInTheDocument();
     expect(garage.getByText('Online')).toBeInTheDocument();
     const shed = await card('Shed');
-    expect(shed.getByText('Offline, last seen Nov 27, 2026, 11:00 AM')).toBeInTheDocument();
+    expect(shed.getByText('Offline, last seen Nov 27, 2026, 11:00')).toBeInTheDocument();
     for (const name of ['Open', 'Close', 'Stop', 'Turn on']) {
       expect(shed.getByRole('button', { name })).toBeDisabled();
     }
   });
 
-  it('marks the devices that need something done', async () => {
+  it('tells a user which devices need something done', async () => {
     server.use(withSession());
     showDevices(
       makeDevice({ token_refused: true, firmware_outdated: true }),
-      makeDevice({ id: 2, name: 'Shed', firmware_outdated: true }),
-      makeDevice({ id: 3, name: 'Gate' }),
+      makeDevice({ id: 2, name: 'Gate' }),
     );
     renderWithProviders(<AppRoutes />);
 
     const garage = await card();
-    const both = [garage.getByText('Token refused'), garage.getByText('Update needed')];
-    expect(both[0].compareDocumentPosition(both[1])).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    const shed = await card('Shed');
-    expect(shed.getByText('Update needed')).toBeInTheDocument();
-    expect(shed.queryByText('Token refused')).not.toBeInTheDocument();
-    expect((await card('Gate')).queryByText(/refused|needed/)).not.toBeInTheDocument();
+    expect(garage.getByText('Token refused')).toBeInTheDocument();
+    const notice = garage.getByRole('group', { name: 'Firmware update needed' });
+    expect(notice).toHaveTextContent(
+      'Its history is not kept until it is updated. Ask an administrator to update it.',
+    );
+    expect(within(notice).queryByRole('link')).toBeNull();
+    const gate = await card('Gate');
+    expect(gate.queryByText('Token refused')).toBeNull();
+    expect(gate.queryByRole('group', { name: /update/i })).toBeNull();
   });
 
   it('asks before moving the door and sends nothing on cancel', async () => {
@@ -328,21 +330,55 @@ describe('dashboard card header and refresh all', () => {
 describe('dashboard firmware notice', () => {
   const available = noUpdate({ latest_version: '2.0.7', update_available: true });
 
-  it('shows admins that an update is available, with the way to install it', async () => {
+  function showFirmware(firmware, device = makeDevice()) {
     server.use(
       withSession(makeUser({ role: 'admin' })),
-      http.get('/api/devices/1/firmware', () => HttpResponse.json(available)),
+      http.get('/api/devices/1/firmware', () =>
+        firmware instanceof Function ? firmware() : HttpResponse.json(firmware),
+      ),
     );
-    showDevices(makeDevice());
+    showDevices(device);
     renderWithProviders(<AppRoutes />);
+  }
 
-    const link = await (
-      await card()
-    ).findByRole('link', {
-      name: 'Garage: update available (2.0.7). Open its settings.',
-    });
+  it('gives admins one message with its button, whatever the version installed', async () => {
+    showFirmware(available, makeDevice({ firmware_outdated: true }));
+
+    const garage = await card();
+    const notice = await garage.findByRole('group', { name: 'Update available: 2.0.7' });
+    expect(garage.getAllByText(/update (available|needed)/i)).toHaveLength(1);
+    expect(notice).toHaveTextContent('Its history is not kept until it is updated.');
+    const link = within(notice).getByRole('link', { name: 'Update Garage' });
+    expect(link).toHaveTextContent('Update');
     expect(link).toHaveAttribute('href', '/devices/1#firmware');
-    expect(link).toHaveTextContent('Update available: 2.0.7');
+  });
+
+  it('says nothing of the history when the installed version keeps it', async () => {
+    showFirmware(available);
+
+    const notice = await (
+      await card()
+    ).findByRole('group', {
+      name: 'Update available: 2.0.7',
+    });
+    expect(notice).not.toHaveTextContent('history');
+  });
+
+  it('says an update is running, with nothing to press', async () => {
+    showFirmware(
+      noUpdate({ ...available, in_progress: true, last_update: { to_version: '2.0.7' } }),
+      makeDevice({ firmware_outdated: true }),
+    );
+
+    const notice = await (await card()).findByRole('group', { name: 'Updating to 2.0.7' });
+    expect(within(notice).queryByRole('link')).toBeNull();
+  });
+
+  it('still says an update is needed when the versions cannot be read', async () => {
+    showFirmware(() => apiError(500, 'internal_error'), makeDevice({ firmware_outdated: true }));
+
+    const notice = await (await card()).findByRole('group', { name: 'Firmware update needed' });
+    expect(within(notice).getByRole('link', { name: 'Update Garage' })).toBeInTheDocument();
   });
 
   it('shows nothing when the firmware is current, and never asks for users', async () => {

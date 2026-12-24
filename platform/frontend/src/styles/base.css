@@ -96,8 +96,10 @@ h3 {
   scrollbar-gutter: stable;
 }
 
-/* Keyboard focus and scrolled-to targets must not end up under the bottom navigation (WCAG 2.4.11). */
+/* Keyboard focus and scrolled-to targets must not end up under the header or the bottom navigation (WCAG
+   2.4.11). */
 :root:has([data-bottom-nav]) {
+  scroll-padding-top: calc(var(--app-shell-header-offset, 56px) + 16px);
   scroll-padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 16px);
 }
 

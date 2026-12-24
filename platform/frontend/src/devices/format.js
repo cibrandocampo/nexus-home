@@ -26,11 +26,13 @@ export function formatSeconds(seconds, locale) {
   );
 }
 
-// A date and time in the user's time zone.
+// A date and time in the user's time zone. Times are always on the 24-hour clock, whatever the language (user
+// decision 2026-12-24).
 export function formatDateTime(iso, locale, timeZone) {
   return new Intl.DateTimeFormat(locale, {
     dateStyle: 'medium',
     timeStyle: 'short',
+    hourCycle: 'h23',
     timeZone,
   }).format(new Date(iso));
 }

@@ -1,0 +1,68 @@
+/* The amber tile that says a device's firmware must be updated: the one loud element of its page. Dark on
+   amber in both schemes (11:1), as the install banner's button. */
+.tile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 12px 12px 14px;
+  /* Forced colours drop the background: the border keeps the tile's shape. */
+  border: 1px solid transparent;
+  border-radius: var(--mantine-radius-sm);
+  background: #fcd34d;
+  color: #1a1a2e;
+}
+
+.icon {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+}
+
+/* The button goes under the text when both do not fit, never the text in a narrow column. */
+.text {
+  flex: 1 1 12rem;
+  min-width: 0;
+  line-height: 1.4;
+}
+
+.title {
+  margin: 0;
+  font-weight: 700;
+}
+
+.detail {
+  margin: 2px 0 0;
+  font-size: var(--mantine-font-size-sm);
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: var(--mantine-radius-sm);
+  background: #1a1a2e;
+  color: #ffffff;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.action:hover {
+  background: #343849;
+}
+
+.action:focus-visible {
+  outline: 2px solid #1a1a2e;
+  outline-offset: 2px;
+}
+
+@media (max-width: 30rem) {
+  .action {
+    flex: 1 0 100%;
+  }
+}
