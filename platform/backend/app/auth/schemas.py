@@ -4,8 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr
 
-from app.core.types import Code, Secret
-from app.users.schemas import UserOut
+from app.core.types import Code, Pin, Secret
+from app.users.schemas import OwnUserOut
 
 
 class AuthConfig(BaseModel):
@@ -31,7 +31,7 @@ class LoginVerify(BaseModel):
 
 class SessionOut(BaseModel):
     access_token: str
-    user: UserOut
+    user: OwnUserOut
 
 
 class LoginResult(SessionOut):
@@ -43,3 +43,12 @@ class ChangePassword(BaseModel):
 
     current_password: Secret | None = None
     new_password: Secret
+
+
+class SetPin(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    pin: Pin
+    # To change one that exists: the proof the account signs in with.
+    password: Secret | None = None
+    code: Code | None = None

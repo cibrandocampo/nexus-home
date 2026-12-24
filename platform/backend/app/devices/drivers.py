@@ -5,6 +5,7 @@ polled and shown through its generic entities; it just has no settings form.
 """
 
 from dataclasses import dataclass, field
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -47,6 +48,23 @@ GARAGE = Driver(
     bool_fields=("display",),
     firmware_prefix="garage-",
 )
+
+# What can open a door asks for the user's PIN, on any board: by kind of entity, not by board type.
+_OPENING = ("open", "toggle")
+
+
+def commands_of(entity: dict[str, Any]) -> list[Any]:
+    """The commands a board says this entity has; none when it sends anything but a list."""
+    commands = entity.get("commands")
+    return commands if isinstance(commands, list) else []
+
+
+def pin_commands(entity: dict[str, Any]) -> list[str]:
+    """The commands of this entity that need the user's PIN."""
+    if entity.get("type") != "cover":
+        return []
+    return [command for command in _OPENING if command in commands_of(entity)]
+
 
 DRIVERS = {d.type: d for d in (GARAGE,)}
 

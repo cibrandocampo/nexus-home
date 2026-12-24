@@ -26,6 +26,7 @@ OptionalName = Annotated[
 ]
 Secret = Annotated[str, StringConstraints(max_length=1024, pattern=NO_NUL)]
 Code = Annotated[str, StringConstraints(max_length=12, pattern=NO_NUL)]
+Pin = Annotated[str, StringConstraints(pattern=r"^[0-9]{4}$")]
 IdPath = Annotated[int, Path(ge=1, le=MAX_DB_INT)]
 
 

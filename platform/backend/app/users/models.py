@@ -23,6 +23,15 @@ class AuthMethod(enum.StrEnum):
     password = "password"  # noqa: S105 - login method name, not a credential
 
 
+class PinState(enum.StrEnum):
+    none = "none"  # not created yet
+    set = "set"
+    blocked = "blocked"  # too many wrong ones in a row: its owner must change it
+
+
+PIN_ATTEMPTS = 5
+
+
 class Language(enum.StrEnum):
     en = "en"
     es = "es"
@@ -61,6 +70,9 @@ class User(Base):
     last_name: Mapped[str] = mapped_column(String(100), default="")
     auth_method: Mapped[AuthMethod] = mapped_column(_enum(AuthMethod), default=AuthMethod.otp)
     password_hash: Mapped[str | None] = mapped_column(String(100))
+    # Asked before opening a door (auth/pin.py): a speed bump against slips, not a credential.
+    pin_hash: Mapped[str | None] = mapped_column(String(100))
+    pin_failures: Mapped[int] = mapped_column(default=0, server_default="0")  # in a row
     role: Mapped[Role] = mapped_column(_enum(Role), default=Role.none)
     is_active: Mapped[bool] = mapped_column(default=False)
     language: Mapped[Language] = mapped_column(_enum(Language), default=Language.en)
@@ -79,6 +91,12 @@ class User(Base):
     @validates("email")
     def _normalise_email(self, _key: str, value: str) -> str:
         return normalise_email(value)
+
+    @property
+    def pin(self) -> PinState:
+        if self.pin_hash is None:
+            return PinState.none
+        return PinState.blocked if self.pin_failures >= PIN_ATTEMPTS else PinState.set
 
     def has_role(self, minimum: Role) -> bool:
         return ROLE_LEVEL[self.role] >= ROLE_LEVEL[minimum]

@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app.core import ratelimit
 from app.core.config import get_settings
 from app.core.db import get_sessionmaker
-from app.core.security import create_access_token
+from app.core.security import create_access_token, hash_password
 from app.devices.bus import StateChanged, bus
 from app.devices.commands import attribute
 from app.devices.crypto import encrypt_token
@@ -45,11 +45,18 @@ async def device(db, lan):
 
 @pytest.fixture
 async def ana(make_user):
-    user = await make_user("ana@example.com", role=Role.user, first_name="Ana")
+    user = await make_user(
+        "ana@example.com", role=Role.user, first_name="Ana", pin_hash=hash_password(PIN)
+    )
     return user, auth(create_access_token(user.id, "user"))
 
 
+PIN = "4071"
+
+
 async def send(client, headers, path, body=None, pk=1):
+    if path in ("door/open", "door/toggle"):  # tests/test_door_pin.py is about the PIN itself
+        body = {"pin": PIN} | (body or {})
     return await client.post(f"/api/devices/{pk}/entities/{path}", json=body, headers=headers)
 
 

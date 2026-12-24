@@ -5,7 +5,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, EmailStr
 
 from app.core.types import Name, OptionalName, Secret, TimeZone
-from app.users.models import AuthMethod, Language, Role, Theme
+from app.users.models import AuthMethod, Language, PinState, Role, Theme
 
 
 class UserOut(BaseModel):
@@ -23,6 +23,13 @@ class UserOut(BaseModel):
     is_active: bool
     created_at: datetime
     last_login_at: datetime | None
+
+
+class OwnUserOut(UserOut):
+    """The signed-in user, in every answer that fills the app's session. Administrators do not see
+    the PIN's state of the others."""
+
+    pin: PinState
 
 
 class ProfileUpdate(BaseModel):

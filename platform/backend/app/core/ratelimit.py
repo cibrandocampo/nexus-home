@@ -51,6 +51,7 @@ LOGIN_START_IP = RateLimit("login_start_ip", 10, 3600)
 LOGIN_EMAIL = RateLimit("login_email", 3, 3600)  # emails sent to one address
 LOGIN_VERIFY_IP = RateLimit("login_verify_ip", 10, 60)
 REFRESH_IP = RateLimit("refresh_ip", 30, 60)
+PIN_CODE_USER = RateLimit("pin_code_user", 3, 3600)  # emails with a code to change the PIN
 CHANGE_PASSWORD_USER = RateLimit("change_password_user", 5, 3600)
 DEVICE_ADD_USER = RateLimit("device_add_user", 20, 3600)  # each one checks a token on a board
 SCAN_USER = RateLimit("scan_user", 30, 3600)  # each one probes up to 1024 addresses
@@ -67,6 +68,7 @@ ALL = (
     LOGIN_EMAIL,
     LOGIN_VERIFY_IP,
     REFRESH_IP,
+    PIN_CODE_USER,
     CHANGE_PASSWORD_USER,
     DEVICE_ADD_USER,
     SCAN_USER,

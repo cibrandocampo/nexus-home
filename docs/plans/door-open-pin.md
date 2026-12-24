@@ -39,7 +39,8 @@ simplest thing that stops a slip, no defence against somebody determined with th
   data carry `pin: "none" | "set" | "blocked"` in every answer that fills the frontend's session (sign-in, refresh, password change,
   `GET` and `PATCH /auth/me`, `PUT /auth/pin`: one schema); the administrators' list of users does not.
 - **Command** (`POST /api/devices/{id}/entities/{entity}/{command}`): accepts `pin`. It is taken out of the parameters first, so it is
-  never stored, sent to the board or logged; with a command that needs none it is ignored. The order: the entity and command
+  never stored, sent to the board or logged; with a command that needs none it is ignored
+  (one that is not four digits is a 422 `validation_error` everywhere, and not a failure). The order: the entity and command
   exist, the parameters are right, the board is online (an offline board costs no attempt), then the PIN:
 
   | Case | Answer |
