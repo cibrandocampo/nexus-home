@@ -1,4 +1,4 @@
-"""Error envelope shared by every API answer: {"error": {"code", "message"}}."""
+"""Error envelope shared by every API answer: {"error": {"code", "message", …extra keys}}."""
 
 import logging
 
@@ -25,13 +25,19 @@ class AppError(Exception):
     """An error the API reports to the client with a stable machine-readable code."""
 
     def __init__(
-        self, status: int, code: str, message: str, headers: dict[str, str] | None = None
+        self,
+        status: int,
+        code: str,
+        message: str,
+        headers: dict[str, str] | None = None,
+        extra: dict[str, object] | None = None,
     ) -> None:
         super().__init__(message)
         self.status = status
         self.code = code
         self.message = message
         self.headers = headers or {}
+        self.extra = extra or {}  # more keys next to code and message
 
     @classmethod
     def define(
@@ -60,7 +66,8 @@ async def _app_error(_: Request, exc: AppError) -> JSONResponse:
     headers = dict(exc.headers)
     if exc.status == 401:
         headers.setdefault("WWW-Authenticate", "Bearer")
-    return JSONResponse(error_body(exc.code, exc.message), status_code=exc.status, headers=headers)
+    body = error_body(exc.code, exc.message, **exc.extra)
+    return JSONResponse(body, status_code=exc.status, headers=headers)
 
 
 async def _http_error(request: Request, exc: StarletteHTTPException):

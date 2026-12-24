@@ -5,6 +5,18 @@ a published GitHub release `platform-vX.Y.Z` publishes the image tags `X.Y.Z` an
 
 ## Unreleased
 
+**Upgrading (email)**: the mail server moves from `.env` to Settings → Email. The `SMTP_*` and `EMAIL_FROM` values are imported on the
+first start: check them there, send a test email, and then those lines can be deleted from `.env` (keep them to go back to 1.3).
+
+**Going back to 1.3.1**: with this version's image, `docker compose stop app && docker compose run --rm --entrypoint alembic app downgrade
+a4e19c70d3f2`; then `DOCKER_NEXUS_VERSION=1.3.1`, with the `SMTP_*` lines in `.env`, and start.
+
+### Added
+- Settings → Email: administrators set the mail server in the app, with no restart, and can send a test email before saving, which says
+  why it failed. The password is stored encrypted, never shown, and never sent to another server than its own.
+- An optional start for the subject of every email, such as `[nexus-home]`.
+- Without a mail server, the sign-in page says that email is not set up.
+
 ## 1.3.1 — 2026-12-24
 
 **Upgrading**: take a database dump first (`docs/configuration.md`, Backups). Copy the new `docker-compose.yml` over the old one, then

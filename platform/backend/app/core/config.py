@@ -34,7 +34,9 @@ class Settings(BaseSettings):
     # Public address of the app, used in emails
     site_url: str = "http://localhost:15173"
 
-    # Email
+    # Email. The server is set in Settings (table email_settings, app/emails/settings.py);
+    # these SMTP_* / EMAIL_FROM values are legacy: they only seed an empty table (an upgrade, a
+    # fresh dev or e2e database). EMAIL_BACKEND=memory keeps messages in memory (tests).
     email_backend: Literal["smtp", "memory"] = "smtp"
     email_from: str = "nexusHome <no-reply@example.com>"
     smtp_host: str = "localhost"

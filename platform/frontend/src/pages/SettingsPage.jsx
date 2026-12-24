@@ -1,5 +1,6 @@
 import { Button, Loader, Stack, Text, Title } from '@mantine/core';
 import { Users } from 'lucide-react';
+import { lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -10,6 +11,11 @@ import { formatAgo, formatDateTime } from '../devices/format';
 import { Section } from '../devices/Section';
 import { useSystemStatus } from '../system/systemApi';
 import classes from './SettingsPage.module.css';
+
+// Admins only: users never download it.
+const EmailSection = lazy(() =>
+  import('./admin/EmailSection').then((module) => ({ default: module.EmailSection })),
+);
 
 // The firmware check's errors people can act on; anything else is just "an error".
 const CHECK_ERRORS = ['github_unreachable', 'sync_failed'];
@@ -74,7 +80,6 @@ function Status({ status }) {
 function Services({ admin }) {
   const { t } = useTranslation();
   const rows = [
-    ['email', t(admin.email_configured ? 'settings.email.yes' : 'settings.email.no')],
     [
       'scanRanges',
       admin.scan_ranges.length ? admin.scan_ranges.join(', ') : t('settings.scanRangesNone'),
@@ -113,7 +118,7 @@ function UsersEntry() {
   );
 }
 
-// The platform's settings: its status for everyone and, for admins, its services and user management.
+// The platform's settings: its status for everyone and, for admins, its services, mail server and user management.
 export function SettingsPage() {
   const { t } = useTranslation();
   const admin = useAuth().user.role === 'admin';
@@ -131,6 +136,11 @@ export function SettingsPage() {
         <DeviceErrorAlert error={error} />
       ) : (
         <Loader aria-label={t('common.loading')} />
+      )}
+      {admin && (
+        <Suspense fallback={<Loader aria-label={t('common.loading')} />}>
+          <EmailSection />
+        </Suspense>
       )}
       {admin && <UsersEntry />}
     </Stack>

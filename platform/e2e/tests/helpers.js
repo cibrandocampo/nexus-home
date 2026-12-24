@@ -41,6 +41,18 @@ export async function newCode(request, email, seen) {
   return code;
 }
 
+// The next email to `email` not in `seen`, as Mailpit lists it (Subject, From).
+export async function mailTo(request, email, seen) {
+  let mail;
+  await expect
+    .poll(async () => (mail = (await messagesTo(request, email)).find((m) => !seen.has(m.ID))), {
+      message: `an email to ${email}`,
+      timeout: 15_000,
+    })
+    .toBeTruthy();
+  return mail;
+}
+
 export async function startLogin(page, email) {
   await page.goto('/login');
   await page.getByLabel('Email').fill(email);

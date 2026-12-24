@@ -33,7 +33,6 @@
       "push": "Push",
       "lastCheck": "Última comprobación de firmware",
       "checkResult": "Resultado",
-      "email": "Correo",
       "scanRanges": "Redes que se buscan",
       "deviceBaseUrl": "Dirección de descarga del firmware",
       "pushReady": "Push desde las placas"
@@ -50,10 +49,6 @@
       "sync_failed": "No se pudo actualizar el catálogo",
       "error": "Error"
     },
-    "email": {
-      "yes": "Configurado",
-      "no": "Sin configurar"
-    },
     "scanRangesNone": "Ninguna",
     "deviceBaseUrlNone": "Sin configurar — no se puede actualizar el firmware",
     "pushReady": {
@@ -63,7 +58,59 @@
       "no": "No disponible"
     },
     "usersText": "Quién puede entrar y qué puede hacer cada cuenta.",
-    "manageUsers": "Gestionar usuarios"
+    "manageUsers": "Gestionar usuarios",
+    "emailServer": {
+      "title": "Correo",
+      "help": "El servidor de correo que envía los códigos de acceso.",
+      "host": "Servidor",
+      "hostHelp": "Déjalo vacío para desactivar el correo.",
+      "security": "Seguridad",
+      "securityModes": {
+        "starttls": "STARTTLS",
+        "ssl": "SSL/TLS",
+        "none": "Ninguna"
+      },
+      "port": "Puerto",
+      "username": "Usuario",
+      "usernameHelp": "Déjalo vacío si el servidor no lo pide.",
+      "password": "Contraseña",
+      "passwordSaved": "Guardada",
+      "passwordAgain": "Vuelve a escribir la contraseña si cambias el servidor, el puerto, la seguridad o el usuario.",
+      "passwordRemove": "Quitar la contraseña guardada",
+      "passwordRemoved": "Se quitará al guardar.",
+      "passwordKeep": "Conservarla",
+      "unreadable": "La contraseña guardada ya no se puede leer. Escríbela de nuevo.",
+      "sender": "Remitente",
+      "senderHelp": "Una dirección, o un nombre y una dirección.",
+      "subject": "Inicio del asunto",
+      "subjectHelp": "Opcional. Va delante del asunto de todos los correos.",
+      "test": "Enviar correo de prueba",
+      "testSent": "Enviado a {{email}}. Revisa tu bandeja de entrada.",
+      "saved": "Ajustes de correo guardados.",
+      "risk": "Envía un correo de prueba antes de guardar: si algo está mal, no recibirás tus códigos de acceso.",
+      "riskOff": "Sin correo no recibirás tus códigos de acceso.",
+      "failed": {
+        "connect": "El servidor no responde. Revisa el servidor, el puerto y la seguridad.",
+        "tls": "La conexión segura ha fallado. Revisa la seguridad y el puerto.",
+        "auth": "El servidor ha rechazado el usuario o la contraseña.",
+        "sender_refused": "El servidor ha rechazado el remitente.",
+        "recipient_refused": "El servidor no permite enviar a tu dirección.",
+        "other": "El servidor no ha aceptado el correo.",
+        "code": "(Código del servidor: {{code}})"
+      },
+      "invalid": {
+        "host": "Escribe un nombre o una dirección IP, sin http:// ni el puerto.",
+        "hostMissing": "Escribe el servidor para enviar un correo de prueba.",
+        "port": "Escribe un puerto del 1 al 65535.",
+        "username": "Este usuario no es válido.",
+        "userMissing": "Escribe el usuario de esta contraseña.",
+        "password": "Esta contraseña no es válida.",
+        "passwordNeeded": "Vuelve a escribir la contraseña.",
+        "sender": "Escribe una dirección como nombre@example.com.",
+        "subject_prefix": "Usa como máximo 50 caracteres de texto normal, en una sola línea.",
+        "other": "Este valor no es válido."
+      }
+    }
   },
   "notFound": {
     "title": "Página no encontrada",
@@ -178,7 +225,8 @@
       "locked": "Demasiados intentos fallidos. Vuelve a intentarlo en 15 minutos.",
       "rate_limited": "Demasiados intentos. Espera un momento y vuelve a intentarlo.",
       "generic": "Algo ha fallado. Inténtalo de nuevo.",
-      "invalid_email": "Escribe un correo electrónico válido."
+      "invalid_email": "Escribe un correo electrónico válido.",
+      "email_not_configured": "El correo no está configurado en esta plataforma. Avisa a un administrador."
     },
     "codeDigit": "Cifra {{position}} de {{total}} del código",
     "codeSentTo": "Te hemos enviado un código de 6 cifras a",

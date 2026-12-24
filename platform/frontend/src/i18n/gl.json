@@ -33,7 +33,6 @@
       "push": "Push",
       "lastCheck": "Última comprobación de firmware",
       "checkResult": "Resultado",
-      "email": "Correo",
       "scanRanges": "Redes que se buscan",
       "deviceBaseUrl": "Enderezo de descarga do firmware",
       "pushReady": "Push desde as placas"
@@ -50,10 +49,6 @@
       "sync_failed": "Non se puido actualizar o catálogo",
       "error": "Erro"
     },
-    "email": {
-      "yes": "Configurado",
-      "no": "Sen configurar"
-    },
     "scanRangesNone": "Ningunha",
     "deviceBaseUrlNone": "Sen configurar — non se pode actualizar o firmware",
     "pushReady": {
@@ -63,7 +58,59 @@
       "no": "Non dispoñible"
     },
     "usersText": "Quen pode entrar e que pode facer cada conta.",
-    "manageUsers": "Xestionar usuarios"
+    "manageUsers": "Xestionar usuarios",
+    "emailServer": {
+      "title": "Correo",
+      "help": "O servidor de correo que envía os códigos de acceso.",
+      "host": "Servidor",
+      "hostHelp": "Déixao baleiro para desactivar o correo.",
+      "security": "Seguridade",
+      "securityModes": {
+        "starttls": "STARTTLS",
+        "ssl": "SSL/TLS",
+        "none": "Ningunha"
+      },
+      "port": "Porto",
+      "username": "Usuario",
+      "usernameHelp": "Déixao baleiro se o servidor non o pide.",
+      "password": "Contrasinal",
+      "passwordSaved": "Gardado",
+      "passwordAgain": "Volve escribir o contrasinal se cambias o servidor, o porto, a seguridade ou o usuario.",
+      "passwordRemove": "Quitar o contrasinal gardado",
+      "passwordRemoved": "Quitarase ao gardar.",
+      "passwordKeep": "Conservalo",
+      "unreadable": "O contrasinal gardado xa non se pode ler. Escríbeo de novo.",
+      "sender": "Remitente",
+      "senderHelp": "Un enderezo, ou un nome e un enderezo.",
+      "subject": "Inicio do asunto",
+      "subjectHelp": "Opcional. Vai diante do asunto de todos os correos.",
+      "test": "Enviar correo de proba",
+      "testSent": "Enviado a {{email}}. Revisa a túa caixa de entrada.",
+      "saved": "Axustes de correo gardados.",
+      "risk": "Envía un correo de proba antes de gardar: se algo está mal, non recibirás os teus códigos de acceso.",
+      "riskOff": "Sen correo non recibirás os teus códigos de acceso.",
+      "failed": {
+        "connect": "O servidor non responde. Revisa o servidor, o porto e a seguridade.",
+        "tls": "A conexión segura fallou. Revisa a seguridade e o porto.",
+        "auth": "O servidor rexeitou o usuario ou o contrasinal.",
+        "sender_refused": "O servidor rexeitou o remitente.",
+        "recipient_refused": "O servidor non permite enviar ao teu enderezo.",
+        "other": "O servidor non aceptou o correo.",
+        "code": "(Código do servidor: {{code}})"
+      },
+      "invalid": {
+        "host": "Escribe un nome ou un enderezo IP, sen http:// nin o porto.",
+        "hostMissing": "Escribe o servidor para enviar un correo de proba.",
+        "port": "Escribe un porto do 1 ao 65535.",
+        "username": "Este usuario non é válido.",
+        "userMissing": "Escribe o usuario deste contrasinal.",
+        "password": "Este contrasinal non é válido.",
+        "passwordNeeded": "Volve escribir o contrasinal.",
+        "sender": "Escribe un enderezo como nome@example.com.",
+        "subject_prefix": "Usa como máximo 50 caracteres de texto normal, nunha soa liña.",
+        "other": "Este valor non é válido."
+      }
+    }
   },
   "notFound": {
     "title": "Páxina non atopada",
@@ -178,7 +225,8 @@
       "locked": "Demasiados intentos fallidos. Volve tentalo en 15 minutos.",
       "rate_limited": "Demasiados intentos. Agarda un momento e volve tentalo.",
       "generic": "Algo fallou. Téntao de novo.",
-      "invalid_email": "Escribe un correo electrónico válido."
+      "invalid_email": "Escribe un correo electrónico válido.",
+      "email_not_configured": "O correo non está configurado nesta plataforma. Avisa a un administrador."
     },
     "codeDigit": "Cifra {{position}} de {{total}} do código",
     "codeSentTo": "Enviámosche un código de 6 cifras a",

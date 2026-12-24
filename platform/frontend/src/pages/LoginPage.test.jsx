@@ -96,6 +96,7 @@ describe('LoginPage', () => {
 
   it.each([
     ['user_not_found', 404, 'There is no account with this email.'],
+    ['email_not_configured', 503, 'Email is not set up on this platform.'],
     ['disposable_email', 400, 'Disposable email addresses cannot be used.'],
     ['account_disabled', 403, 'This account is disabled.'],
     ['rate_limited', 429, 'Too many attempts.'],

@@ -8,12 +8,14 @@ const NO_REFRESH = ['/auth/login/', REFRESH_PATH, '/auth/logout'];
 export const REFRESH_RETRY_DELAY_MS = 300;
 
 export class ApiError extends Error {
-  constructor(status, code, message, details) {
+  // `extra`: any other key of the answer's error, e.g. why a test email failed.
+  constructor(status, code, message, details, extra = {}) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.details = details;
+    this.extra = extra;
   }
 }
 
@@ -58,11 +60,13 @@ async function toError(response) {
     return new ApiError(response.status, CONNECTION_PROBLEM, response.statusText);
   }
   if (envelope && APP_DOWN.has(response.status)) suspect();
+  const { code, message, details, ...extra } = error ?? {};
   return new ApiError(
     response.status,
-    error?.code ?? 'http_error',
-    error?.message ?? response.statusText,
-    error?.details,
+    code ?? 'http_error',
+    message ?? response.statusText,
+    details,
+    extra,
   );
 }
 

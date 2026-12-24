@@ -53,6 +53,9 @@ with one atomic `UPDATE … RETURNING` (a second claimant gets nothing and falls
 admin") count under the lock. A new rule of this kind needs a concurrency test (see
 `tests/test_auth_concurrency.py`).
 
+A single row that may not exist yet (the email settings) takes an advisory lock instead
+(`emails/settings.py`, `lock_row`), held from the check to the commit.
+
 ## Sessions and tokens
 
 `auth/sessions.py` is the only place that creates, rotates or revokes sessions: access JWT (HS256,
@@ -62,7 +65,9 @@ every session of the user. One-time codes: 6 digits, stored hashed, `OTP_MINUTES
 
 ## Emails
 
-`emails/sender.send_email(to, template, lang, context)`; templates in
+`emails/sender.send_email(db, to, template, lang, context)`; the server, the sender and the start of the
+subject come from the database (`emails/settings.py`, one row, edited in Settings → Email; `SMTP_*` only seed an
+empty table), and without a usable one it raises `email_not_configured` (503). Templates in
 `emails/templates/<template>/<lang>.{subject.txt,body.txt,body.html}` for en/es/gl — add all nine
 files for a new template. `EMAIL_BACKEND=memory` keeps them in `sender.outbox` (tests). Never log the
 address or the body.
