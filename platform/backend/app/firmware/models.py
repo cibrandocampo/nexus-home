@@ -3,7 +3,7 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum, ForeignKey, String, Text, UniqueConstraint, func
+from sqlalchemy import DateTime, Enum, ForeignKey, LargeBinary, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -34,7 +34,8 @@ class FirmwareFile(Base):
     test: Mapped[bool]
     sha256: Mapped[str] = mapped_column(String(64))
     size: Mapped[int]
-    filename: Mapped[str] = mapped_column(String(160))  # under FIRMWARE_DIR
+    # The .ota itself (about 100 KB), read only to serve it: loading it by accident raises.
+    data: Mapped[bytes] = mapped_column(LargeBinary, deferred=True, deferred_raiseload=True)
     release_url: Mapped[str | None] = mapped_column(String(300))
     notes: Mapped[str] = mapped_column(Text, default="")
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

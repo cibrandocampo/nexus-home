@@ -15,7 +15,7 @@ from app.devices.crypto import encrypt_token
 from app.devices.history import collect
 from app.devices.models import Device
 from app.devices.poller import DevicePoller
-from app.firmware import download, store, updates
+from app.firmware import download, updates, versions
 from app.firmware.models import FirmwareFile, FirmwareUpdate, Source
 from app.users.models import Role
 from tests.fakeboard import BOOT, BOOT_2, ENTITIES, garage_state
@@ -64,8 +64,13 @@ def board(device, lan):
     return lan.boards[HOST]
 
 
+def content(version, source=Source.release):
+    return OTA + f"{source.value} {version}".encode()
+
+
 @pytest.fixture
 async def catalogue(db):
+    # Every file has its own content: a board that got another one would show.
     files = {}
     for version, source, test, notes in [
         ("2.0.7", Source.release, False, "Fixes the light.\n\nMore detail here."),
@@ -74,16 +79,15 @@ async def catalogue(db):
         ("2.2.0-bench", Source.upload, True, ""),
         ("2.0.7", Source.upload, True, ""),  # the same version uploaded too
     ]:
-        filename = f"garage/{source.value}-{version}.ota"
-        store.save(filename, OTA)
+        data = content(version, source)
         row = FirmwareFile(
             device_type="garage",
             version=version,
             source=source,
             test=test,
-            sha256=store.sha256(OTA),
-            size=len(OTA),
-            filename=filename,
+            sha256=versions.sha256(data),
+            size=len(data),
+            data=data,
             release_url=f"https://github.com/o/r/releases/tag/garage-v{version}",
             notes=notes,
         )
@@ -480,22 +484,22 @@ async def test_the_ticket_serves_the_file_only_while_the_update_runs(
     wrong_name = await client.get(f"/api/firmware/download/{ticket}/garage-2.0.5.ota")
     other = await client.get("/api/firmware/download/nope/garage-2.0.7.ota")
 
-    assert (got.status_code, got.content) == (200, OTA)
+    assert (got.status_code, got.content) == (200, content("2.0.7"))
     # Spelled exactly: the WiFi module's HTTP client matches "Content-Length: " case-sensitively.
-    assert (b"Content-Length", str(len(OTA)).encode()) in got.headers.raw
+    assert (b"Content-Length", str(len(content("2.0.7"))).encode()) in got.headers.raw
     assert "authorization" not in {k.lower() for k in got.request.headers}
     assert head.status_code == 200
-    assert (b"Content-Length", str(len(OTA)).encode()) in head.headers.raw
+    assert (b"Content-Length", str(len(content("2.0.7"))).encode()) in head.headers.raw
     assert (wrong_name.status_code, other.status_code) == (404, 404)
     await finished(started["id"])
     assert (await client.get(path)).status_code == 404
 
 
-async def test_a_ticket_expires_and_a_missing_file_is_a_404(client, monkeypatch, tmp_path):
+async def test_a_ticket_expires_and_a_removed_file_is_a_404(client, monkeypatch):
     monkeypatch.setattr(download, "TICKET_MAX_S", -1)
-    expired = download.issue("garage/x.ota", "garage-1.0.0.ota")
+    expired = download.issue(1, "garage-1.0.0.ota")
     monkeypatch.setattr(download, "TICKET_MAX_S", 600)
-    missing = download.issue("garage/none.ota", "garage-1.0.0.ota")
+    missing = download.issue(999, "garage-1.0.0.ota")
 
     for ticket in (expired, missing):
         response = await client.get(f"/api/firmware/download/{ticket}/garage-1.0.0.ota")

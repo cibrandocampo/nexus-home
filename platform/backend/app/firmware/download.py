@@ -9,21 +9,26 @@ it runs (at most TICKET_MAX_S). Any other ticket or name is a 404. No redirects,
 import asyncio
 import secrets
 from dataclasses import dataclass
+from typing import Annotated
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Depends, Response
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.db import get_session
 from app.core.errors import AppError
-from app.firmware import store
+from app.firmware.models import FirmwareFile
 
 TICKET_MAX_S = 600
 NOT_FOUND = AppError.define(404, "not_found", "Not found")
 
 router = APIRouter(prefix="/firmware/download", tags=["firmware"])
+Db = Annotated[AsyncSession, Depends(get_session)]
 
 
 @dataclass(frozen=True)
 class Ticket:
-    filename: str  # under FIRMWARE_DIR
+    file_id: int  # FirmwareFile
     name: str  # what the URL ends with: `<type>-<version>.ota`
     expires: float  # loop time
 
@@ -31,9 +36,9 @@ class Ticket:
 _tickets: dict[str, Ticket] = {}
 
 
-def issue(filename: str, name: str) -> str:
+def issue(file_id: int, name: str) -> str:
     ticket = secrets.token_urlsafe(16)
-    _tickets[ticket] = Ticket(filename, name, asyncio.get_running_loop().time() + TICKET_MAX_S)
+    _tickets[ticket] = Ticket(file_id, name, asyncio.get_running_loop().time() + TICKET_MAX_S)
     return ticket
 
 
@@ -56,12 +61,11 @@ def _valid(ticket: str, name: str) -> Ticket:
 
 
 @router.api_route("/{ticket}/{name}", methods=["GET", "HEAD"], include_in_schema=False)
-async def download(ticket: str, name: str) -> Response:
+async def download(ticket: str, name: str, db: Db) -> Response:
     found = _valid(ticket, name)
-    try:
-        data = await asyncio.to_thread(store.path_of(found.filename).read_bytes)
-    except OSError:
-        raise NOT_FOUND from None
+    data = await db.scalar(select(FirmwareFile.data).where(FirmwareFile.id == found.file_id))
+    if data is None:  # an upload removed meanwhile
+        raise NOT_FOUND
     # HEAD: uvicorn sends the headers (Content-Length included) and drops the body.
     response = Response(data, media_type="application/octet-stream")
     # The WiFi module's HTTP client (ArduinoHttpClient) matches "Content-Length: " case-sensitively;

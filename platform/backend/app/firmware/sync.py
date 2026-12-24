@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.devices.drivers import driver_for
-from app.firmware import ota, store
+from app.firmware import ota, versions
 from app.firmware.models import FirmwareFile, Source
 
 log = logging.getLogger(__name__)
@@ -76,7 +76,7 @@ async def _fetch(client: httpx.AsyncClient, release: dict, kind: str, version: s
         raise Rejected("an asset did not download", retry=True)
     if len(data.content) > get_settings().firmware_max_bytes:
         raise Rejected("the file is too large")
-    if _sums(sums.text).get(name) != store.sha256(data.content):
+    if _sums(sums.text).get(name) != versions.sha256(data.content):
         raise Rejected("the hash does not match SHA256SUMS")
     try:
         ota.check(data.content)
@@ -129,7 +129,7 @@ async def sync(db: AsyncSession) -> list[FirmwareFile]:
             )
         )
     }
-    added: list[tuple[FirmwareFile, bytes]] = []
+    added: list[FirmwareFile] = []
     retry = False
     try:
         async with httpx.AsyncClient(
@@ -149,23 +149,16 @@ async def sync(db: AsyncSession) -> list[FirmwareFile]:
                     log.warning("Release %s-v%s skipped: %s", kind, version, reason)
                     retry = retry or reason.retry
                     continue
-                added.append((_row(release, kind, version, data), data))
+                added.append(_row(release, kind, version, data))
     except httpx.HTTPError:
         raise UNREACHABLE from None
-    try:
-        for row, data in added:
-            store.save(row.filename, data)
-            db.add(row)
-        await db.commit()
-    except Exception:
-        for row, _ in added:  # no file left without its row
-            store.remove(row.filename)
-        raise
+    db.add_all(added)
+    await db.commit()
     if etag and not retry:
         _etag[repo] = etag
-    for row, _ in added:
+    for row in added:
         log.info("Firmware %s %s stored from GitHub", row.device_type, row.version)
-    return [row for row, _ in added]
+    return added
 
 
 def _row(release: dict, kind: str, version: str, data: bytes) -> FirmwareFile:
@@ -174,9 +167,9 @@ def _row(release: dict, kind: str, version: str, data: bytes) -> FirmwareFile:
         version=version,
         source=Source.release,
         test=bool(release.get("prerelease")) or "-" in version,
-        sha256=store.sha256(data),
+        sha256=versions.sha256(data),
         size=len(data),
-        filename=f"{kind}/release-{version}.ota",
+        data=data,
         release_url=_release_url(release),
         notes=str(release.get("body") or "")[:NOTES_MAX],
         published_at=_published(release),
