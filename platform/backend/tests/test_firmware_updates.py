@@ -9,7 +9,7 @@ from app.core import ratelimit
 from app.core.config import Settings, get_settings
 from app.core.db import get_sessionmaker
 from app.core.security import create_access_token
-from app.devices import updating
+from app.devices import poller, updating
 from app.devices.bus import Rebooted, UpdateFinished, UpdateStarted, bus
 from app.devices.crypto import encrypt_token
 from app.devices.history import collect
@@ -215,6 +215,18 @@ async def test_an_update_installs_the_version_and_follows_the_board(
     assert (after["installed_version"], after["update_available"]) == ("2.0.7", False)
     assert after["last_update"]["result"] == "ok"
     assert after["last_update"]["by"] == {"id": user.id, "name": "Ada"}
+
+
+async def test_the_board_is_read_as_soon_as_its_update_ends(
+    client, board, catalogue, admin, monkeypatch
+):
+    woken = []
+    monkeypatch.setattr(poller, "wake", lambda pk: woken.append((pk, updating.is_updating(pk))))
+
+    response = await install(client, admin[1])
+    await finished(response.json()["id"])
+
+    assert woken == [(1, False)]  # once it is free: a claimed device is not read
 
 
 async def test_a_test_version_or_an_upload_can_be_installed_on_purpose(

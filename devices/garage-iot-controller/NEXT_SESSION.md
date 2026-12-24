@@ -1,15 +1,20 @@
 # Next session
 
-Hand-off updated on 2026-12-21. Read [NOTES.md](NOTES.md) first for the full context and decisions.
+Hand-off updated on 2026-12-24. Read [NOTES.md](NOTES.md) first for the full context and decisions.
 The user wants answers in Spanish (code and repository text in English).
 
 ## Where we are
+
+- **Firmware 3.0.0** (branch `feat/board-time`, plan `docs/plans/board-time.md`, not released): token on every endpoint, `/health`, dates from
+  the clients' `Nexus-Time`, `boot_id`, `seq`. It goes with platform 1.3.0, which needs it to keep the history.
+  **Order in production: the platform first, then the board** (1.3.0 can still read and update a 2.2.0 board; 1.2.x cannot
+  read a 3.0.0 one).
 
 - **Garage board** (`garage-3562d4`, `http://10.1.3.103/`): in production with the new wiring, runs **2.2.0**
   (release `garage-v2.2.0`, the WiFi network picker; updated by Claude at the user's request on 2026-12-21 with
   `make update`: settings unchanged, `GET /networks` lists the home network in 6.7 s). `hub_url` empty: push off
   until a platform with an IPv4 `DEVICE_BASE_URL` is deployed. Installation checks: NOTES, "Garage installation".
-- **Bench board** (`garage-33ad84`, `/dev/ttyACM0`, `http://10.1.3.114/`, DHCP): nothing wired, A0 floating
+- **Bench board** (`garage-33ad84`, `/dev/ttyACM0`, DHCP: `http://10.2.3.114/` on 2026-12-24): nothing wired, A0 floating
   (~200). Door commands can be tested freely. Runs **2.2.0** (the picker's checks, phone included, done on
   2026-12-19), on the home network, `hub_url` empty (cleared for the T041 polling check).
 - Updates: from the platform (`platform/`, the Firmware section of a device's page), `tools/update.sh <ip>` over the

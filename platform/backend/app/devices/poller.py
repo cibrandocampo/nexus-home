@@ -361,7 +361,8 @@ def notify() -> None:
 
 
 def wake(device_pk: int) -> None:
-    """Read this device now (a push or a command saw it restart); a no-op without polling."""
+    """Read this device now: a push or a command saw it restart, its log is from a run not stored
+    yet, or its firmware update ended. A no-op without polling."""
     if _supervisor is not None and (task := _supervisor.pollers.get(device_pk)) is not None:
         task.woken.set()
 

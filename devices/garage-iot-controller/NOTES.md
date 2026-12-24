@@ -1,6 +1,6 @@
 # Garage IoT Controller v2: working notes
 
-Last updated: 2026-11-16.
+Last updated: 2026-12-24.
 
 Living document with the status, decisions and open items of the rewrite.
 Usage documentation (pins, API, build) is in [README.md](README.md).
@@ -17,7 +17,7 @@ Rewrite the garage controller from scratch (Arduino UNO R4 WiFi, door + light bu
 
 | What | Status |
 |------|--------|
-| New firmware in `firmware/` | 2.2.0: lists the WiFi networks it sees (`GET /api/v1/networks`, for the network pickers). Builds for `arduino:renesas_uno:unor4wifi` (48 % flash, 69 % RAM without the fixed 8 KB heap: with it and the 1 KB stack, about 98 %). 2.1.0 (state push) checked on the bench board on 2026-12-15, see "State push"; 2.2.0 on 2026-12-18, see "WiFi scan" |
+| New firmware in `firmware/` | 3.0.0 (not released yet): token on every endpoint, `/health`, real dates, see "Time and dates". 2.2.0: lists the WiFi networks it sees (`GET /api/v1/networks`, for the network pickers). Builds for `arduino:renesas_uno:unor4wifi` (48 % flash, 69 % RAM without the fixed 8 KB heap: with it and the 1 KB stack, about 98 %). 2.1.0 (state push) checked on the bench board on 2026-12-15, see "State push"; 2.2.0 on 2026-12-18, see "WiFi scan" |
 | Host test of the logic (`test/run.sh`) | **Passes** |
 | Garage board | In production since 2026-11-17 (`garage-3562d4`, 10.1.3.103, modem_fw 0.6.0, RSSI -77 to -83 dBm); runs 2.1.0 since 2026-12-18 (network update with `make update`; 2.0.6 from 2026-11-27). Installation checks done on 2026-11-19, see below |
 | Web page | Works in the browser (reviewed 2026-11-19) |
@@ -206,6 +206,21 @@ the firmware misbehaves, stay on v2 and fix it: the wiring is already the new on
 - A push that times out at the board can still reach the platform (the slow listener logged 8 of them):
   the board counts a failure and retries with the current state, the same `rev` or a newer one, which
   the platform's `rev` rule takes as a repeat or a change.
+
+### Time and dates (3.0.0)
+
+Plan: `docs/plans/board-time.md`. Why: on 2026-12-23 the production board stopped updating in the platform after the server's nightly
+outage. The board's uptime runs about 0.11 % slow, the platform compared it with its own clock, and took a board 25-60 s behind for
+an old answer, for good.
+
+- **The board stamps, its clients say the time.** An event read hours later keeps the date it happened. No NTP: the board asks nobody;
+  any request with the token may bring `Nexus-Time` (the platform always, the board's own page with the browser's time).
+- **No source, no date**: `null`, never a made-up one. What happened before the first time is dated backwards from the uptime.
+- **Ahead at once, behind only when two agree** (`clock.cpp`): a request can arrive late, never early.
+- **`boot_id` and `seq`**: a random number per start and a counter per event. Clients order and tell repeated events apart with them, not
+  with clocks. The page shows only how long ago things happened, from the uptime.
+- **Every endpoint needs the token, `/health` apart** (user decision): so any time that arrives is from someone trusted.
+- **RAM**: 4 bytes more per log entry (16 in all, 1 KB for the log). `/log` is written in parts instead of being built whole.
 
 ### WiFi scan (probe, 2026-12-18)
 

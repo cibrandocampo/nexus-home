@@ -27,7 +27,7 @@ from app.core.config import get_settings
 from app.core.db import get_session, get_sessionmaker
 from app.core.errors import AppError
 from app.core.types import IdPath
-from app.devices import updating
+from app.devices import poller, updating
 from app.devices.bus import UpdateFinished, UpdateStarted, bus
 from app.devices.client import DeviceClient, DeviceError
 from app.devices.events import user_name
@@ -228,6 +228,9 @@ async def _run(
             await _finish(update_id, device_pk, result, info)
         finally:
             updating.release(device_pk)
+            # The board pushed its new state while claimed, and will not again: read it now, not at
+            # the next heartbeat.
+            poller.wake(device_pk)
             _tasks.pop(update_id, None)
             bus.publish(UpdateFinished(device_pk, update_id, result))
 
