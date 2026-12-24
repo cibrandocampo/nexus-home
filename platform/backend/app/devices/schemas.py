@@ -76,7 +76,7 @@ class DevicePage(BaseModel):
 class ScanRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    # None: the configured SCAN_RANGES. Each item an IPv4 CIDR or address (checked by the scan).
+    # None: the networks set in Settings. Each item an IPv4 CIDR or address (checked by the scan).
     ranges: list[Annotated[str, StringConstraints(max_length=43)]] | None = Field(
         default=None, min_length=1, max_length=16
     )

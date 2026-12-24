@@ -110,31 +110,23 @@ async def test_a_board_registered_by_ip_that_moved_gets_its_new_host(
     assert hosts == {"garage-3562d4": "10.1.3.103", "garage-33ad84": "bench.lan"}
 
 
-async def test_the_configured_ranges_are_the_default(client, lan, as_admin, monkeypatch):
+async def test_the_configured_ranges_are_the_default(client, lan, as_admin, network):
     lan.add("192.168.5.6", FakeBoard(device_id="garage-000001"))
-    monkeypatch.setenv("SCAN_RANGES", "192.168.5.0/29, 192.168.6.1")
-    get_settings.cache_clear()
-    try:
-        ranges = (await client.get("/api/devices/scan-ranges", headers=as_admin)).json()
-        body = (await run(client, as_admin)).json()
-    finally:
-        get_settings.cache_clear()
+    await network(scan_ranges="192.168.5.0/29, 192.168.6.1")
+
+    ranges = (await client.get("/api/devices/scan-ranges", headers=as_admin)).json()
+    body = (await run(client, as_admin)).json()
 
     assert ranges == {"ranges": ["192.168.5.0/29", "192.168.6.1"]}
     assert body["scanned"] == 7  # six hosts of the /29 plus the single address
     assert [i["device_id"] for i in body["items"]] == ["garage-000001"]
 
 
-async def test_broken_configured_ranges_are_reported(client, as_admin, monkeypatch):
-    monkeypatch.setenv("SCAN_RANGES", "10.1.3.0/24,not-a-range")
-    get_settings.cache_clear()
-    try:
-        response = await run(client, as_admin)
-    finally:
-        get_settings.cache_clear()
+async def test_a_scan_without_any_ranges_says_so(client, as_admin):
+    response = await run(client, as_admin)
 
-    assert response.status_code == 400
-    assert response.json()["error"]["code"] == "invalid_scan_ranges"
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "scan_ranges_missing"
 
 
 def test_overlapping_ranges_are_probed_once_and_tiny_ranges_kept():
@@ -237,14 +229,11 @@ async def test_scanning_is_rate_limited(client, as_admin, monkeypatch):
     assert response.status_code == 429
 
 
-async def test_null_ranges_mean_the_configured_ones(client, as_admin, monkeypatch):
-    monkeypatch.setenv("SCAN_RANGES", "10.9.9.0/30")
-    get_settings.cache_clear()
-    try:
-        response = await client.post("/api/devices/scan", json={"ranges": None}, headers=as_admin)
-        no_body = await client.post("/api/devices/scan", headers=as_admin)
-    finally:
-        get_settings.cache_clear()
+async def test_null_ranges_mean_the_configured_ones(client, as_admin, network):
+    await network(scan_ranges="10.9.9.0/30")
+
+    response = await client.post("/api/devices/scan", json={"ranges": None}, headers=as_admin)
+    no_body = await client.post("/api/devices/scan", headers=as_admin)
 
     assert response.json()["scanned"] == no_body.json()["scanned"] == 2
 

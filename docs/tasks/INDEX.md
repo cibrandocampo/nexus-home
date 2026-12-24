@@ -201,7 +201,7 @@ Plan: [docs/plans/settings-page.md](../plans/settings-page.md) · Branch: `feat/
 
 | ID | Title | Depends on | Status | QA |
 |----|-------|------------|--------|----|
-| T069 | Networks and address for the boards: storage, import, API | — | In progress | — |
+| T069 | Networks and address for the boards: storage, import, API | — | In progress | Approved |
 | T070 | A new address reaches the boards and proves itself | T069 | Pending | — |
 | T071 | Settings page: order, short status, services with a pencil | T070 | Pending | — |
 | T072 | Networks and address for the boards in the web | T071 | Pending | — |

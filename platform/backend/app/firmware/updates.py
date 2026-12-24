@@ -23,11 +23,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.deps import RequireAdmin, RequireUser
 from app.core import ratelimit
-from app.core.config import get_settings
 from app.core.db import get_session, get_sessionmaker
 from app.core.errors import AppError
 from app.core.types import IdPath
-from app.devices import poller, updating
+from app.devices import network, poller, updating
 from app.devices.bus import UpdateFinished, UpdateStarted, bus
 from app.devices.client import DeviceClient, DeviceError
 from app.devices.events import user_name
@@ -51,7 +50,9 @@ IMMEDIATE_S = 3  # the board refuses at once (door_busy): answered as a 409, not
 SUMMARY_MAX = 255  # Home Assistant's release_summary limit
 
 BASE_URL_MISSING = AppError.define(
-    409, "device_base_url_missing", "Set DEVICE_BASE_URL: the boards download updates from it"
+    409,
+    "device_base_url_missing",
+    "Set the address for the boards in Settings: updates come from it",
 )
 OFFLINE = AppError.define(409, "device_offline", "The device is offline")
 DOOR_BUSY = AppError.define(409, "door_busy", "The door is moving: update when it stops")
@@ -151,7 +152,7 @@ async def _pick(
 async def start(
     db: AsyncSession, device_pk: int, version: str, source: Source | None, user: User
 ) -> UpdateOut:
-    base = get_settings().device_base_url
+    base = (await network.load(db)).base_url
     device = await get_device(db, device_pk)
     if not base:
         raise BASE_URL_MISSING

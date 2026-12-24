@@ -18,7 +18,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_sessionmaker
 from app.core.errors import AppError
-from app.devices import push  # a module: push.py imports the poller, which imports this
+from app.devices import (
+    network,
+    push,  # a module: push.py imports the poller, which imports this
+)
 from app.devices.client import DeviceError
 from app.devices.models import Device, DeviceCommand
 from app.devices.service import client_for, get_device, settle_token
@@ -31,7 +34,7 @@ TAKE_AFTER_FAILS = 5  # another platform's pushes failed this many times in a ro
 PUSH_UNAVAILABLE = AppError.define(
     409,
     "push_unavailable",
-    "Push needs DEVICE_BASE_URL with an IPv4 address and firmware that pushes (2.1.0 or later)",
+    "Push needs an address for the boards with an IPv4 and firmware that pushes (2.1.0 or later)",
 )
 
 
@@ -59,11 +62,12 @@ async def take_over(db: AsyncSession, device_pk: int, user_id: int) -> Device:
 async def _apply(
     db: AsyncSession, device: Device, *, user_id: int | None, force: bool = False
 ) -> str:
-    if not device.push_capable or not push.push_ready():
+    config = await network.load(db)
+    if not device.push_capable or config.push_blocked:
         if force:
             raise PUSH_UNAVAILABLE
         return await _target(db, device, NONE)
-    mine = await push.push_url()
+    mine = await push.push_url(config)
     await settle_token(db, device)  # after an unconfirmed rotation: use the token the board has
     client = client_for(device)  # 409 while its firmware updates
     current = (await client.settings()).get("hub_url")

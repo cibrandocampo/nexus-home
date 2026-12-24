@@ -119,7 +119,7 @@ async def test_the_firmware_block_shows_the_last_check_and_the_newest_stable_rel
     }
 
 
-async def test_an_admin_also_sees_the_configuration(client, admin_headers, db, monkeypatch):
+async def test_an_admin_also_sees_the_configuration(client, admin_headers, db, network):
     await email_settings.save(
         db,
         host="smtp.mail.test",
@@ -130,13 +130,10 @@ async def test_an_admin_also_sees_the_configuration(client, admin_headers, db, m
         sender="nexusHome <no-reply@mail.test>",
         user_id=None,
     )
-    monkeypatch.setenv("SCAN_RANGES", "10.1.2.0/23, 192.168.1.0/24")
-    monkeypatch.setenv("DEVICE_BASE_URL", "http://10.1.1.20:8000")
-    get_settings.cache_clear()
-    try:
-        body = await status(client, admin_headers)
-    finally:
-        get_settings.cache_clear()
+    await network(
+        scan_ranges="10.1.2.0/23, 192.168.1.0/24", device_base_url="http://10.1.1.20:8000"
+    )
+    body = await status(client, admin_headers)
 
     assert body["admin"] == {
         "email_configured": True,
@@ -147,13 +144,8 @@ async def test_an_admin_also_sees_the_configuration(client, admin_headers, db, m
     }
 
 
-async def test_email_is_not_configured_without_a_server(client, admin_headers, monkeypatch):
-    monkeypatch.setenv("DEVICE_BASE_URL", "")
-    get_settings.cache_clear()
-    try:
-        body = await status(client, admin_headers)
-    finally:
-        get_settings.cache_clear()
+async def test_email_is_not_configured_without_a_server(client, admin_headers):
+    body = await status(client, admin_headers)
 
     assert body["admin"]["email_configured"] is False
     assert body["admin"]["device_base_url"] is None

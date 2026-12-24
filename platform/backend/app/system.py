@@ -16,10 +16,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.deps import RequireUser
 from app.core.config import get_settings
 from app.core.db import get_session
-from app.devices import scan
+from app.devices import network
 from app.devices.drivers import DRIVERS
 from app.devices.models import Device
-from app.devices.push import push_blocked
 from app.emails import settings as email_settings
 from app.firmware import service as firmware
 from app.firmware.updates import latest_release
@@ -55,7 +54,7 @@ class AdminStatus(BaseModel):
     email_configured: bool
     scan_ranges: list[str]
     device_base_url: str | None
-    push_ready: bool  # boards can push here: DEVICE_BASE_URL set, with an IPv4 address
+    push_ready: bool  # boards can push here: an address set, with an IPv4
     push_blocked: str | None  # why not: device_base_url_missing, device_base_url_not_ipv4
 
 
@@ -98,11 +97,12 @@ async def status(user: RequireUser, db: Db) -> SystemStatus:
         ),
     )
     if user.role == Role.admin:
+        devices = await network.load(db)
         answer.admin = AdminStatus(
             email_configured=email_settings.usable(await email_settings.load(db)),
-            scan_ranges=scan.configured_ranges(),
-            device_base_url=settings.device_base_url or None,
-            push_ready=push_blocked() is None,
-            push_blocked=push_blocked(),
+            scan_ranges=list(devices.scan_ranges),
+            device_base_url=devices.base_url or None,
+            push_ready=devices.push_blocked is None,
+            push_blocked=devices.push_blocked,
         )
     return answer

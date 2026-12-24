@@ -5,11 +5,10 @@ waits for the answer: the handler never calls the board back (no `/info`, no tok
 nothing through the device client). The poller stays as a slow heartbeat and handles restarts.
 
 The instance id names this platform in the push URL, so a board's `hub_url` is recognised as this
-platform's even after DEVICE_BASE_URL changes.
+platform's even after the address for the boards changes.
 """
 
 import hmac
-import ipaddress
 import json
 import logging
 import secrets
@@ -23,7 +22,6 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import ratelimit
-from app.core.config import get_settings
 from app.core.db import get_session, get_sessionmaker
 from app.core.errors import AppError
 from app.devices import poller
@@ -31,6 +29,7 @@ from app.devices.bus import StateChanged, WentOnline, bus
 from app.devices.client import storable
 from app.devices.crypto import decrypt_token
 from app.devices.models import Device, PlatformInstance
+from app.devices.network import NetworkConfig
 from app.devices.service import DEVICE_ID
 from app.devices.state import board_date, received, store_state
 from app.devices.updating import is_updating
@@ -71,28 +70,9 @@ def reset() -> None:
     _clock_warned.clear()
 
 
-async def push_url() -> str | None:
-    """Where the boards push to; None while DEVICE_BASE_URL is not set."""
-    base = get_settings().device_base_url
-    return f"{base}/api/devices/push/{await instance_id()}" if base else None
-
-
-def push_blocked() -> str | None:
-    """Why boards cannot push here, or None: they need DEVICE_BASE_URL, with an IPv4 host (a board
-    cannot resolve names)."""
-    base = get_settings().device_base_url
-    if not base:
-        return "device_base_url_missing"
-    host = base.removeprefix("http://").split(":", 1)[0]
-    try:
-        ipaddress.IPv4Address(host)
-    except ValueError:
-        return "device_base_url_not_ipv4"
-    return None
-
-
-def push_ready() -> bool:
-    return push_blocked() is None
+async def push_url(config: NetworkConfig) -> str | None:
+    """Where the boards push to; None while no address is set."""
+    return f"{config.base_url}/api/devices/push/{await instance_id()}" if config.base_url else None
 
 
 def is_own(hub_url: str, instance: str) -> bool:

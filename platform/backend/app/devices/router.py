@@ -11,7 +11,7 @@ from app.auth.deps import RequireAdmin, RequireUser
 from app.core import ratelimit
 from app.core.db import get_session
 from app.core.types import MAX_DB_INT, NO_NUL, IdPath
-from app.devices import commands, events, poller, provision, scan, service
+from app.devices import commands, events, network, poller, provision, scan, service
 from app.devices import settings as device_settings
 from app.devices.client import DeviceError
 from app.devices.schemas import (
@@ -58,15 +58,17 @@ async def add_device(body: DeviceCreate, admin: RequireAdmin, db: Db) -> DeviceO
 
 # Before /{device_pk}: these paths would otherwise match it and fail as a non-integer id.
 @router.get("/scan-ranges")
-async def scan_ranges(admin: RequireAdmin) -> ScanRanges:
-    return ScanRanges(ranges=scan.configured_ranges())
+async def scan_ranges(admin: RequireAdmin, db: Db) -> ScanRanges:
+    return ScanRanges(ranges=list((await network.load(db)).scan_ranges))
 
 
 @router.post("/scan")
 async def scan_network(admin: RequireAdmin, db: Db, body: ScanRequest | None = None) -> ScanOut:
     ratelimit.SCAN_USER.hit(str(admin.id))
-    ranges = body.ranges if body and body.ranges else scan.configured_ranges()
-    items, scanned, duration = await scan.scan(db, ranges)
+    ranges = body.ranges if body and body.ranges else (await network.load(db)).scan_ranges
+    if not ranges:
+        raise scan.RANGES_MISSING
+    items, scanned, duration = await scan.scan(db, list(ranges))
     return ScanOut(items=items, scanned=scanned, duration_s=duration)
 
 

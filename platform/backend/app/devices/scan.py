@@ -28,7 +28,10 @@ SCAN_TOO_LARGE = AppError.define(
     400, "scan_too_large", f"The ranges hold more than {MAX_ADDRESSES} addresses"
 )
 INVALID_RANGES = AppError.define(
-    400, "invalid_scan_ranges", "SCAN_RANGES is not a list of IPv4 CIDRs"
+    400, "invalid_scan_ranges", "The networks are not a list of IPv4 ranges"
+)
+RANGES_MISSING = AppError.define(
+    409, "scan_ranges_missing", "Give the networks to scan, or set them in Settings"
 )
 
 _scanning = False  # one scan at a time (one app instance, one event loop)
@@ -46,10 +49,6 @@ def parse_range(value: str) -> ipaddress.IPv4Network:
     if not isinstance(network, ipaddress.IPv4Network):
         raise ValueError("IPv4 only")
     return network
-
-
-def configured_ranges() -> list[str]:
-    return [r.strip() for r in get_settings().scan_ranges.split(",") if r.strip()]
 
 
 def addresses(ranges: list[str]) -> list[str]:

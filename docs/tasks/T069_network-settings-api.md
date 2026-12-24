@@ -71,3 +71,31 @@ Refusals: `invalid_scan_ranges`, `scan_too_large`, and 422 `invalid_device_addre
 - The API requires the port, as decided with the user; an imported address without one keeps working.
 - A refused address answers `invalid_device_address` with a `reason`: `validation_error` carries nothing the web could translate.
 - The unit tests set the values with the `network` fixture (revision 0).
+
+## QA — APPROVED (round 1)
+
+**Date**: 2026-12-24
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | ruff check and format | `docs/tasks/evidence/T069/qa/lint.txt` | PASS |
+| 2 | Targeted tests (216); the new file three times (45 each) | `docs/tasks/evidence/T069/qa/targeted.txt`, `repeat.txt` | PASS |
+| 3 | Full backend suite, 1171 passed; every new line covered (see O1) | `docs/tasks/evidence/T069/qa/full-coverage.txt` | PASS |
+| 4 | Firmware host tests, simulator, frontend (517) | `docs/tasks/evidence/T069/qa/firmware.txt`, `simulator.txt`, `frontend.txt` | PASS |
+| 5 | Migration up, down to `d2b7f04e9c61`, up; `alembic check` | `docs/tasks/evidence/T069/qa/migration.txt`, `live-upgrade.txt` | PASS |
+| 6 | Production image builds; end to end, 62 passed | `docs/tasks/evidence/T069/qa/e2e.txt` | PASS |
+| 7 | Real app with 11 `.env` combinations; a second start imports nothing | `docs/tasks/evidence/T069/qa/live-matrix.txt` | PASS |
+| 8 | Real 1.4.0 database upgraded: values imported, revision 0, nothing written on the simulated board; back to 1.4.0 and forward | `docs/tasks/evidence/T069/qa/live-upgrade.txt` | PASS |
+| 9 | Scan, status, take-over and update see each change with no restart; refusals; 20 pairs of concurrent PATCHes, none lost | `docs/tasks/evidence/T069/qa/live-upgrade.txt` | PASS |
+| 10 | No reader of the two settings but the import; no `setenv` of them outside the import tests | `docs/tasks/evidence/T069/qa/greps.txt` | PASS |
+
+The firmware was not compiled: nothing under `devices/` changed.
+
+### Observations        (non-blocking)
+- **O1**: `app/core/config.py` is at 98 %, not the 100 % of DoD 1: the `except ValueError` of `_valid_fernet_key` (lines 125-126). The task only
+  changed comments there. The malformed keys in `test_production.py` do not reach it on Python 3.15; a 9-character key does. The task's
+  `coverage.txt` does not list this file.
+- **O2**: a malformed `DEVICE_BASE_URL` in `.env` (`10.1.1.20:8000`, without `http://`) still stops the app from starting, also once the row exists
+  and the variable is no longer used. Same as 1.4.0; worth a line in T073's docs, or a lenient import.
+- **O3**: the import takes more than 16 ranges, but `PATCH` and a scan request take 16 at most: such a list cannot be saved again unchanged.
+- **O4**: `HTTP://10.1.0.10:9100` is refused as `not_ipv4`; a phone keyboard may capitalise the scheme. T072 could disable it in the field.

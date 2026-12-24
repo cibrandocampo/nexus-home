@@ -23,9 +23,8 @@ OTHER = "http://10.1.1.99:8000/api/devices/push/0123456789abcdef"
 
 
 @pytest.fixture(autouse=True)
-def base_url(monkeypatch):
-    monkeypatch.setenv("DEVICE_BASE_URL", BASE)
-    get_settings.cache_clear()
+async def base_url(network):
+    await network(device_base_url=BASE)
     yield
     get_settings.cache_clear()
 
@@ -187,9 +186,8 @@ async def test_another_platform_is_taken_after_5_failures(db, device, board, fai
     assert board.settings["hub_url"] == (await mine() if taken else OTHER)
 
 
-async def test_a_hostname_base_url_is_none_and_nothing_is_written(device, board, monkeypatch):
-    monkeypatch.setenv("DEVICE_BASE_URL", "http://backend:8000")
-    get_settings.cache_clear()
+async def test_a_hostname_base_url_is_none_and_nothing_is_written(device, board, network):
+    await network(device_base_url="http://backend:8000")
 
     assert await provision.provision(device.id) == "none"
     assert board.requests == []
@@ -415,7 +413,7 @@ async def test_take_over_needs_an_admin(client, device, make_user):
     assert response.status_code == 403
 
 
-async def test_take_over_unavailable(client, db, device, board, admin_headers, monkeypatch):
+async def test_take_over_unavailable(client, db, device, board, admin_headers, network):
     headers, _ = admin_headers
     device.push_capable = False
     await db.commit()
@@ -426,8 +424,7 @@ async def test_take_over_unavailable(client, db, device, board, admin_headers, m
     assert response.json()["error"]["code"] == "push_unavailable"
     device.push_capable = True
     await db.commit()
-    monkeypatch.setenv("DEVICE_BASE_URL", "")
-    get_settings.cache_clear()
+    await network(device_base_url="")
     assert (await take(client, headers, device.id)).json()["error"]["code"] == "push_unavailable"
 
 
@@ -485,9 +482,8 @@ async def test_status_counts_pushing_devices(client, db, device, admin_headers, 
     ("base", "why"),
     [("", "device_base_url_missing"), ("http://nas.lan:8000", "device_base_url_not_ipv4")],
 )
-async def test_status_says_why_push_is_not_ready(client, admin_headers, monkeypatch, base, why):
-    monkeypatch.setenv("DEVICE_BASE_URL", base)
-    get_settings.cache_clear()
+async def test_status_says_why_push_is_not_ready(client, admin_headers, network, base, why):
+    await network(device_base_url=base)
 
     body = (await client.get("/api/system/status", headers=admin_headers[0])).json()
 
