@@ -12,9 +12,9 @@ from fastapi import Path
 from pydantic import AfterValidator, StringConstraints
 
 NO_NUL = r"^[^\x00]*$"
-# Names are shown to other users: no control characters, zero-width characters or bidirectional
-# controls, which could make a name look like something else.
-PLAIN_TEXT = r"^[^\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]*$"
+# Names are shown to other users: no control characters or line separators, zero-width characters
+# or bidirectional controls, which could make a name look like something else.
+PLAIN_TEXT = r"^[^\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]*$"
 MAX_DB_INT = 2_147_483_647  # INTEGER primary keys
 
 Name = Annotated[

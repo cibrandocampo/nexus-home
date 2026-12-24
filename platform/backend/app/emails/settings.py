@@ -13,7 +13,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Final
 
-from sqlalchemy import delete
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -29,6 +29,7 @@ EMAIL_NOT_CONFIGURED = AppError.define(
 )
 # The `.env.example` placeholder: never imported as a real server.
 PLACEHOLDER_HOST: Final = "smtp.example.com"
+_LOCK: Final = 0x656D61696C  # "email": the advisory lock of the one row
 
 
 class _Keep:
@@ -46,6 +47,7 @@ class EmailConfig:
     username: str | None
     password: str | None = field(repr=False)  # never in a log or a traceback
     sender: str
+    subject_prefix: str = ""
     password_unreadable: bool = False
 
 
@@ -58,6 +60,15 @@ def usable(config: EmailConfig | None) -> bool:
 
 async def get_row(db: AsyncSession) -> EmailSettings | None:
     return await db.get(EmailSettings, 1)
+
+
+async def lock_row(db: AsyncSession) -> EmailSettings | None:
+    """The row as it is now, nobody else writing it until this transaction ends.
+
+    An advisory lock, not a row lock: the first save has no row to lock yet.
+    """
+    await db.execute(select(func.pg_advisory_xact_lock(_LOCK)))
+    return await db.get(EmailSettings, 1, populate_existing=True)
 
 
 def to_config(row: EmailSettings) -> EmailConfig:
@@ -75,6 +86,7 @@ def to_config(row: EmailSettings) -> EmailConfig:
         username=row.username,
         password=password,
         sender=row.sender,
+        subject_prefix=row.subject_prefix,
         password_unreadable=unreadable,
     )
 
@@ -102,10 +114,11 @@ async def save(
     username: str | None,
     password: str | _Keep | None,
     sender: str,
+    subject_prefix: str = "",
     user_id: int | None,
 ) -> EmailSettings:
     """Write the one row (committed). `password`: KEEP, "" or None removes it, or a new one."""
-    row = await get_row(db)
+    row = await lock_row(db)
     if row is None:
         row = EmailSettings(id=1)
         db.add(row)
@@ -114,6 +127,7 @@ async def save(
     row.security = security
     row.username = username or None
     row.sender = sender
+    row.subject_prefix = subject_prefix
     if not isinstance(password, _Keep):
         row.password_encrypted = encrypt(password) if password else None
     row.updated_by = user_id
@@ -124,7 +138,7 @@ async def save(
 
 async def import_from_env(db: AsyncSession) -> bool:
     """Seed an empty table from SMTP_* / EMAIL_FROM (an upgrade, a fresh dev or e2e database)."""
-    if await get_row(db) is not None:
+    if await lock_row(db) is not None:
         return False
     settings = get_settings()
     host = (settings.smtp_host or "").strip()
@@ -153,6 +167,7 @@ async def import_from_env(db: AsyncSession) -> bool:
 
 
 async def clear(db: AsyncSession, *, from_env: bool = False) -> str:
+    await lock_row(db)
     await db.execute(delete(EmailSettings))
     await db.commit()
     if from_env:

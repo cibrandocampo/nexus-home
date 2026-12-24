@@ -117,6 +117,10 @@ async def test_require_refuses_without_a_usable_server(db):
         ("nexusHome <no-reply@mail.test>", "nexusHome <no-reply@mail.test>"),
         ("no-reply@mail.test", "no-reply@mail.test"),
         ("  Ana <ana@mail.test>  ", "Ana <ana@mail.test>"),
+        ("Casa Piñeiro <casa@mail.test>", "Casa Piñeiro <casa@mail.test>"),
+        ('" Ana " <ana@mail.test>', "Ana <ana@mail.test>"),
+        ("J. Smith <a@mail.test>", '"J. Smith" <a@mail.test>'),
+        ('"Home, sweet" <a@mail.test>', '"Home, sweet" <a@mail.test>'),
     ],
 )
 def test_valid_senders(value, expected):
@@ -133,6 +137,7 @@ def test_valid_senders(value, expected):
         "x@-bad-.test",
         "a@b.test\r\nBcc: x@y.test",
         "x" * 255,
+        "J." + "x" * 238 + " <a@mail.test>",  # 254, longer once its name is quoted
     ],
 )
 def test_invalid_senders(value):

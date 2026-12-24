@@ -1,0 +1,5 @@
+Isto é unha proba de {{ app_name }}: o correo funciona.
+
+Pediuse desde Axustes. Non tes que facer nada máis.
+
+{{ site_url }}

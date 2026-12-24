@@ -1,7 +1,7 @@
 """email_settings
 
 Revision ID: e5a91c3d7b20
-Revises: c41f6a8d2e57
+Revises: a4e19c70d3f2
 Create Date: 2026-12-23 12:00:00.000000
 """
 
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "e5a91c3d7b20"
-down_revision: str | None = "c41f6a8d2e57"
+down_revision: str | None = "a4e19c70d3f2"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -26,6 +26,7 @@ def upgrade() -> None:
         sa.Column("username", sa.String(length=254), nullable=True),
         sa.Column("password_encrypted", sa.Text(), nullable=True),
         sa.Column("sender", sa.String(length=254), nullable=False),
+        sa.Column("subject_prefix", sa.String(length=50), server_default="", nullable=False),
         sa.Column(
             "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
         ),

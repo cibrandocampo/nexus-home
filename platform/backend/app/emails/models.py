@@ -25,6 +25,8 @@ class EmailSettings(Base):
     # Fernet text (app/core/crypto.py, DEVICE_TOKEN_KEY); never returned by the API.
     password_encrypted: Mapped[str | None] = mapped_column(Text)
     sender: Mapped[str] = mapped_column(String(254), default="")
+    # Put before every subject, e.g. "[nexus-home]"; "" = nothing.
+    subject_prefix: Mapped[str] = mapped_column(String(50), default="", server_default="")
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )

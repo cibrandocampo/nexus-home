@@ -42,8 +42,12 @@ def render(template: str, lang: str, context: dict) -> tuple[str, str, str]:
     return subject, text, html
 
 
-def build_message(to: str, template: str, lang: str, context: dict, sender: str) -> EmailMessage:
+def build_message(
+    to: str, template: str, lang: str, context: dict, sender: str, subject_prefix: str = ""
+) -> EmailMessage:
     subject, text, html = render(template, lang, context)
+    if subject_prefix:
+        subject = f"{subject_prefix} {subject}"
     domain = parseaddr(sender)[1].rpartition("@")[2] or None
     message = EmailMessage()
     message["From"] = sender
@@ -69,10 +73,12 @@ async def send_email(db: AsyncSession, to: str, template: str, lang: str, contex
     if get_settings().email_backend == "memory":
         config = await email_settings.load(db)
         sender = config.sender if config and config.sender else DEFAULT_SENDER
-        outbox.append(build_message(to, template, lang, context, sender))
+        prefix = config.subject_prefix if config else ""
+        outbox.append(build_message(to, template, lang, context, sender, prefix))
         return
     config = await email_settings.require(db)
-    await deliver(build_message(to, template, lang, context, config.sender), config, template)
+    message = build_message(to, template, lang, context, config.sender, config.subject_prefix)
+    await deliver(message, config, template)
 
 
 async def deliver(message: EmailMessage, config: email_settings.EmailConfig, template: str) -> None:

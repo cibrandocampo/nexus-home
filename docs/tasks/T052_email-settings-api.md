@@ -70,6 +70,11 @@ stored password used only under the binding rule; rate limit 429 on the 6th.
   `app/emails/validation.py` (created by T051).
 - Rate-limit test: `monkeypatch.setattr(get_settings(), "rate_limit_enabled", True)`.
 
+## Added on 2026-12-24 (user)
+`subject_prefix` (≤ 50 characters, one line, `""` = none) in the settings, both bodies and the answer; every email,
+the test one included, has it before its subject. Redone from T051: the uncommitted first version was lost.
+Senders with accents are stored as typed (`email.utils.formataddr` encoded them).
+
 ## DoD
 1. From `platform/`: `make lint-backend test-backend` pass, coverage kept.
 2. Dev stack (admin via `--env-file`, never printed): `curl` GET, PUT the Mailpit values back unchanged, POST
@@ -89,3 +94,32 @@ stored password used only under the binding rule; rate limit 429 on the 6th.
 | `platform/backend/app/emails/templates/email_test/*` | Create (en, es, gl) |
 | `platform/backend/app/core/{errors,ratelimit}.py`, `app/main.py` | Modify |
 | `platform/backend/tests/test_email_settings_api.py` | Create |
+
+## Execution evidence
+**Date**: 2026-12-24
+**Files**: `app/emails/{router,schemas}.py` and `templates/email_test/` — new; `app/emails/{models,settings,sender,validation}.py`
+— start of the subject, host rule, senders with accents; `app/core/{errors,ratelimit}.py`, `app/main.py`; the migration of
+T051, not released yet, moved after the current head with the new column; `tests/test_email_settings_api.py` — new.
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | Lint + tests | `docs/tasks/evidence/T052/backend.txt` | pass (the Mailpit test needs the dev or CI stack) |
+| 2 | Live API | with the page, T053 | — |
+
+### Decisions
+- With email off (`host` empty) the other fields are kept as typed; `port` and lengths are still checked (database types).
+- A failure to log in because the server has no AUTH counts as `auth`, one without STARTTLS as `tls`.
+
+## QA — round 1: RETURNED (2026-12-24)
+- **B1** a password typed for one server could be saved against another by two saves at once → check and save under one
+  advisory lock (`lock_row`), with a concurrency test that fails without it.
+- **B2** line separators and encoded line breaks in the sender or the start of the subject were saved and then broke the
+  sign-in codes → refused with a 422 (`PLAIN_TEXT`, `check_header`).
+- **B3** first saves at once: a 500 and the values in the log → the same lock; `hide_parameters` on the engine.
+- **B4** a server without AUTH was reported as `tls` → `auth`, with aiosmtplib's real message in the test.
+- Observations: tests for `updated_by`, the limit per admin and a log without values; sender names are trimmed. A
+  STARTTLS refused with 454 stays `other`, with its code.
+
+## QA — round 2: APPROVED (2026-12-24)
+Full suite 1079 passed, 99 % coverage; the race 0 of 150 rounds; migrations both ways. Observation dealt with after it: the test
+email no longer holds a database connection while the mail server answers (with a test).

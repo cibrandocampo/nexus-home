@@ -16,6 +16,7 @@ The platform sends one kind of email today, the sign-in and sign-up codes (`app/
 | Source of truth | The database, edited in Settings by admins. The `SMTP_*` / `EMAIL_FROM` variables leave `.env.example` and the docs | One place; no restart to change it |
 | Upgrade | On start, if the database has no email settings yet and the old variables are set, they are imported once | Nothing breaks on upgrade (the NAS has them in `.env`) |
 | Password | Encrypted in the database with the platform's key for secrets at rest (`DEVICE_TOKEN_KEY`, already used for the device tokens); never sent back to the browser, never sent to a server other than the saved one | A database backup does not leak it |
+| Subject (2026-12-24) | An optional **start of the subject**, e.g. `[nexus-home]`, put before every subject. Empty by default: the subjects stay as they are | Tell the platform's emails apart and filter them in the inbox. Not the whole subject: it carries the code and the reader's language |
 | Test | A "Send test email" button: sends to the admin's own address with the values in the form, before saving, and says why it failed | See a wrong host or password at once, not at the next sign-in |
 
 ## Design
@@ -23,7 +24,7 @@ The platform sends one kind of email today, the sign-in and sign-up codes (`app/
 ### Storage
 - New table `email_settings` (one row, `id = 1`): `host`, `port`, `security` (`none` / `starttls` / `ssl`),
   `username` (nullable), `password_encrypted` (nullable, Fernet text like `devices.token_encrypted`), `sender` (the From, e.g.
-  `nexusHome <no-reply@example.com>`), `updated_at`, `updated_by` (user id, nullable on user deletion).
+  `nexusHome <no-reply@example.com>`), `subject_prefix` (≤ 50, one line, `""` = none), `updated_at`, `updated_by` (user id, nullable on user deletion).
   Alembic migration.
 - Encryption: the Fernet helper of `app/devices/crypto.py` moves to `app/core/crypto.py` (devices import it from
   there) and encrypts with `DEVICE_TOKEN_KEY`, the key production already requires and the docs say to back up
@@ -62,7 +63,7 @@ The platform sends one kind of email today, the sign-in and sign-up codes (`app/
 - `EMAIL_BACKEND=memory` (tests) stays an environment switch: it is not a server setting.
 
 ### API (admin only, `platform-api` conventions)
-- `GET /api/settings/email` → `{host, port, security, username, sender, password_set: bool,
+- `GET /api/settings/email` → `{host, port, security, username, sender, subject_prefix, password_set: bool,
   password_unreadable: bool, updated_at}` (404-free: an empty form when nothing is set).
 - `PUT /api/settings/email` → validates (host: empty (email off) or a hostname (RFC 1123 labels, single-label
   names such as `mailpit` allowed, no scheme or port) or an IP, ≤ 253; port 1–65535; security enum; sender a
@@ -94,7 +95,7 @@ first: if this is wrong you will not receive your sign-in codes").
 ### Frontend
 - Settings page, admin part: an **Email** section replacing the "configured: yes/no" line: the form (host, port,
   security select, user, password with "saved" placeholder and a "Remove password" action when one is set,
-  sender), **Send test email** and **Save**. The test result shows inline ("Sent to you@…: check your inbox" /
+  sender, start of the subject), **Send test email** and **Save**. The test result shows inline ("Sent to you@…: check your inbox" /
   the reason translated). i18n en/es/gl. Uses the existing form patterns (Mantine form, `ApiError` mapping).
 
 ## Scope
