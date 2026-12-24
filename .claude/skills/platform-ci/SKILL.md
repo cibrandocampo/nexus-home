@@ -69,7 +69,8 @@ chooses only the version), so production follows platform releases. Tags use
   other workflow: close and reopen it (or push to its branch) to run the checks before merging.
 - `platform-dockerhub-description.yml` (README changes on main, manual too): copies the root
   `README.md` to the image's Docker Hub page, relative links completed to GitHub's (as nudge does). The
-  README's first badges (Docker pulls, image size, platform release) read from Docker Hub and GitHub.
+  README's logo and badges use absolute URLs, so they show on both pages; the technology badges carry no
+  versions (nobody would keep them up to date).
 - `.github/dependabot.yml`: **one weekly PR** for the whole repository (user decision 2026-12-21): every
   entry (pip `/platform/backend` and `/platform/simulator`, npm `/platform/frontend` and `/platform/e2e`,
   Docker and compose images, actions, the garage toolchain image) joins the multi-ecosystem group `weekly`

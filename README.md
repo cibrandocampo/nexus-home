@@ -1,29 +1,30 @@
-# nexusHome
-
 <p align="center">
-  <a href="https://hub.docker.com/r/cibrandocampo/nexus-home"><img src="https://img.shields.io/docker/pulls/cibrandocampo/nexus-home?logo=docker&label=Docker%20pulls&color=blue" alt="Docker Hub pulls"/></a>
-  <a href="https://hub.docker.com/r/cibrandocampo/nexus-home/tags"><img src="https://img.shields.io/docker/image-size/cibrandocampo/nexus-home/stable?logo=docker&label=Image%20size&color=blue" alt="Docker image size"/></a>
-  <a href="https://github.com/cibrandocampo/nexus-home/releases"><img src="https://img.shields.io/github/v/release/cibrandocampo/nexus-home?filter=platform-v*&label=Platform%20release" alt="Last platform release"/></a>
-  <a href="https://github.com/cibrandocampo/nexus-home/actions/workflows/platform.yml"><img src="https://img.shields.io/github/actions/workflow/status/cibrandocampo/nexus-home/platform.yml?branch=main&logo=githubactions&logoColor=white&label=Platform" alt="Platform workflow"/></a>
-  <a href="https://github.com/cibrandocampo/nexus-home/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/cibrandocampo/nexus-home/ci.yml?branch=main&logo=githubactions&logoColor=white&label=Firmware" alt="Firmware workflow"/></a>
-  <a href="https://github.com/cibrandocampo/nexus-home"><img src="https://img.shields.io/badge/Source-GitHub-181717?logo=github&logoColor=white" alt="Source on GitHub"/></a>
-  <a href="https://github.com/cibrandocampo/nexus-home/releases"><img src="https://img.shields.io/github/v/release/cibrandocampo/nexus-home?filter=garage-v*&label=Garage%20firmware" alt="Last garage firmware release"/></a>
-  <a href="https://github.com/cibrandocampo/nexus-home/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-yellow.svg" alt="License AGPL-3.0"/></a>
+  <img src="https://raw.githubusercontent.com/cibrandocampo/nexus-home/main/platform/frontend/public/icons/pwa-192x192.png" width="112" height="112" alt="nexusHome logo"/>
 </p>
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Python-3.15-3776AB?logo=python&logoColor=white" alt="Python 3.15"/>
-  <img src="https://img.shields.io/badge/FastAPI-0.165-009688?logo=fastapi&logoColor=white" alt="FastAPI 0.165"/>
-  <img src="https://img.shields.io/badge/PostgreSQL-19-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL 19"/>
-  <img src="https://img.shields.io/badge/React-19.3-61DAFB?logo=react&logoColor=white" alt="React 19.3"/>
-  <img src="https://img.shields.io/badge/Mantine-9.8-339AF0?logo=mantine&logoColor=white" alt="Mantine 9.8"/>
-  <img src="https://img.shields.io/badge/Arduino-UNO%20R4%20WiFi-00878F?logo=arduino&logoColor=white" alt="Arduino UNO R4 WiFi"/>
-</p>
+<h1 align="center">nexusHome</h1>
 
 <p align="center">
   <i>A home automation hub for the devices you build yourself.</i>
   <br/>
   Arduino controllers on your WiFi, one platform to run them, Home Assistant next. Your LAN, your hardware.
+</p>
+
+<p align="center">
+  <a href="https://github.com/cibrandocampo/nexus-home/releases"><img src="https://img.shields.io/github/v/release/cibrandocampo/nexus-home?filter=platform-v*&label=Release&color=blue" alt="Last platform release"/></a>
+  <a href="https://github.com/cibrandocampo/nexus-home/releases"><img src="https://img.shields.io/github/v/release/cibrandocampo/nexus-home?filter=garage-v*&label=Release&color=blue" alt="Last garage firmware release"/></a>
+  <a href="https://github.com/cibrandocampo/nexus-home/actions/workflows/platform.yml"><img src="https://img.shields.io/github/actions/workflow/status/cibrandocampo/nexus-home/platform.yml?branch=main&label=Platform%20CI" alt="Platform CI"/></a>
+  <a href="https://github.com/cibrandocampo/nexus-home/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/cibrandocampo/nexus-home/ci.yml?branch=main&label=Firmware%20CI" alt="Firmware CI"/></a>
+  <a href="https://hub.docker.com/r/cibrandocampo/nexus-home"><img src="https://img.shields.io/docker/pulls/cibrandocampo/nexus-home?label=Docker%20pulls&color=blue" alt="Docker Hub pulls"/></a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white" alt="Python"/>
+  <img src="https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white" alt="FastAPI"/>
+  <img src="https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL"/>
+  <img src="https://img.shields.io/badge/React-20232A?logo=react" alt="React"/>
+  <img src="https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white" alt="Docker"/>
+  <img src="https://img.shields.io/badge/Arduino-00878F?logo=arduino&logoColor=white" alt="Arduino"/>
 </p>
 
 ---
@@ -46,7 +47,8 @@ What the platform does today:
   device for every user.
 - **History**: the boards' event logs, dated by the boards and kept for a year, with who sent each command.
 - **Administration**: LAN scan or add by address, tokens encrypted at rest, settings, restart, token
-  rotation; a settings page with the platform's status and user management.
+  rotation; a settings page with users, the platform's status and its services (email, networks to scan, the
+  address the boards use).
 - **Firmware**: GitHub releases and uploaded test builds; a device's page installs one and follows it to
   the end, shaped like Home Assistant's `update` entity.
 
