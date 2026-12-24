@@ -36,7 +36,8 @@ simplest thing that stops a slip, no defence against somebody determined with th
   has it from its first day. The API gives them per entity (`pin_commands`), always computed by the platform on a copy, whatever
   the board sends, so the frontend holds no list of its own.
 - **Storage**: `users.pin_hash` (null: none), hashed like the passwords, and `users.pin_failures`. The signed-in user's own
-  profile answers `pin: "none" | "set" | "blocked"`; the administrators' list of users does not carry it.
+  data carry `pin: "none" | "set" | "blocked"` in every answer that fills the frontend's session (sign-in, refresh, password change,
+  `GET` and `PATCH /auth/me`, `PUT /auth/pin`: one schema); the administrators' list of users does not.
 - **Command** (`POST /api/devices/{id}/entities/{entity}/{command}`): accepts `pin`. It is taken out of the parameters first, so it is
   never stored, sent to the board or logged; with a command that needs none it is ignored. The order: the entity and command
   exist, the parameters are right, the board is online (an offline board costs no attempt), then the PIN:
@@ -74,8 +75,17 @@ simplest thing that stops a slip, no defence against somebody determined with th
   No toast repeats what the dialog says. Closing and stopping: exactly as today, with their confirmation.
 - **No PIN yet**: the same dialog offers to create it (new PIN, twice) and returns to the question; the door never opens from the
   creation itself.
-- **Changing it**: first the proof (password, or "Send me a code"), then the new PIN twice, in separate steps, so that the browser
-  does not take the PIN for a new account password. The field is masked with CSS and is not of type `password`, for the same
+- **Changing it**: first the new PIN twice, then the proof (password, or "Send me a code"), in separate steps, so that the browser
+  does not take the PIN for a new account password. The proof goes last because both travel in one request: a wrong one is
+  explained in the step that asks for it, without typing the PIN again.
+
+  | Answer | The dialog |
+  |--------|-----------|
+  | `proof_required` (a PIN was created on another device) | Goes on to the proof step |
+  | `invalid_credentials`, `locked`, `rate_limited` | Shown in the proof step |
+  | `email_not_configured` | Says to ask an administrator, who can give the account a password |
+
+  The field is masked with CSS and is not of type `password`, for the same
   reason: a PIN filled in by the browser would defeat the purpose.
 - **Profile**: "PIN to open the door", with Create or Change, for users and administrators (accounts waiting for access see no doors).
 - English, Spanish and Galician; light, dark and 360 px; keyboard and screen reader.
@@ -144,3 +154,11 @@ Round 1 (2026-12-24): REFUTED, 14 objections. The user then settled the aim (a s
 | O11 | `close` can raise the door for a moment | Accepted limit, written down |
 | O12, O13 | `pin_commands` from the board; PIN state in the list of users | Computed by the platform; only in one's own profile |
 | O14 | Anybody could use up the hourly emails | A limit of its own |
+
+Round 2 (2026-12-24): the design holds; three gaps, fixed in the text above.
+
+| # | Objection | Resolution |
+|---|-----------|------------|
+| R1 | Errors while creating or changing the PIN had no defined behaviour | Second table |
+| R2 | The proof came before the PIN, though both travel together | The proof goes last |
+| R3 | The PIN's state would be missing after signing in or saving the profile | One schema for all the session's answers |
