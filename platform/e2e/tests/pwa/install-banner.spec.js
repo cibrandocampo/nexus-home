@@ -93,7 +93,7 @@ test.describe('install banner', () => {
     await banner(page).getByRole('button', { name: 'Not now' }).click();
     await expect(banner(page)).toHaveCount(0);
     await page.reload();
-    await expect(page.getByRole('heading', { name: 'Sign in or create an account' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
     await expect(banner(page)).toHaveCount(0);
     await context.close();
   });
@@ -111,7 +111,7 @@ test.describe('install banner', () => {
       ],
     });
     await page.goto('/login');
-    await expect(page.getByRole('heading', { name: 'Sign in or create an account' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
     await expect(banner(page)).toHaveCount(0);
     await context.close();
   });
@@ -135,7 +135,7 @@ test.describe('install banner', () => {
       ],
     });
     await page.goto('/login');
-    await expect(page.getByRole('heading', { name: 'Sign in or create an account' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
     await page.waitForTimeout(2000);
     expect(await page.evaluate(() => window.__bannerSeen)).toBe(false);
     await context.close();
@@ -143,7 +143,7 @@ test.describe('install banner', () => {
 
   test('not on a computer', async ({ page }) => {
     await page.goto('/login');
-    await expect(page.getByRole('heading', { name: 'Sign in or create an account' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
     await expect(banner(page)).toHaveCount(0);
   });
 

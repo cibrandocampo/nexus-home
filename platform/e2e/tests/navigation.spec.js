@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { loginAsAdmin, loginWithPassword, uniqueEmail } from './helpers';
+import { activate, loginAsAdmin, loginWithPassword, uniqueEmail } from './helpers';
 
 // Phase A of the navigation plan: the bottom bar, the new routes, the device page per role, refresh
 // and the settings page. Runs after devices.spec.js (alphabetical, one worker): "E2E Garage" exists.
@@ -24,7 +24,8 @@ async function api(page, method, path, data) {
   return response.json();
 }
 
-// A `user`-role password account, made by the admin through the API.
+// A `user`-role password account, made by the admin through the API; its
+// person chooses the password.
 async function makeUser(adminPage) {
   const user = { email: uniqueEmail('nav'), password: 'e2e-nav-user-1' };
   await api(adminPage, 'POST', '/users', {
@@ -32,8 +33,8 @@ async function makeUser(adminPage) {
     first_name: 'Iria',
     role: 'user',
     auth_method: 'password',
-    password: user.password,
   });
+  await activate(adminPage.context().browser(), user.email, user.password);
   return user;
 }
 

@@ -27,7 +27,7 @@ Fill in at least:
 | `SECRET_KEY` | `openssl rand -hex 32`. |
 | `DEVICE_TOKEN_KEY` | `openssl rand -base64 32 \| tr '+/' '-_'`. **Keep a copy with the backups**: it decrypts the device tokens and the mail password. |
 | `SITE_URL` | The public address, `https://home.example.com`. |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The first administrator. |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The first administrator. The password only opens the first setup. |
 | `TRUSTED_PROXIES` | The reverse proxy as the app sees it (step 5). |
 
 ## 3. The firewall
@@ -54,9 +54,12 @@ Control Panel → Login Portal → Advanced → Reverse Proxy: from `https://hom
 Then set `TRUSTED_PROXIES` (usually `172.16.0.0/12`, the Docker networks) and keep `COOKIE_SECURE=true`.
 Details: [configuration.md, HTTPS](configuration.md#https-behind-a-reverse-proxy).
 
+Now, at the `https://` address, sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`: the app asks for your name and a password of your own. From then on
+the one in `.env` opens nothing.
+
 ## 6. The devices
 
-Sign in as the administrator. In Settings → Services, set the **networks to scan** (the LAN where the boards live, e.g.
+In Settings → Services, set the **networks to scan** (the LAN where the boards live, e.g.
 `10.1.2.0/23`) and the **address for the boards**: `http://<NAS LAN IP>:<APP_PORT>`, e.g. `http://10.1.1.20:8000`. An IPv4
 address, not a hostname (a board cannot resolve names), and not the HTTPS one.
 
@@ -66,10 +69,15 @@ device's page installs one. Settings shows when each board gets through to the a
 
 ## 7. Email
 
-Settings → Services → Email: the mail server that sends the sign-in codes. Fill it in, **Send test email**, and save. Without it
-only accounts with a password can sign in, the first administrator among them.
+Settings → Services → Email: the mail server that sends the sign-in codes and the links to choose a password. Fill it in,
+**Send test email**, and save. Without it only people who already have a password can sign in, the first administrator among
+them, and no account with a password can be created.
 
-If a wrong server leaves everybody out (all the administrators sign in with a code), put a working server in `.env`
+Then Settings → Users creates the accounts. To let people register by themselves, see Settings → Ways to sign in
+([configuration.md, Signing in](configuration.md#signing-in)).
+
+If a wrong server leaves everybody out (all the administrators sign in with a code), give one of them a password with
+`restore_access` ([configuration.md, Signing in](configuration.md#signing-in)), or put a working server in `.env`
 (`SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM`), then:
 
 ```sh

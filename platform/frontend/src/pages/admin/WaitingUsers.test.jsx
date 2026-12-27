@@ -63,6 +63,13 @@ describe('WaitingUsers', () => {
     expect(second).toHaveTextContent('Luis Pérezluis@example.comPasswordAsked 3 minutes ago');
   });
 
+  it('does not take the focus when the list arrives', async () => {
+    await open();
+    await requests();
+
+    expect(document.body).toHaveFocus();
+  });
+
   it('is not there when nobody waits', async () => {
     await open([]);
 
