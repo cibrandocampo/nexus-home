@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import sessions
 from app.core.errors import AppError
 from app.core.security import verify_password_async
-from app.users.models import PIN_ATTEMPTS, PinState, Role
+from app.users.models import PIN_ATTEMPTS, PinState
 
 NOT_SET = AppError.define(409, "pin_not_set", "Create your PIN first")
 BLOCKED = AppError.define(409, "pin_blocked", "Too many wrong PINs: change it to go on")
@@ -24,9 +24,6 @@ async def check(db: AsyncSession, user_id: int, pin: str | None) -> AppError | N
     if user is None or not user.is_active:
         await db.rollback()
         raise AppError(401, "unauthorized", sessions.GONE)
-    if not user.has_role(Role.user):
-        await db.rollback()
-        raise AppError(403, "forbidden", "You do not have permission for this action")
     if user.pin is PinState.none:
         return NOT_SET()
     if user.pin is PinState.blocked:

@@ -3,24 +3,39 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, Enum, Index, String, func
+from sqlalchemy import CheckConstraint, DateTime, Enum, Index, String, false, func
 from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from app.core.db import Base
 
 
 class Role(enum.StrEnum):
-    none = "none"  # signed up, no permissions until an admin grants them
     user = "user"
     admin = "admin"
 
 
-ROLE_LEVEL = {Role.none: 0, Role.user: 1, Role.admin: 2}
+ROLE_LEVEL = {Role.user: 1, Role.admin: 2}
 
 
 class AuthMethod(enum.StrEnum):
     otp = "otp"
     password = "password"  # noqa: S105 - login method name, not a credential
+
+
+class AccountState(enum.StrEnum):
+    active = "active"
+    unfinished = "unfinished"  # its first code was never entered, or its password never set
+    waiting = "waiting"  # registered: an administrator has to approve it
+    deactivated = "deactivated"
+
+
+class Level(enum.StrEnum):
+    """What a sign-in method allows: each level includes the previous ones."""
+
+    off = "off"
+    login = "login"
+    signup = "signup"  # people register, and wait for an administrator
+    signup_access = "signup_access"  # people register and enter
 
 
 class PinState(enum.StrEnum):
@@ -73,7 +88,7 @@ class User(Base):
     # Asked before opening a door (auth/pin.py): a speed bump against slips, not a credential.
     pin_hash: Mapped[str | None] = mapped_column(String(100))
     pin_failures: Mapped[int] = mapped_column(default=0, server_default="0")  # in a row
-    role: Mapped[Role] = mapped_column(_enum(Role), default=Role.none)
+    role: Mapped[Role] = mapped_column(_enum(Role), default=Role.user)
     is_active: Mapped[bool] = mapped_column(default=False)
     language: Mapped[Language] = mapped_column(_enum(Language), default=Language.en)
     theme: Mapped[Theme] = mapped_column(_enum(Theme), default=Theme.system)
@@ -85,12 +100,23 @@ class User(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # Set by the first successful login (code or password). Unset for sign-ups not yet confirmed.
-    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # While `is_active` is false, these two say why (see `state`).
+    signup_pending: Mapped[bool] = mapped_column(default=False, server_default=false())
+    approval_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The administrator made from ADMIN_PASSWORD, which only serves to set the account up.
+    setup_pending: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     @validates("email")
     def _normalise_email(self, _key: str, value: str) -> str:
         return normalise_email(value)
+
+    @property
+    def state(self) -> AccountState:
+        if self.is_active:
+            return AccountState.active
+        if self.approval_requested_at:
+            return AccountState.waiting
+        return AccountState.unfinished if self.signup_pending else AccountState.deactivated
 
     @property
     def pin(self) -> PinState:
@@ -104,3 +130,30 @@ class User(Base):
 
 # Unique regardless of case, also for writers that bypass the model.
 Index("uq_users_email_lower", func.lower(User.email), unique=True)
+
+
+class SignInMethod(Base):
+    """What a sign-in method allows. Without a row, `accounts.DEFAULT_LEVELS` applies."""
+
+    __tablename__ = "sign_in_methods"
+    __table_args__ = (
+        # Accounts with a password are created by an administrator.
+        CheckConstraint(
+            "method <> 'password' OR level IN ('off', 'login')",
+            name="no_registration_with_password",
+        ),
+    )
+
+    method: Mapped[str] = mapped_column(
+        Enum(
+            "sso",
+            "otp",
+            "password",
+            name="method",
+            native_enum=False,
+            create_constraint=True,
+            length=16,
+        ),
+        primary_key=True,
+    )
+    level: Mapped[Level] = mapped_column(_enum(Level))

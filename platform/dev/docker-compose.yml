@@ -55,7 +55,6 @@ services:
       # state to this address: an IPv4 (a board cannot resolve names). A LAN-reachable one for bench
       # checks: Settings → Services, or DEV_DEVICE_BASE_URL in .env before the first start.
       DEVICE_BASE_URL: ${DEV_DEVICE_BASE_URL:-http://172.31.251.10:8000}
-      ALLOW_SELF_SIGNUP: "true"
       RATE_LIMIT_ENABLED: "false"
       MAILPIT_API_URL: http://mailpit:8025
       MAILPIT_SMTP_HOST: mailpit

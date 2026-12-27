@@ -5,6 +5,31 @@ a published GitHub release `platform-vX.Y.Z` publishes the image tags `X.Y.Z` an
 
 ## Unreleased
 
+**Upgrading**: take a database dump first (`docs/configuration.md`, Backups). Everybody keeps their role, their way to sign in and
+their password. Then, in Settings:
+- **Registration is closed** until it is turned on in Ways to sign in. `ALLOW_SELF_SIGNUP` is no longer read: delete it from `.env`.
+- **Accounts without permissions are now "waiting"** in Users, signed out until they are approved. People whose access was withdrawn
+  show up there too, and rejecting somebody deletes their account.
+
+**Going back to 1.5.0**: with this version's image, `docker compose stop app && docker compose run --rm --entrypoint alembic app
+downgrade b8d3e61f0a47`; then `DOCKER_NEXUS_VERSION=1.5.0` and start. The people waiting go back to being accounts without
+permissions, and so does whoever never chose a password: give them a role and a password there. Registration follows `ALLOW_SELF_SIGNUP` again.
+
+### Added
+- Settings → Ways to sign in: administrators decide whether each way (code by email, password) is off, signs in, or also lets people
+  register, with or without approval. A change that would leave no administrator able to sign in is refused.
+- Approve or reject the people who register, in Users. Settings and its tab show how many wait, and whoever is approved gets an email.
+- A person chooses their own password from an emailed link, valid for 3 days and for one use. An administrator can send another when
+  it is forgotten.
+- Administrators can change an account's email.
+- `python -m app.users.restore_access <email>`, from the server, gives an administrator who cannot sign in a way back.
+
+### Changed
+- `ADMIN_PASSWORD` only opens the first setup, where the first administrator gives their name and chooses their password.
+- Administrators no longer type anybody else's password.
+- Whoever waits for approval has no session: the sign-in page tells them. A deactivated account is told that there is no account with
+  that email.
+
 ## 1.5.0 — 2026-12-24
 
 **Upgrading**: take a database dump first (`docs/configuration.md`, Backups). The networks to scan and the address the boards use for

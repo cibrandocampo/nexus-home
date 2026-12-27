@@ -63,9 +63,7 @@ async def test_token_of_a_deleted_user_is_rejected(guarded, client, make_user, d
 @pytest.mark.parametrize(
     ("role", "path", "status"),
     [
-        (Role.none, "/api/t/me", 200),
-        (Role.none, "/api/t/user", 403),
-        (Role.none, "/api/t/admin", 403),
+        (Role.user, "/api/t/me", 200),
         (Role.user, "/api/t/user", 200),
         (Role.user, "/api/t/admin", 403),
         (Role.admin, "/api/t/user", 200),

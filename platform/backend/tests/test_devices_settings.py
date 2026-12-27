@@ -67,10 +67,9 @@ ENDPOINTS = [
 @pytest.mark.parametrize(("method", "path"), ENDPOINTS)
 async def test_only_admins(client, make_user, device, method, path):
     assert (await client.request(method, path, json={})).status_code == 401
-    for role in (Role.none, Role.user):
-        user = await make_user(f"{role}@example.com", role=role)
-        headers = auth(create_access_token(user.id, role.value))
-        assert (await client.request(method, path, json={}, headers=headers)).status_code == 403
+    user = await make_user("user@example.com")
+    headers = auth(create_access_token(user.id, "user"))
+    assert (await client.request(method, path, json={}, headers=headers)).status_code == 403
 
 
 # ---- settings ----

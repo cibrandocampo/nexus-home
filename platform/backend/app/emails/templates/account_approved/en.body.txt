@@ -1,0 +1,5 @@
+Hello{% if first_name %}, {{ first_name }}{% endif %},
+
+An administrator has approved your access to {{ app_name }}.
+
+Sign in with this email address: {{ site_url }}

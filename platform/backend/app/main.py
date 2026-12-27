@@ -25,6 +25,7 @@ from app.firmware.download import router as firmware_download_router
 from app.firmware.limits import UploadLimitMiddleware
 from app.firmware.router import router as firmware_router
 from app.spa import mount_spa
+from app.users.access_router import router as access_router
 from app.users.bootstrap import ensure_admin
 from app.users.router import router as users_router
 
@@ -77,6 +78,7 @@ def create_app() -> FastAPI:
     app.include_router(system.router, prefix="/api")
     app.include_router(auth_router, prefix="/api")
     app.include_router(users_router, prefix="/api")
+    app.include_router(access_router, prefix="/api")
     app.include_router(email_settings_router, prefix="/api")
     app.include_router(network_router, prefix="/api")
     app.include_router(device_push.router, prefix="/api")  # before /devices/{device_pk}

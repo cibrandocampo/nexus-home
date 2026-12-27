@@ -4,12 +4,14 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr
 
-from app.core.types import Code, Pin, Secret
+from app.core.types import Code, Name, OptionalName, Pin, Secret
 from app.users.schemas import OwnUserOut
 
 
 class AuthConfig(BaseModel):
-    allow_self_signup: bool
+    email_form: bool  # signing in starts with an email: codes or passwords are on
+    allow_self_signup: bool  # an unknown email registers
+    sso_name: str | None  # the identity provider's name; null when there is no button
 
 
 class LoginStart(BaseModel):
@@ -27,6 +29,26 @@ class LoginVerify(BaseModel):
     # Exactly one of code and password (checked by the endpoint).
     code: Code | None = None
     password: Secret | None = None
+
+
+class SetPasswordByLink(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    token: Secret
+    password: Secret
+
+
+class Setup(BaseModel):
+    """The email and password of ADMIN_EMAIL and ADMIN_PASSWORD, and what replaces them."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    email: EmailStr
+    password: Secret
+    new_email: EmailStr
+    new_password: Secret
+    first_name: Name
+    last_name: OptionalName = ""
 
 
 class SessionOut(BaseModel):

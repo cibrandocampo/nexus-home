@@ -73,13 +73,8 @@ async def stored_device(pk) -> Device:
 # ---- access ----
 
 
-async def test_commands_need_a_user_role(client, make_user, device):
+async def test_commands_need_a_session(client, device):
     assert (await send(client, {}, "door/open")).status_code == 401
-    none = await make_user("none@example.com", role=Role.none)
-
-    response = await send(client, auth(create_access_token(none.id, "none")), "door/open")
-
-    assert response.status_code == 403
     assert await audit() == []
 
 

@@ -17,29 +17,33 @@ import {
 } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
-import { Ellipsis, KeyRound, ListFilter, Pencil, Plus, Search, Trash2 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { Ellipsis, ListFilter, Mail, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { useAuth } from '../auth/useAuth';
-import { DeleteDialog, ErrorAlert, SetPasswordDialog, UserFormDialog } from './admin/UserDialogs';
+import { ConfirmDialog } from './admin/ConfirmDialog';
+import { errorText } from './admin/errorText';
+import { fullName } from './admin/fullName';
+import { savedMessage } from './admin/savedMessage';
+import { UserFormDialog } from './admin/UserDialogs';
 import {
   PAGE_SIZE,
+  SETTLED,
   useCreateUser,
   useDeleteUser,
-  useSetPassword,
+  useSendLink,
   useUpdateUser,
   useUsers,
 } from './admin/usersApi';
+import { WaitingUsers } from './admin/WaitingUsers';
 import classes from './UsersPage.module.css';
 
-const fullName = (user) => [user.first_name, user.last_name].filter(Boolean).join(' ');
-
 // Role and status filters: used now and then, so they open from one button that counts the active ones.
-function Filters({ role, active, onRole, onActive }) {
+function Filters({ role, state, onRole, onState }) {
   const { t } = useTranslation();
-  const count = [role, active].filter(Boolean).length;
+  const count = [role, state].filter(Boolean).length;
   // Inside the popover: a dropdown in a portal would count as a click outside and close it.
   const inline = { withinPortal: false };
 
@@ -55,7 +59,7 @@ function Filters({ role, active, onRole, onActive }) {
           <Select
             label={t('users.role')}
             placeholder={t('users.all')}
-            data={['none', 'user', 'admin'].map((value) => ({ value, label: t(`roles.${value}`) }))}
+            data={['user', 'admin'].map((value) => ({ value, label: t(`roles.${value}`) }))}
             value={role}
             onChange={onRole}
             clearable
@@ -64,12 +68,9 @@ function Filters({ role, active, onRole, onActive }) {
           <Select
             label={t('users.status')}
             placeholder={t('users.all')}
-            data={[
-              { value: 'true', label: t('users.activeState') },
-              { value: 'false', label: t('users.inactiveState') },
-            ]}
-            value={active}
-            onChange={onActive}
+            data={SETTLED.map((value) => ({ value, label: t(`users.state.${value}`) }))}
+            value={state}
+            onChange={onState}
             clearable
             comboboxProps={inline}
           />
@@ -85,16 +86,15 @@ export function UsersPage() {
   const [search, setSearch] = useState('');
   const [q] = useDebouncedValue(search.trim(), 300);
   const [role, setRole] = useState(null);
-  const [active, setActive] = useState(null);
+  const [state, setState] = useState(null);
   const [page, setPage] = useState(1);
-  const [dialog, setDialog] = useState(null); // { kind: 'create'|'edit'|'password'|'delete', user }
+  const [dialog, setDialog] = useState(null); // { kind: 'create'|'edit'|'delete', user }
 
-  const users = useUsers({ q, role, active, page });
+  const users = useUsers({ q, role, state, page });
   const create = useCreateUser();
   const update = useUpdateUser();
-  const setPassword = useSetPassword();
+  const sendLink = useSendLink();
   const remove = useDeleteUser();
-  const grant = useUpdateUser();
 
   // Dialogs mount on open, so Mantine cannot return focus itself: put it back on the control that
   // opened the dialog (the row's actions menu, or "New user"), or on "New user" when that row is gone
@@ -102,20 +102,41 @@ export function UsersPage() {
   const trigger = useRef(null);
   const createButton = useRef(null);
   const rowMenu = useRef(null);
+  const title = useRef(null);
   const open = (kind, user) => {
-    for (const mutation of [create, update, setPassword, remove]) mutation.reset();
+    for (const mutation of [create, update, remove]) mutation.reset();
     trigger.current = kind === 'create' ? createButton.current : rowMenu.current;
     setDialog({ kind, user });
   };
+  const focusTitle = useCallback(() => title.current.focus(), []);
   const close = () => {
     const target = trigger.current;
     setDialog(null);
     setTimeout(() => (target?.isConnected ? target : createButton.current)?.focus());
   };
-  const done = (message) => () => {
-    notifications.show({ color: 'teal', message });
+  const done = (notice) => {
+    notifications.show(notice);
     close();
   };
+  const onCreate = (body) =>
+    create.mutate(body, {
+      onSuccess: (saved) => done(savedMessage(t, saved, t('users.create.done'))),
+    });
+  const onUpdate = (changes) =>
+    update.mutate(
+      { id: dialog.user.id, ...changes },
+      { onSuccess: (saved) => done(savedMessage(t, saved, t('users.edit.saved'))) },
+    );
+  const onDelete = ({ id, email }) =>
+    remove.mutate(id, {
+      onSuccess: () => done({ color: 'teal', message: t('users.delete.done', { email }) }),
+    });
+  const onSendLink = ({ id, email }) =>
+    sendLink.mutate(id, {
+      onSuccess: () =>
+        notifications.show({ color: 'teal', message: t('users.link.sent', { email }) }),
+      onError: (error) => notifications.show({ color: 'red', message: errorText(t, error) }),
+    });
 
   const filters = (change) => (value) => {
     change(value);
@@ -128,7 +149,9 @@ export function UsersPage() {
   return (
     <Stack gap="lg">
       <Group justify="space-between" align="flex-end">
-        <Title order={1}>{t('users.title')}</Title>
+        <Title order={1} tabIndex={-1} ref={title} style={{ outline: 'none' }}>
+          {t('users.title')}
+        </Title>
         <Button
           ref={createButton}
           leftSection={<Plus size={16} aria-hidden />}
@@ -140,6 +163,8 @@ export function UsersPage() {
       <Anchor component={Link} to="/settings">
         {t('users.backToSettings')}
       </Anchor>
+
+      <WaitingUsers onSettled={focusTitle} />
 
       <Group gap="xs" wrap="nowrap">
         <TextInput
@@ -153,15 +178,8 @@ export function UsersPage() {
           }}
           className={classes.search}
         />
-        <Filters
-          role={role}
-          active={active}
-          onRole={filters(setRole)}
-          onActive={filters(setActive)}
-        />
+        <Filters role={role} state={state} onRole={filters(setRole)} onState={filters(setState)} />
       </Group>
-
-      <ErrorAlert error={grant.error} />
 
       {data && data.items.length === 0 ? (
         <Text c="dimmed">{t('users.empty')}</Text>
@@ -184,36 +202,18 @@ export function UsersPage() {
                   <Text size="sm" c="dimmed">
                     {user.email}
                   </Text>
+                  <Text size="sm" c="dimmed">
+                    {t(`users.method.${user.auth_method}`)}
+                  </Text>
                 </Table.Td>
                 <Table.Td>
                   <Group gap="xs" className={classes.badges}>
-                    {user.role === 'none' ? (
-                      <>
-                        <Badge variant="light" color="red">
-                          {t('roles.none')}
-                        </Badge>
-                        <Button
-                          size="compact-sm"
-                          variant="light"
-                          loading={grant.isPending && grant.variables?.id === user.id}
-                          onClick={() =>
-                            grant.mutate(
-                              { id: user.id, role: 'user' },
-                              { onSuccess: done(t('users.granted', { email: user.email })) },
-                            )
-                          }
-                        >
-                          {t('users.grant')}
-                        </Button>
-                      </>
-                    ) : (
-                      <Badge variant="light" color={user.role === 'admin' ? 'slate' : 'gray'}>
-                        {t(`roles.${user.role}`)}
-                      </Badge>
-                    )}
-                    {!user.is_active && (
+                    <Badge variant="light" color={user.role === 'admin' ? 'slate' : 'gray'}>
+                      {t(`roles.${user.role}`)}
+                    </Badge>
+                    {user.state !== 'active' && (
                       <Badge variant="outline" color="gray">
-                        {t('users.inactiveState')}
+                        {t(`users.state.${user.state}`)}
                       </Badge>
                     )}
                   </Group>
@@ -237,19 +237,20 @@ export function UsersPage() {
                       >
                         {t('users.edit.title')}
                       </Menu.Item>
-                      {/* Your own account is managed from the profile; setting your password here
-                          would close all your sessions. */}
+                      {/* Your own account is managed from the profile. */}
                       {user.id !== me.id && (
                         <>
-                          <Menu.Item
-                            leftSection={<KeyRound size={16} aria-hidden />}
-                            onClick={() => open('password', user)}
-                          >
-                            {t('users.password.title')}
-                          </Menu.Item>
+                          {user.auth_method === 'password' && user.state !== 'deactivated' && (
+                            <Menu.Item
+                              leftSection={<Mail size={16} aria-hidden />}
+                              onClick={() => onSendLink(user)}
+                            >
+                              {t('users.link.send')}
+                            </Menu.Item>
+                          )}
                           <Menu.Divider />
                           <Menu.Item
-                            color="red"
+                            color="var(--mantine-color-error)"
                             leftSection={<Trash2 size={16} aria-hidden />}
                             onClick={() => open('delete', user)}
                           >
@@ -277,50 +278,18 @@ export function UsersPage() {
       )}
 
       {dialog?.kind === 'create' && (
-        <UserFormDialog
-          opened
-          mutation={{
-            ...create,
-            mutate: (body) => create.mutate(body, { onSuccess: done(t('users.create.done')) }),
-          }}
-          onClose={close}
-        />
+        <UserFormDialog mutation={create} onSave={onCreate} onClose={close} />
       )}
       {dialog?.kind === 'edit' && (
-        <UserFormDialog
-          opened
-          user={dialog.user}
-          mutation={{
-            ...update,
-            mutate: (body, options) =>
-              update.mutate(body, { ...options, onSuccess: done(t('users.edit.saved')) }),
-          }}
-          onClose={close}
-        />
-      )}
-      {dialog?.kind === 'password' && (
-        <SetPasswordDialog
-          opened
-          user={dialog.user}
-          mutation={{
-            ...setPassword,
-            mutate: (body) =>
-              setPassword.mutate(body, { onSuccess: done(t('users.password.saved')) }),
-          }}
-          onClose={close}
-        />
+        <UserFormDialog user={dialog.user} mutation={update} onSave={onUpdate} onClose={close} />
       )}
       {dialog?.kind === 'delete' && (
-        <DeleteDialog
-          opened
-          user={dialog.user}
-          mutation={{
-            ...remove,
-            mutate: (id) =>
-              remove.mutate(id, {
-                onSuccess: done(t('users.delete.done', { email: dialog.user.email })),
-              }),
-          }}
+        <ConfirmDialog
+          title={t('users.delete.title')}
+          message={t('users.delete.confirm', { email: dialog.user.email })}
+          confirm={t('users.delete.submit')}
+          mutation={remove}
+          onConfirm={() => onDelete(dialog.user)}
           onClose={close}
         />
       )}

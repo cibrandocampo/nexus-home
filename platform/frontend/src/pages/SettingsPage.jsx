@@ -1,6 +1,6 @@
 import { Button, Loader, Paper, Stack, Text, Title } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { ChevronDown, ChevronRight, ChevronUp, CircleAlert, Users } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronUp, CircleAlert, KeyRound, Users } from 'lucide-react';
 import { lazy, Suspense, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -11,6 +11,7 @@ import { DeviceErrorAlert } from '../devices/DeviceErrorAlert';
 import { formatAgo, formatDateTime } from '../devices/format';
 import { Section } from '../devices/Section';
 import { useSystemStatus } from '../system/systemApi';
+import { useWaitingUsers } from './admin/usersApi';
 import classes from './SettingsPage.module.css';
 
 // Admins only: users never download it.
@@ -112,32 +113,62 @@ function Status({ status }) {
   );
 }
 
-function UsersEntry() {
-  const { t } = useTranslation();
+// A way to a page of its own, for administrators. `mark`: what waits for them there.
+function Entry({ to, icon: Icon, title, text, mark }) {
+  const id = useId();
   return (
     <Paper
       component={Link}
-      to="/settings/users"
+      to={to}
       withBorder
       p="md"
       radius="md"
-      className={classes.users}
-      aria-label={t('users.title')}
-      aria-describedby="settings-users-text"
+      className={classes.entry}
+      aria-label={title}
+      aria-describedby={id}
     >
-      <Users size={20} aria-hidden />
-      <div className={classes.usersText}>
-        <Text fw={650}>{t('users.title')}</Text>
-        <Text size="sm" c="dimmed" id="settings-users-text">
-          {t('settings.usersText')}
+      <Icon size={20} aria-hidden />
+      <div className={classes.entryText} id={id}>
+        <Text fw={650} aria-hidden>
+          {title}
         </Text>
+        <Text size="sm" c="dimmed">
+          {text}
+        </Text>
+        {mark && (
+          <Text size="sm" fw={600} c="var(--mantine-color-error)">
+            {mark}
+          </Text>
+        )}
       </div>
       <ChevronRight size={18} aria-hidden />
     </Paper>
   );
 }
 
-// The platform's settings: its status for everyone and, for admins, its users above and the services below.
+function AdminEntries() {
+  const { t } = useTranslation();
+  const waiting = useWaitingUsers().data?.total;
+  return (
+    <>
+      <Entry
+        to="/settings/users"
+        icon={Users}
+        title={t('users.title')}
+        text={t('settings.usersText')}
+        mark={waiting ? t('users.waiting.count', { count: waiting }) : null}
+      />
+      <Entry
+        to="/settings/access"
+        icon={KeyRound}
+        title={t('access.title')}
+        text={t('settings.accessText')}
+      />
+    </>
+  );
+}
+
+// The platform's settings: its status for everyone and, for admins, its users and the ways to sign in above, and the services below.
 export function SettingsPage() {
   const { t } = useTranslation();
   const admin = useAuth().user.role === 'admin';
@@ -146,7 +177,7 @@ export function SettingsPage() {
   return (
     <Stack gap="lg">
       <Title order={1}>{t('settings.title')}</Title>
-      {admin && <UsersEntry />}
+      {admin && <AdminEntries />}
       {data ? (
         <Status status={data} />
       ) : error && !isConnectionProblem(error) ? (

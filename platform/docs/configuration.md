@@ -3,7 +3,7 @@
 The app is configured through environment variables, read from `.env` (copy `.env.example`: what a deployment
 must set comes first; tuning variables are commented out with their defaults). Both the
 production stack (`docker-compose.yml`) and the development stack (`dev/docker-compose.yml`) use it; the
-development stack overrides a few values itself (database URL, Mailpit, `SITE_URL`, sign-up on, rate
+development stack overrides a few values itself (database URL, Mailpit, `SITE_URL`, rate
 limits off).
 
 ## Deploying
@@ -13,7 +13,8 @@ limits off).
 2. Fill in `.env`: at least `POSTGRES_PASSWORD`, `SECRET_KEY`, `DEVICE_TOKEN_KEY`, `SITE_URL`,
    `ADMIN_EMAIL` and `ADMIN_PASSWORD`. The mail server is set later, in Settings → Services → Email.
 3. Start it: `docker compose up -d` (or create the project in Container Manager). The app migrates the
-   database on start and creates the first administrator from `ADMIN_EMAIL`.
+   database on start and creates the first administrator from `ADMIN_EMAIL`, who chooses their own
+   password the first time they sign in.
 4. Point the reverse proxy at `APP_PORT` (see [HTTPS](#https-behind-a-reverse-proxy)).
 
 Updating: change `DOCKER_NEXUS_VERSION` if needed, then `docker compose pull && docker compose up -d`.
@@ -74,15 +75,35 @@ saving. The password is stored encrypted, is never shown again and only goes to 
 set it until 1.3, are only a seed now: read when the app starts and the database has no email settings yet (an upgrade,
 a scripted installation, the development and end-to-end stacks).
 
-### Login
+### Signing in
+
+What each way to sign in allows is not a variable: an administrator sets it in **Settings → Ways to sign in**.
+
+| Way | It can be |
+|---|---|
+| Code by email | Off · Sign in (the default) · Register, and an administrator approves · Register and enter at once |
+| Password | Off · Sign in (the default). An administrator creates these accounts; each person chooses their password from an emailed link, valid for 3 days |
+
+At least one administrator able to sign in must always remain: a change that would leave none is refused. If they still
+cannot get in (a forgotten password, a mail server that fails), from the server:
+
+```sh
+docker compose exec app python -m app.users.restore_access <email>
+```
+
+It turns signing in with a password on, moves that administrator to a password (giving their access back if it was withdrawn), closes their open sessions and prints a
+link to choose it. Open it on the platform's address.
+
+**What needs the mail server**: the codes to sign in, creating an account with a password or moving one to it, a forgotten
+password, and changing the door PIN of an account that uses codes. Without it only people who already have a password get in. The links
+also need `SITE_URL` to be the real address.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `ALLOW_SELF_SIGNUP` | `false` | Anyone can create an account with their email; it starts without permissions until an admin grants access. |
 | `OTP_MINUTES` | `10` | Validity of an email code. |
 | `OTP_MAX_ATTEMPTS` | `5` | Wrong codes before a code is spent. |
 | `LOCKOUT_ATTEMPTS`, `LOCKOUT_MINUTES` | `5`, `15` | Wrong passwords within the window that lock password login for the account. |
-| `UNVERIFIED_SIGNUP_DAYS` | `7` | Sign-ups never confirmed with a code are deleted after this. |
+| `UNVERIFIED_SIGNUP_DAYS` | `7` | Registrations whose code was never entered are deleted after this. |
 | `BLOCK_DISPOSABLE_EMAIL` | `true` | Refuse sign-ups from disposable email domains. |
 | `DISPOSABLE_EMAIL_EXTRA_DOMAINS` | empty | Comma-separated domains to block as well. |
 | `DISPOSABLE_EMAIL_ALLOW_DOMAINS` | empty | Comma-separated domains to allow although listed. |
@@ -98,8 +119,8 @@ a scripted installation, the development and end-to-end stacks).
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `ADMIN_EMAIL` | empty | With `ADMIN_PASSWORD`, created as a password administrator at start-up when no admin exists. An existing user with this email is never changed. |
-| `ADMIN_PASSWORD` | empty | Its first password; it must follow the password rules (10+ characters, not only digits, not the email) or the app refuses to start. Change it after the first login. Both empty: no administrator is created. |
+| `ADMIN_EMAIL` | empty | With `ADMIN_PASSWORD`, the administrator created at start-up when no admin exists. An existing user with this email is never changed. |
+| `ADMIN_PASSWORD` | empty | Only opens the first setup, where the administrator chooses their own password; not used afterwards. It must follow the password rules (10+ characters, not only digits, not the email) or the app refuses to start. Both empty: no administrator is created. |
 
 ### Devices
 

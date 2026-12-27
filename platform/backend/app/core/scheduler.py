@@ -15,7 +15,7 @@ from app.core import ratelimit
 from app.core.config import get_settings
 from app.core.db import get_sessionmaker
 from app.devices.models import DeviceBoot, DeviceEvent
-from app.users.models import AuthMethod, Role, User
+from app.users.models import AuthMethod, User
 
 log = logging.getLogger(__name__)
 
@@ -36,10 +36,10 @@ def _skip_locked(model, *conditions):
 
 
 async def cleanup(db: AsyncSession) -> None:
-    """Delete sign-ups never confirmed with a code after `unverified_signup_days` (only those an
-    admin has not given a role), expired login codes, old failed logins and refresh tokens expired
-    more than 7 days ago, device events older than `event_retention_days` and the boots they leave
-    empty; forget rate-limit keys with no recent hits.
+    """Delete registrations never confirmed with a code after `unverified_signup_days`, expired
+    login codes, old failed logins and refresh tokens expired more than 7 days ago, device events
+    older than `event_retention_days` and the boots they leave empty; forget rate-limit keys with no
+    recent hits.
 
     One statement per transaction, users first, locked rows skipped (see `_skip_locked`), and a
     short lock timeout on whatever a statement still has to wait for: the clean-up never waits
@@ -50,11 +50,10 @@ async def cleanup(db: AsyncSession) -> None:
     statements = (
         _skip_locked(
             User,
-            User.role == Role.none,  # an admin who gave a role vouched for the account
-            User.email_verified_at.is_(None),
-            User.last_login_at.is_(None),
+            User.signup_pending.is_(True),
+            User.is_active.is_(False),
+            # Not an account with a password that an admin made and waits for its owner.
             User.auth_method == AuthMethod.otp,
-            User.is_active.is_(True),  # a pending sign-up an admin disabled stays blocked
             User.created_at < now - timedelta(days=settings.unverified_signup_days),
         ),
         _skip_locked(LoginCode, LoginCode.expires_at < now),

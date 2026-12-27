@@ -106,3 +106,22 @@
     outline-offset: -4px;
   }
 }
+
+.icon {
+  position: relative;
+  display: flex;
+}
+
+/* Somebody waits to be let in. The ring keeps the dot apart from the icon and from the tile. */
+.icon[data-mark]::after {
+  content: '';
+  position: absolute;
+  inset-block-start: -2px;
+  inset-inline-end: -4px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--app-color-surface);
+  border-radius: 50%;
+  background: var(--mantine-color-error);
+  box-sizing: content-box;
+}

@@ -70,7 +70,7 @@ platform/.env(.example)       shared settings (.env is git-ignored); platform/do
 ```
 
 First time: `make init` (copies `.env.example` to `.env`, starts the dev stack). Sign in at
-http://localhost:15173 with `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `.env`; codes arrive in Mailpit at
+http://localhost:15173 with `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `.env` (the first time it asks for a password of your own); codes arrive in Mailpit at
 http://localhost:18025.
 
 | Service | Port | Notes |
@@ -111,7 +111,9 @@ regenerated with `node:26-alpine npm install --package-lock-only`. Database shel
 `docker compose --env-file .env -f dev/docker-compose.yml exec db psql -U app -d app`.
 
 The end-to-end Playwright image copies the specs: rebuild it (`docker compose -f e2e/docker-compose.yml
-build`, which `make e2e` does) after changing them.
+build`, which `make e2e` does) after changing them. Its network is `172.31.250.0/24`: on a machine where it is taken,
+`E2E_NET=10.77.2 make e2e`. The first administrator chooses their password in `global-setup.js`, and the other accounts from their
+email in Mailpit (`activate` in `tests/helpers.js`).
 
 ## CI
 

@@ -14,7 +14,7 @@ test('an administrator creates a user', async ({ page }) => {
   const row = await openUser(page, email);
   await expect(row).toContainText('Brais Otero');
   await expect(row).toContainText('User');
-  await expect(row).not.toContainText('Disabled');
+  await expect(row).not.toContainText('Deactivated');
 });
 
 test('a deactivated user can no longer sign in', async ({ page, browser }) => {
@@ -26,20 +26,18 @@ test('a deactivated user can no longer sign in', async ({ page, browser }) => {
   await page.getByRole('menuitem', { name: 'Edit user' }).click();
   const dialog = page.getByRole('dialog', { name: 'Edit user' });
   // Toggled from the keyboard: Mantine's switch input is visually hidden under its track.
-  const active = dialog.getByRole('switch', { name: 'Active (can sign in)' });
+  const active = dialog.getByRole('switch', { name: 'Access to the platform' });
   await active.focus();
   await page.keyboard.press('Space');
   await expect(active).not.toBeChecked();
   await dialog.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByText('Changes saved.')).toBeVisible();
-  await expect(row).toContainText('Disabled');
+  await expect(row).toContainText('Deactivated');
 
   const visitor = await browser.newContext();
   const visitorPage = await visitor.newPage();
   await startLogin(visitorPage, email);
-  await expect(visitorPage.getByRole('alert')).toHaveText(
-    'This account is disabled. Contact an administrator.',
-  );
+  await expect(visitorPage.getByRole('alert')).toHaveText('There is no account with this email.');
   await visitor.close();
 });
 
@@ -54,6 +52,6 @@ test('the last administrator cannot stop being one', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Save changes' }).click();
 
   await expect(dialog.getByRole('alert')).toHaveText(
-    'At least one active administrator must remain.',
+    'At least one administrator able to sign in must remain.',
   );
 });

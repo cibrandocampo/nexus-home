@@ -49,27 +49,26 @@ services:
       DEVICE_TOKEN_KEY: tvvrxZOGUWmbvodmRntVIw1lQGK5i34S3nmOK2zrv6U=
       COOKIE_SECURE: "false"
       SITE_URL: http://server:8000
-      ALLOW_SELF_SIGNUP: "true"
       RATE_LIMIT_ENABLED: "false"
       EMAIL_FROM: E2E App <no-reply@example.com>
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
       SMTP_TLS: none
       # Devices: the scan covers the simulators' fixed addresses; a fast poll keeps the specs short.
-      SCAN_RANGES: 172.31.250.0/28
+      SCAN_RANGES: ${E2E_NET:-172.31.250}.0/28
       SCAN_TIMEOUT_S: "1"
       POLL_INTERVAL_S: "1"
       LOG_READ_EVERY_S: "5"
       # The boards download updates from and push their state to the server at its fixed address
       # (a board cannot resolve names); HEARTBEAT_S at its lower bound keeps the offline specs short.
-      DEVICE_BASE_URL: http://172.31.250.20:8000
+      DEVICE_BASE_URL: http://${E2E_NET:-172.31.250}.20:8000
       HEARTBEAT_S: "10"
     read_only: true
     tmpfs:
       - /tmp
     networks:
       default:
-        ipv4_address: 172.31.250.20  # outside SCAN_RANGES and the ip_range below
+        ipv4_address: ${E2E_NET:-172.31.250}.20  # outside SCAN_RANGES and the ip_range below
     depends_on:
       db:
         condition: service_healthy
@@ -88,7 +87,7 @@ services:
       SIM_FLASH_S: "3"
     networks:
       default:
-        ipv4_address: 172.31.250.10
+        ipv4_address: ${E2E_NET:-172.31.250}.10
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost/api/v1/health')"]
       interval: 2s
@@ -105,7 +104,7 @@ services:
       SIM_FLASH_S: "3"
     networks:
       default:
-        ipv4_address: 172.31.250.11
+        ipv4_address: ${E2E_NET:-172.31.250}.11
 
   playwright:
     build:
@@ -115,6 +114,7 @@ services:
       SIM_URL: http://sim-garage
       SIM_NEW_URL: http://sim-garage-new
       SIM_TOKEN: e2e-sim-token
+      SCAN_RANGES: ${E2E_NET:-172.31.250}.0/28
       BASE_URL: http://server:8000
       MAILPIT_URL: http://mailpit:8025
       CI: ${CI:-}
@@ -135,9 +135,10 @@ services:
 # A fixed subnet: the simulators get known addresses inside SCAN_RANGES (172.31.250.0/28), the server
 # a fixed one above it (172.31.250.20, for DEVICE_BASE_URL), and the other services take theirs from
 # the upper half (ip_range); neither is scanned.
+# On a machine where those addresses are taken: `E2E_NET=10.77.2 make e2e`.
 networks:
   default:
     ipam:
       config:
-        - subnet: 172.31.250.0/24
-          ip_range: 172.31.250.128/25
+        - subnet: ${E2E_NET:-172.31.250}.0/24
+          ip_range: ${E2E_NET:-172.31.250}.128/25

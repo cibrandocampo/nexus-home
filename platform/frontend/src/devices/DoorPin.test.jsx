@@ -323,10 +323,4 @@ describe('the PIN in the profile', () => {
     await press(within(await screen.findByRole('dialog')), 'Cancel');
     await closed();
   });
-
-  it('is not there for an account waiting for access', async () => {
-    profile({ role: 'none' });
-    await screen.findByRole('heading', { name: 'Preferences' });
-    expect(screen.queryByText('PIN to open the door')).not.toBeInTheDocument();
-  });
 });

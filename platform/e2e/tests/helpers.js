@@ -1,8 +1,11 @@
-import { expect } from '@playwright/test';
+import { expect, request } from '@playwright/test';
 
+// The one of ADMIN_PASSWORD: it only opens the first setup (global-setup.js), where the administrator
+// chooses theirs.
+export const FIRST_PASSWORD = process.env.ADMIN_PASSWORD ?? 'e2e-admin-password-1';
 export const ADMIN = {
   email: process.env.ADMIN_EMAIL ?? 'admin@example.com',
-  password: process.env.ADMIN_PASSWORD ?? 'e2e-admin-password-1',
+  password: 'e2e-chosen-password-1',
 };
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://localhost:8025';
 
@@ -53,6 +56,49 @@ export async function mailTo(request, email, seen) {
   return mail;
 }
 
+// The next link to choose a password sent to `email`.
+export async function linkTo(request, email, seen = new Set()) {
+  const { ID } = await mailTo(request, email, seen);
+  const { Text } = await (await request.get(`${MAILPIT}/api/v1/message/${ID}`)).json();
+  return Text.match(/https?:\/\/\S+\/activate#\S+/)[0];
+}
+
+export async function fillNewPassword(page, password) {
+  await page.getByRole('textbox', { name: 'New password', exact: true }).fill(password);
+  await page.getByRole('textbox', { name: 'Repeat the new password' }).fill(password);
+}
+
+// Opens a link to choose a password and sends one: the person is in, or is told why not.
+export async function choosePassword(page, link, password) {
+  await page.goto(link);
+  await fillNewPassword(page, password);
+  await page.getByRole('button', { name: 'Save and sign in' }).click();
+}
+
+// The person of `email` chooses their password from the email, in a browser of their own.
+export async function activate(browser, email, password, seen) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await choosePassword(page, await linkTo(page.request, email, seen), password);
+  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
+  await context.close();
+}
+
+// What each way to sign in allows, changed by the administrator: { otp, password } levels. In a
+// context of its own: `page.request` would leave the administrator signed in on the page.
+export async function setAccess(levels) {
+  const context = await request.newContext({ baseURL: process.env.BASE_URL });
+  const { access_token: token } = await (
+    await context.post('/api/auth/login/verify', { data: ADMIN })
+  ).json();
+  const response = await context.patch('/api/settings/access', {
+    data: levels,
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  expect(response.status(), 'the ways to sign in').toBe(200);
+  await context.dispose();
+}
+
 export async function startLogin(page, email) {
   await page.goto('/login');
   await page.getByLabel('Email').fill(email);
@@ -84,14 +130,20 @@ export async function loginAsAdmin(page) {
   await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
 }
 
-// A new account through self sign-up, named, left waiting for access.
-export async function signUp(page, email, { first = 'Ana', last = 'Pérez' } = {}) {
+// A person registers and waits for approval. Needs registration on (setAccess); whoever is left
+// waiting changes the name of the administrators' Settings tab: approve or reject them.
+export async function signUp(page, email) {
   await loginWithCode(page, email);
+  await expect(page.getByRole('heading', { name: 'Waiting for approval' })).toBeVisible();
+}
+
+// The first time in, an account without a name gives it.
+export async function giveName(page, { first = 'Ana', last = 'Pérez' } = {}) {
   await expect(page.getByRole('heading', { name: 'Welcome!' })).toBeVisible();
   await page.getByLabel('First name').fill(first);
   await page.getByLabel('Last name').fill(last);
   await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(page.getByRole('heading', { name: 'Waiting for access' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
 }
 
 export async function logout(page) {
@@ -109,7 +161,8 @@ export async function openUser(page, email) {
   return row;
 }
 
-// Creates an account from the admin's users page (the page must be signed in as an admin).
+// Creates an account from the admin's users page (the page must be signed in as an admin). With
+// `password`, its person has chosen it already.
 export async function createUser(
   page,
   { email, first = 'Uxía', last = 'Pérez', role, method, password },
@@ -128,16 +181,29 @@ export async function createUser(
     await dialog.getByRole('combobox', { name: 'Sign-in method' }).click();
     await page.getByRole('option', { name: method, exact: true }).click();
   }
-  if (password)
-    await dialog.getByRole('textbox', { name: 'New password', exact: true }).fill(password);
   await dialog.getByRole('button', { name: 'Create user' }).click();
-  await expect(page.getByText('User created.')).toBeVisible();
+  if (method !== 'Password') {
+    await expect(page.getByText('User created.')).toBeVisible();
+    return;
+  }
+  await expect(
+    page.getByText(`Saved. ${email} will get a link to choose a password.`),
+  ).toBeVisible();
+  if (password) await activate(page.context().browser(), email, password);
 }
 
-export async function grantAccess(page, email) {
-  const row = await openUser(page, email);
-  await row.getByRole('button', { name: 'Grant access' }).click();
-  await expect(page.getByText(`${email} now has access.`)).toBeVisible();
+// What the administrator answers to a person who waits (`page` signed in as an admin).
+export async function approve(page, email) {
+  await page.goto('/settings/users');
+  await page.getByRole('button', { name: `Approve ${email}` }).click();
+  await expect(page.getByText(`${email} can sign in now.`)).toBeVisible();
+}
+
+export async function reject(page, email) {
+  await page.goto('/settings/users');
+  await page.getByRole('button', { name: `Reject ${email}` }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Reject' }).click();
+  await expect(page.getByText(`Request from ${email} rejected.`)).toBeVisible();
 }
 
 // In the dialog that opens a door: types `pin`, creating it first when the account has none.

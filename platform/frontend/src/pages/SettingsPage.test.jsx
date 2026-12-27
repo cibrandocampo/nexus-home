@@ -1,11 +1,19 @@
-import { screen, within } from '@testing-library/react';
+import { screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppRoutes } from '../App';
 import { renderWithProviders } from '../test/render';
-import { apiError, makeUser, server, slowHealth, systemStatus, withSession } from '../test/server';
+import {
+  apiError,
+  makeUser,
+  server,
+  slowHealth,
+  systemStatus,
+  withSession,
+  userPage,
+} from '../test/server';
 import { ever } from '../test/watch';
 
 // The rows on show of the status, as [term, value].
@@ -85,15 +93,16 @@ describe('settings page', () => {
       ],
     ]);
     const users = screen.getByRole('link', { name: 'Users' });
-    expect(users).toHaveAccessibleDescription('Who can sign in, and what each account may do.');
+    expect(users).toHaveAccessibleDescription(/Who can sign in, and what each account may do.$/);
+    expect(screen.getByRole('link', { name: 'Ways to sign in' })).toHaveAttribute(
+      'href',
+      '/settings/access',
+    );
     // Users, then the status, then the services.
     const status = screen.getByRole('region', { name: 'Platform status' });
     expect(users.compareDocumentPosition(status)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(status.compareDocumentPosition(section)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 
-    server.use(
-      http.get('/api/users', () => HttpResponse.json({ items: [], total: 0, page: 1, size: 20 })),
-    );
     await userEvent.click(users);
     expect(await screen.findByRole('heading', { name: 'Users', level: 1 })).toBeInTheDocument();
     expect(router.location.pathname).toBe('/settings/users');
@@ -189,21 +198,27 @@ describe('settings page', () => {
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(asked).toBe(1);
   });
+});
 
-  it('keeps accounts without a role out', async () => {
-    show(makeUser({ role: 'none' }));
+describe('people waiting for approval', () => {
+  it('says how many there are on the way to the users', async () => {
+    server.use(
+      withSession(makeUser({ role: 'admin' })),
+      http.get('/api/users', () => HttpResponse.json(userPage([makeUser({ state: 'waiting' })]))),
+    );
+    renderWithProviders(<AppRoutes />, { route: '/settings' });
 
-    expect(await screen.findByRole('heading', { name: 'Waiting for access' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Platform status' })).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: 'Users' })).toHaveAccessibleDescription(
+        /1 person is waiting for approval$/,
+      ),
+    );
   });
 });
 
 describe('users page', () => {
   it('leads back to the settings', async () => {
-    server.use(
-      withSession(makeUser({ role: 'admin' })),
-      http.get('/api/users', () => HttpResponse.json({ items: [], total: 0, page: 1, size: 20 })),
-    );
+    server.use(withSession(makeUser({ role: 'admin' })));
     const { router } = renderWithProviders(<AppRoutes />, { route: '/settings/users' });
 
     await userEvent.click(await screen.findByRole('link', { name: 'Back to settings' }));

@@ -15,7 +15,6 @@ os.environ["SMTP_HOST"] = ""
 os.environ["SCAN_RANGES"] = ""
 os.environ["DEVICE_BASE_URL"] = ""
 os.environ["RATE_LIMIT_ENABLED"] = "false"  # enabled explicitly by the rate-limit tests
-os.environ["ALLOW_SELF_SIGNUP"] = "false"
 os.environ["COOKIE_SECURE"] = "false"  # the test client talks plain http
 
 from collections.abc import AsyncIterator
@@ -27,10 +26,12 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.db import Base, get_engine, get_sessionmaker
 from app.core.security import hash_password
 from app.main import create_app
-from app.users.models import AuthMethod, Role, User
+from app.users import password_link, service
+from app.users.models import AuthMethod, Level, Role, SignInMethod, User
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -125,6 +126,18 @@ def make_user(db):
 
 
 @pytest.fixture
+def allow(db):
+    """Set what sign-in methods allow: `await allow(otp="signup")`."""
+
+    async def put(**levels: str) -> None:
+        for method, level in levels.items():
+            await db.merge(SignInMethod(method=method, level=Level(level)))
+        await db.commit()
+
+    return put
+
+
+@pytest.fixture
 def network(db):
     """Set the networks to scan or the address for the boards, as imported ones (revision 0)."""
     from app.devices.models import DeviceNetwork
@@ -170,3 +183,20 @@ def no_github(monkeypatch):
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
+
+
+@pytest.fixture
+def no_mail(app, monkeypatch):
+    """A platform without a mail server."""
+    monkeypatch.setattr(get_settings(), "email_backend", "smtp")
+
+
+@pytest.fixture
+def broken_mail(monkeypatch):
+    """A mail server that is set up and does not answer."""
+
+    async def fail(*args, **kwargs):
+        raise OSError("down")
+
+    monkeypatch.setattr(password_link, "send_email", fail)
+    monkeypatch.setattr(service, "send_email", fail)

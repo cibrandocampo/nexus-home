@@ -2,10 +2,10 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, EmailStr
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-from app.core.types import Name, OptionalName, Secret, TimeZone
-from app.users.models import AuthMethod, Language, PinState, Role, Theme
+from app.core.types import Name, OptionalName, TimeZone
+from app.users.models import AccountState, AuthMethod, Language, PinState, Role, Theme
 
 
 class UserOut(BaseModel):
@@ -21,6 +21,9 @@ class UserOut(BaseModel):
     theme: Theme
     timezone: str
     is_active: bool
+    state: AccountState
+    # Since when it waits for an administrator; null for the rest.
+    requested_at: datetime | None = Field(validation_alias="approval_requested_at")
     created_at: datetime
     last_login_at: datetime | None
 
@@ -30,6 +33,12 @@ class OwnUserOut(UserOut):
     the PIN's state of the others."""
 
     pin: PinState
+
+
+class UserSaved(UserOut):
+    """`link_sent`: whether the link to set the password was sent; null when none was due."""
+
+    link_sent: bool | None = None
 
 
 class ProfileUpdate(BaseModel):
@@ -50,7 +59,6 @@ class UserCreate(BaseModel):
     last_name: OptionalName = ""
     role: Role = Role.user
     auth_method: AuthMethod = AuthMethod.otp
-    password: Secret | None = None
     language: Language = Language.en
 
 
@@ -59,18 +67,13 @@ class UserUpdate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    email: EmailStr | None = None
     first_name: OptionalName | None = None
     last_name: OptionalName | None = None
     role: Role | None = None
     is_active: bool | None = None
     auth_method: AuthMethod | None = None
     language: Language | None = None
-
-
-class SetPassword(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    password: Secret
 
 
 class UserPage(BaseModel):

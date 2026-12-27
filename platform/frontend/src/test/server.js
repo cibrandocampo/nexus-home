@@ -23,6 +23,8 @@ export function makeUser(overrides = {}) {
     timezone: 'UTC',
     pin: 'set',
     is_active: true,
+    state: 'active',
+    requested_at: null,
     created_at: '2026-01-01T00:00:00Z',
     last_login_at: null,
     ...overrides,
@@ -93,16 +95,34 @@ export function networkSettings(overrides = {}) {
   };
 }
 
+// GET /api/auth/config: what the server allows before signing in.
+export function authConfig(overrides = {}) {
+  return { email_form: true, allow_self_signup: false, sso_name: null, ...overrides };
+}
+
+// GET /api/settings/access (admins).
+export function accessSettings(levels = {}, accounts = {}) {
+  return {
+    levels: { sso: 'off', otp: 'login', password: 'login', ...levels },
+    accounts: { sso: 0, otp: 1, password: 2, ...accounts },
+    sso_configured: false,
+  };
+}
+
+export const userPage = (items = [], total = items.length) => ({ items, total, page: 1, size: 20 });
+
 // Defaults: nobody is logged in and sign-up is closed. Tests override with server.use(...).
 export const server = setupServer(
   // The platform answers its health check: a failed request in a test asks it (api/connection.js).
   http.get('/api/health', () => HttpResponse.json({ status: 'ok' })),
   http.post('/api/auth/refresh', unauthorized),
-  http.get('/api/auth/config', () => HttpResponse.json({ allow_self_signup: false })),
+  http.get('/api/auth/config', () => HttpResponse.json(authConfig())),
   http.get('/api/devices', () => HttpResponse.json({ items: [], total: 0, page: 1, size: 100 })),
   // A device with nothing to update (pages show the firmware next to the version).
   http.get('/api/devices/:id/firmware', () => HttpResponse.json(noUpdate())),
   http.get('/api/system/status', () => HttpResponse.json(systemStatus())),
+  http.get('/api/settings/access', () => HttpResponse.json(accessSettings())),
+  http.get('/api/users', () => HttpResponse.json(userPage())),
   http.get('/api/settings/email', () => HttpResponse.json(emailSettings())),
   http.get('/api/settings/devices', () => HttpResponse.json(networkSettings())),
 );

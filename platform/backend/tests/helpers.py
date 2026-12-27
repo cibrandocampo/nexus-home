@@ -12,6 +12,11 @@ def last_code(to: str) -> str:
     return re.search(r"\b(\d{6})\b", messages[-1]["Subject"]).group(1)
 
 
+def link_token(message) -> str:
+    """The token of the link in an email that lets a person set their password."""
+    return re.search(r"/activate#(\S+)", message.get_payload()[0].get_content()).group(1)
+
+
 def auth(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
 

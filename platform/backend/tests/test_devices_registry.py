@@ -57,16 +57,6 @@ async def test_every_endpoint_requires_authentication(client, method, path):
     assert (await client.request(method, path, json={})).status_code == 401
 
 
-@pytest.mark.parametrize(("method", "path"), ENDPOINTS)
-async def test_accounts_without_a_role_are_forbidden(client, make_user, method, path):
-    user = await make_user("none@example.com", role=Role.none)
-    headers = auth(create_access_token(user.id, "none"))
-
-    response = await client.request(method, path, json={"host": HOST}, headers=headers)
-
-    assert response.status_code == 403
-
-
 @pytest.mark.parametrize(
     ("method", "path"), [("post", "/api/devices"), ("delete", "/api/devices/1")]
 )

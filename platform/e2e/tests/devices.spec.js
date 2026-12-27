@@ -8,6 +8,8 @@ import {
   loginWithPassword,
   logout,
   openWithPin,
+  reject,
+  setAccess,
   signUp,
   uniqueEmail,
 } from './helpers';
@@ -54,7 +56,9 @@ test('an administrator scans the network and adds both boards', async ({ page })
   await page.getByRole('link', { name: 'Add a device' }).click();
   await expect(page.getByRole('heading', { name: 'Devices', level: 1 })).toBeVisible();
 
-  await expect(page.getByLabel('Network ranges')).toHaveValue('172.31.250.0/28');
+  await expect(page.getByLabel('Network ranges')).toHaveValue(
+    process.env.SCAN_RANGES ?? '172.31.250.0/28',
+  );
   await page.getByRole('button', { name: 'Scan the network' }).click();
   await expect(page.getByText(/^2 devices found among 14 addresses/)).toBeVisible({
     timeout: 30_000,
@@ -235,15 +239,24 @@ test('only administrators reach the device administration', async ({ page, brows
   await expect(page.getByRole('region', { name: 'Stored on the device' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Restart' })).toHaveCount(0);
 
-  // An account without a role waits, also at the device pages.
+  // A person who waits for approval has no session: the device pages ask them to sign in.
+  const waiting = uniqueEmail('devices-waiting');
   const visitor = await browser.newContext();
   const visitorPage = await visitor.newPage();
-  await signUp(visitorPage, uniqueEmail('devices-none'));
-  await visitorPage.goto('/devices');
-  await expect(visitorPage.getByRole('heading', { name: 'Waiting for access' })).toBeVisible();
-  await visitorPage.goto('/');
-  await expect(visitorPage.getByRole('heading', { name: 'Waiting for access' })).toBeVisible();
-  await visitor.close();
+  await setAccess({ otp: 'signup' });
+  try {
+    await signUp(visitorPage, waiting);
+    for (const path of ['/devices', '/']) {
+      await visitorPage.goto(path);
+      await expect(visitorPage).toHaveURL(/\/login$/);
+    }
+    await visitorPage.goto('about:blank');
+    await loginAsAdmin(visitorPage);
+    await reject(visitorPage, waiting);
+  } finally {
+    await setAccess({ otp: 'login' });
+    await visitor.close();
+  }
 });
 
 // A newer release (its answer is made up: the stack has no releases): the dashboard's button leads to the

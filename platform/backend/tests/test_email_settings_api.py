@@ -442,5 +442,5 @@ async def test_every_subject_starts_with_the_prefix(
 
     assert response.status_code == 200
     message = smtp[0][0] if backend == "smtp" else sender.outbox[0]
-    welcome = f"{start}Welcome to {get_settings().app_name}: your code is "
-    assert re.fullmatch(re.escape(welcome) + "[0-9]{6}", message["Subject"])
+    subject = f" is your {get_settings().app_name} sign-in code"
+    assert re.fullmatch(re.escape(start) + "[0-9]{6}" + re.escape(subject), message["Subject"])

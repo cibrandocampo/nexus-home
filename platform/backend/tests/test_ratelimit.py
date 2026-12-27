@@ -64,8 +64,8 @@ async def test_login_start_is_limited_per_ip(client, limits_on, make_user):
     assert "retry-after" in response.headers
 
 
-async def test_codes_sent_to_one_address_are_limited(client, limits_on, monkeypatch):
-    monkeypatch.setattr(get_settings(), "allow_self_signup", True)
+async def test_codes_sent_to_one_address_are_limited(client, limits_on, allow):
+    await allow(otp="signup")
     for _ in range(3):
         assert (
             await client.post("/api/auth/login/start", json={"email": "new@example.com"})

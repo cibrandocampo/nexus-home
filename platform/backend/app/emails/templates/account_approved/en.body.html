@@ -1,0 +1,6 @@
+{% extends "_layout.html" %}
+{% block content %}
+<p>Hello{% if first_name %}, {{ first_name }}{% endif %},</p>
+<p>An administrator has approved your access to {{ app_name }}.</p>
+<p><a href="{{ site_url }}">Sign in with this email address</a>.</p>
+{% endblock %}

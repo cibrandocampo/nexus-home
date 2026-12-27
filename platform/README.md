@@ -5,13 +5,13 @@ state and history, sends commands, changes their settings and updates their firm
 integration comes later. Design and roadmap: [docs/plans/platform-middleware.md](../docs/plans/platform-middleware.md).
 
 It is a FastAPI + PostgreSQL API and a React app in one Docker image, with sign-in (emailed code or
-password), users and roles (`none` waits for access, `user` sees devices and sends commands, `admin`
-manages everything). It started from a template: see [TEMPLATE.md](TEMPLATE.md).
+password), users and roles (`user` sees devices and sends commands, `admin` manages everything). An
+administrator creates the accounts, or lets people register and approves them. It started from a template: see [TEMPLATE.md](TEMPLATE.md).
 
 ## What it does
 
 Five tabs in a bar at the bottom, the same for `user` and `admin`: **Overview**, **Devices**,
-**History**, **Profile** and **Settings** (an account without a role only waits for access).
+**History**, **Profile** and **Settings**.
 
 - **Overview**: every device with its door and light, quick actions (opening a door asks for your
   PIN; closing and stopping are confirmed first), online or offline; a card's header opens its device. "Refresh all" reads every board now.
@@ -25,7 +25,8 @@ Five tabs in a bar at the bottom, the same for `user` and `admin`: **Overview**,
   device, event and date.
 - **Settings**: the platform's status for everyone (version, running since, devices online, the last
   firmware check); admins also set the mail server, the networks to scan and the address the boards use for
-  the app, and manage the users (`/settings/users`).
+  the app, manage the users and approve the people who wait (`/settings/users`), and decide what each way to sign in
+  allows (`/settings/access`).
 - **Firmware** (role `admin`, `/devices/firmware`): releases from GitHub (`garage-v<version>`, checked
   every few hours) and uploaded builds (test versions, apart); a device's page installs one: the board
   downloads it from the platform, restarts and is followed to the end. Users see that
@@ -66,8 +67,8 @@ cd platform
 make init        # creates .env and starts the dev stack
 ```
 
-Then open http://localhost:15173 and sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `.env`. Emails
-land in Mailpit at http://localhost:18025. Two simulated garage boards run in the dev stack
+Then open http://localhost:15173 and sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `.env`: it asks for your name
+and a password of your own. Emails land in Mailpit at http://localhost:18025. Two simulated garage boards run in the dev stack
 (`simulator/`, see its README); add them from Devices with a scan of the compose network or by name
 (`sim-garage-a`, `sim-garage-b`, tokens in `.env`). `make help` lists every target (tests, linters,
 end-to-end suite, migrations, production image).

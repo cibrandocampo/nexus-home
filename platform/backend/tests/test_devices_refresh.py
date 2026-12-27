@@ -76,13 +76,8 @@ def state_reads(board) -> int:
 # ---- access ----
 
 
-async def test_refresh_needs_a_user_role(client, make_user, device, lan):
+async def test_refresh_needs_a_session(client, device, lan):
     assert (await refresh(client, {})).status_code == 401
-    none = await make_user("none@example.com", role=Role.none)
-
-    response = await refresh(client, auth(create_access_token(none.id, "none")))
-
-    assert response.status_code == 403
     assert state_reads(lan.boards[HOST]) == 0
 
 

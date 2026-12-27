@@ -18,8 +18,8 @@ Prettier. Plain JavaScript (JSX), named exports, one component per file.
 See the platform-architecture skill for the folders. Rules:
 
 - A route = a page in `pages/` (helpers only admins use stay in `pages/admin/`), registered in `App.jsx` behind the
-  right guard: `AnonymousOnly` (login), `RequireSession` (any signed-in account), `RequireRole min="user"`
-  or `"admin"`. Pages most users never open are `lazy()` (they get their own chunk).
+  right guard: `AnonymousOnly` (login), `RequireSession` (any signed-in account, which is at least a `user`),
+  `RequireRole min="admin"`. `/activate` (the link to choose a password) has none: it works with and without a session. Pages most users never open are `lazy()` (they get their own chunk).
 - Shared UI goes to `components/` only when a second page uses it. Page-specific helpers stay next to
   the page (`pages/admin/usersApi.js`, `UserDialogs.jsx`).
 - Styles: Mantine props and theme first; a CSS module (`Name.module.css`) next to the component for the
@@ -38,7 +38,11 @@ See the platform-architecture skill for the folders. Rules:
   (no toast) and stops its `refetchInterval` on error. Live pages refetch every 2 s while visible
   (`devices/devicesApi.js`: the platform polls the boards at that pace).
 - Session state only in `AuthContext` (`useAuth()`: `user`, `status`, `loginStart`, `loginVerify`,
-  `updateProfile`, `changePassword`, `logout`). No other global store.
+  `setUp`, `choosePassword`, `updateProfile`, `changePassword`, `logout`, `loggedOut`). No other global store. A session that
+  ends goes to `/login` and the guard remembers the page, except after a log out: whoever signs in next may be somebody
+  else. Without a session to begin with, a refused refresh moves nobody (`/activate` depends on it).
+- New passwords: `components/NewPasswordFields.jsx` (twice, `autocomplete="new-password"`, the rules under the label),
+  with `newPasswordRules.js` for the form.
 - Map API error `code`s to translated messages; unknown codes fall back to a generic message.
 - Connection problems (`api/connection.js`, `docs/plans/pwa.md`): a rejected fetch, a proxy 502/503/504, an
   app JSON 500/503 or a request pending over 5 s never decide anything: they ask the store to check
@@ -69,7 +73,7 @@ See the platform-architecture skill for the folders. Rules:
 
 - Keys by area (`login.*`, `profile.*`, `users.*`, `nav.*`, `common.*`, `errors.*`), the same keys in
   `en.json`, `es.json` and `gl.json` (a test checks parity). English is the reference.
-- Copy: sentence case, plain verbs, a button says what happens ("Save changes", "Grant access"), the
+- Copy: sentence case, plain verbs, a button says what happens ("Save changes", "Create user"), the
   toast echoes it ("Changes saved."). Galician and Spanish written natively, not word for word.
 - Language: the account's language after sign-in; before it, the last one used in this browser
   (`localStorage`), else the browser's, else English.
@@ -142,7 +146,7 @@ Minimal and professional, from nudge's palette; made with the `frontend-design` 
   (round picture placeholder; name with its pencil; email and account type; a key icon on the right,
   "Change password", only for password accounts) over its preferences. Preferences save at once and share one look: name over a full-width, large control, all the
   same height (`SegmentedControl` for short choices such as language and colour scheme, a searchable
-  `Select` for long lists such as the time zone). Lists keep the frequent action visible (search; "Grant access" on a waiting account) and fold the
+  `Select` for long lists such as the time zone). Lists keep the frequent action visible (search; Approve and Reject on the people waiting, listed first) and fold the
   rest: secondary filters in a "Filters (n)" popover, row actions in one "⋯" menu (destructive last, in
   red, after a divider). The settings page is a list of what matters: the
   status shows a few rows and the problems, "Show more" unfolds the rest; each service is a row (name, value, pencil) whose dialog
@@ -164,6 +168,7 @@ Minimal and professional, from nudge's palette; made with the `frontend-design` 
   for this palette and are not used. Do not use the `white` variant (primary text on white fails in dark mode).
 - `Avatar.Group` draws a page-coloured ring between overlapping avatars on purpose (a separator, not a
   boundary): contrast checks do not apply to it.
+- A red `Menu.Item` takes `color="var(--mantine-color-error)"`: with `color="red"` Mantine fixes shade 6, too dark in dark mode.
 - Shade rule: every Mantine colour shows shade 7 in light and shade 3 in dark (`primaryShade`); new colours
   must put their light-mode token at 7 and their dark-mode token at 3.
 - Known limit: an explicit scheme that differs from the OS one can flash on first paint (the CSP forbids the
@@ -176,8 +181,9 @@ Minimal and professional, from nudge's palette; made with the `frontend-design` 
   `aria-label`.
 - `BottomNav` is the app's only navigation: fixed to the bottom on every screen size, `--nav-h` (64 px) plus
   `env(safe-area-inset-bottom)`. Tabs in `TABS` (order: Overview, Devices, History, Profile, Settings), each
-  with the routes that keep it current (`match`, `except`) and a minimum role (`none`/`user`/`admin`). Every
-  tab is an equal slot (`flex: 1 1 0`) with its icon above its label, both always shown (the label ends in
+  with the routes that keep it current (`match`, `except`). While
+  people wait for approval, administrators see a red mark on Settings, said in the tab's name too ("Settings, 1 person is
+  waiting for approval"). Every tab is an equal slot (`flex: 1 1 0`) with its icon above its label, both always shown (the label ends in
   an ellipsis rather than widening its slot): nothing in the bar changes size or position between states
   (nudge's bar, T151). One tile (`[data-nav-indicator]`) sits under the current tab and slides with
   `transform: translateX(calc(var(--tab) * 100%))` (240 ms, only under `prefers-reduced-motion:
@@ -197,9 +203,12 @@ Minimal and professional, from nudge's palette; made with the `frontend-design` 
   | | `/devices/:id` | user | `DevicePage`: state, information, "Refresh"; admin sections inline (lazy) |
   | | `/devices/firmware` | admin | `FirmwarePage`: the firmware catalogue |
   | History | `/history`, `/devices/:id/history` | user | `HistoryPage` |
-  | Profile | `/profile` | none | `ProfilePage` |
-  | Settings | `/settings` | user | `SettingsPage`: users link (admins), platform status, services (admins) |
-  | | `/settings/users` | admin | `UsersPage` (lazy) |
+  | Profile | `/profile` | user | `ProfilePage` |
+  | Settings | `/settings` | user | `SettingsPage`: users and ways to sign in (admins), platform status, services (admins) |
+  | | `/settings/users` | admin | `UsersPage` (lazy): who waits for approval, then the accounts |
+  | | `/settings/access` | admin | `AccessPage` (lazy): what each way to sign in allows |
+
+  Before the app: `/login` (with the first administrator's setup, `SetupForm`), `/activate` (lazy), `/welcome`.
 
   The old `/admin/users`, `/admin/devices`, `/admin/devices/:id` and `/admin/firmware` redirect (`App.jsx`).
 - Space under the bar: the shell's content reserves `--nav-h` + safe area + 2 rem at the bottom, and
@@ -207,7 +216,10 @@ Minimal and professional, from nudge's palette; made with the `frontend-design` 
   Do not override the content's bottom padding (`py` on the container would).
 - The app's top bar holds the brand and, on the right, log out (plus whatever actions each app adds). Language
   and colour scheme are set in `/profile` once signed in; the language and colour-scheme menus appear only on
-  the screens before the app (`AuthLayout`: login, welcome). Name and password live on `/profile`.
+  the screens before the app (`AuthLayout`: login, activate, welcome). Name and password live on `/profile`.
+- Accounts: the UI reads `state` (`active`, `unfinished`, `waiting`, `deactivated`), never `is_active` alone, which is also
+  false for an account that is not finished. A question before acting is `pages/admin/ConfirmDialog.jsx`, which keeps the
+  error inside.
 - Dialogs: name the close button (`closeButtonProps={{ 'aria-label': t('common.close') }}`); a dialog mounted
   on open must give focus back to its trigger on close (or a stable fallback); a failed action moves focus to
   its error alert.

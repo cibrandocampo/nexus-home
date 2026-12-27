@@ -44,8 +44,10 @@ Tests override with environment variables + `get_settings.cache_clear()`.
 
 Requests run concurrently; every read-modify-write takes row locks, always in the same order:
 
-1. the user row (`sessions.lock_user` → `SELECT … FOR NO KEY UPDATE`), then
-2. that user's refresh tokens.
+1. every administrator, by id, when the change can leave the platform without one
+   (`accounts.keeping_an_administrator`), then
+2. the user row (`sessions.lock_user` → `SELECT … FOR NO KEY UPDATE`), then
+3. that user's refresh tokens.
 
 Refresh locks the owner's user row `FOR SHARE` (`lock_user(..., share=True)`), then claims the token
 with one atomic `UPDATE … RETURNING` (a second claimant gets nothing and falls into the reuse rules). The clean-up task uses
@@ -60,8 +62,8 @@ A single row that may not exist yet (the email settings) takes an advisory lock 
 
 `auth/sessions.py` is the only place that creates, rotates or revokes sessions: access JWT (HS256,
 `SECRET_KEY`, `ACCESS_TOKEN_MINUTES`), refresh token random and stored as SHA-256, one family per login,
-reuse after the grace window revokes the family. Password changes and admin "set password" revoke
-every session of the user. One-time codes: 6 digits, stored hashed, `OTP_MINUTES`, `OTP_MAX_ATTEMPTS`.
+reuse after the grace window revokes the family. A password changed or chosen from a link, and
+an admin's change of method, role or access, revoke every session of the user. One-time codes: 6 digits, stored hashed, `OTP_MINUTES`, `OTP_MAX_ATTEMPTS`.
 
 ## Emails
 

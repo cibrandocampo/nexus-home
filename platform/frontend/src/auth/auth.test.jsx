@@ -31,21 +31,6 @@ describe('session', () => {
     expect(document.documentElement).toHaveAttribute('data-mantine-color-scheme', 'dark');
   });
 
-  it('sends an account without permissions to the waiting page', async () => {
-    server.use(withSession(makeUser({ role: 'none' })));
-    renderWithProviders(<AppRoutes />);
-
-    expect(await screen.findByRole('heading', { name: 'Waiting for access' })).toBeInTheDocument();
-    expect(screen.getByText(/ana@example.com is ready/)).toBeInTheDocument();
-  });
-
-  it('sends an account with permissions away from the waiting page', async () => {
-    server.use(withSession());
-    renderWithProviders(<AppRoutes />, { route: '/waiting' });
-
-    expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument();
-  });
-
   it('sends a user without a name to the welcome step', async () => {
     server.use(withSession(makeUser({ first_name: '', last_name: '' })));
     renderWithProviders(<AppRoutes />);
@@ -81,9 +66,31 @@ describe('session', () => {
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
   });
 
+  it('comes back to the page it was on once signed in again', async () => {
+    server.use(
+      withSession(),
+      http.get('/api/things', unauthorized),
+      http.post('/api/auth/login/start', () => HttpResponse.json({ method: 'password' })),
+      http.post('/api/auth/login/verify', () =>
+        HttpResponse.json({ access_token: 't2', user: makeUser(), is_new: false }),
+      ),
+    );
+    renderWithProviders(<AppRoutes />, { route: '/profile' });
+    await screen.findByRole('heading', { name: 'Profile' });
+    server.use(http.post('/api/auth/refresh', unauthorized));
+    await act(() => api('/things').catch(() => {}));
+
+    await userEvent.type(await screen.findByLabelText(/Email/), 'ana@example.com');
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await userEvent.type(await screen.findByLabelText(/^Password/), 'a-long-password');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(await screen.findByRole('heading', { name: 'Profile' })).toBeInTheDocument();
+  });
+
   it('logs out locally even when the server cannot be reached', async () => {
     server.use(
-      withSession(makeUser({ role: 'none' })),
+      withSession(),
       http.post('/api/auth/logout', () => HttpResponse.error()),
     );
     renderWithProviders(<AppRoutes />);
@@ -91,6 +98,26 @@ describe('session', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Log out' }));
 
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+  });
+
+  it('takes whoever signs in after a log out home, not to the page of the previous person', async () => {
+    server.use(
+      withSession(),
+      http.post('/api/auth/logout', () => new HttpResponse(null, { status: 204 })),
+      http.post('/api/auth/login/start', () => HttpResponse.json({ method: 'password' })),
+      http.post('/api/auth/login/verify', () =>
+        HttpResponse.json({ access_token: 't2', user: makeUser({ id: 9 }), is_new: false }),
+      ),
+    );
+    renderWithProviders(<AppRoutes />, { route: '/profile' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Log out' }));
+
+    await userEvent.type(await screen.findByLabelText(/Email/), 'other@example.com');
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await userEvent.type(await screen.findByLabelText(/^Password/), 'a-long-password');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument();
   });
 });
 

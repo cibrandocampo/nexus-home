@@ -16,6 +16,12 @@ from app.users.models import AuthMethod, Role, User
 from tests.helpers import auth
 
 LONG_AGO = datetime.now(UTC) - timedelta(days=30)
+UNFINISHED = {
+    "auth_method": AuthMethod.otp,
+    "password": None,
+    "is_active": False,
+    "signup_pending": True,
+}
 
 
 async def _count(db, model, *where) -> int:
@@ -53,23 +59,34 @@ async def test_cleanup_removes_only_stale_rows(db, make_user):
 async def test_cleanup_deletes_old_unconfirmed_sign_ups_only(db, make_user):
     stale = await make_user(
         "stale@example.com",
-        role=Role.none,
-        auth_method=AuthMethod.otp,
-        password=None,
+        **UNFINISHED,
         created_at=LONG_AGO,
     )
-    await make_user("recent@example.com", role=Role.none, auth_method=AuthMethod.otp, password=None)
+    await make_user("recent@example.com", **UNFINISHED)
     await make_user(
         "verified@example.com",
         auth_method=AuthMethod.otp,
         password=None,
         created_at=LONG_AGO,
-        email_verified_at=LONG_AGO,
     )
-    await make_user("admin-made@example.com", created_at=LONG_AGO)  # password user
+    # Made by an administrator: its owner has not chosen the password yet.
+    await make_user(
+        "admin-made@example.com",
+        password=None,
+        is_active=False,
+        signup_pending=True,
+        created_at=LONG_AGO,
+    )
+    await make_user(
+        "waiting@example.com",
+        auth_method=AuthMethod.otp,
+        password=None,
+        is_active=False,
+        approval_requested_at=LONG_AGO,
+        created_at=LONG_AGO,
+    )
     await make_user(
         "disabled@example.com",
-        role=Role.none,
         auth_method=AuthMethod.otp,
         password=None,
         created_at=LONG_AGO,
@@ -85,6 +102,7 @@ async def test_cleanup_deletes_old_unconfirmed_sign_ups_only(db, make_user):
         "recent@example.com",
         "verified@example.com",
         "admin-made@example.com",
+        "waiting@example.com",
         "disabled@example.com",  # an admin disabled it: kept so the address stays blocked
     }
     assert await db.get(User, stale_id) is None
@@ -139,9 +157,7 @@ async def test_cleanup_and_an_admin_delete_of_a_stale_sign_up_never_deadlock(cli
     for round_ in range(10):
         stale = await make_user(
             f"stale{round_}@example.com",
-            role=Role.none,
-            auth_method=AuthMethod.otp,
-            password=None,
+            **UNFINISHED,
             created_at=LONG_AGO,
         )
         for _ in range(5):
@@ -162,28 +178,10 @@ async def test_cleanup_and_an_admin_delete_of_a_stale_sign_up_never_deadlock(cli
         assert response.status_code in (204, 404), response.text
 
 
-@pytest.mark.parametrize("role", [Role.user, Role.admin])
-async def test_cleanup_keeps_a_stale_sign_up_an_admin_gave_a_role(db, make_user, role):
-    await make_user(
-        "promoted@example.com",
-        role=role,
-        auth_method=AuthMethod.otp,
-        password=None,
-        created_at=LONG_AGO,
-    )
-
-    await scheduler.cleanup(db)
-
-    db.expire_all()
-    assert await db.scalar(select(User.email)) == "promoted@example.com"
-
-
 async def test_cleanup_skips_rows_another_transaction_holds(db, make_user):
     stale = await make_user(
         "stale@example.com",
-        role=Role.none,
-        auth_method=AuthMethod.otp,
-        password=None,
+        **UNFINISHED,
         created_at=LONG_AGO,
     )
     other = await make_user("other@example.com")
@@ -208,9 +206,7 @@ async def test_cleanup_gives_up_on_a_statement_that_would_wait(db, make_user, ca
     the cascade. It times out quickly, is skipped, and the rest of the clean-up still runs."""
     stale = await make_user(
         "stale@example.com",
-        role=Role.none,
-        auth_method=AuthMethod.otp,
-        password=None,
+        **UNFINISHED,
         created_at=LONG_AGO,
     )
     await sessions.issue(db, stale)

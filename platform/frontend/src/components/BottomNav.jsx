@@ -4,30 +4,28 @@ import { Link, matchPath, useLocation } from 'react-router';
 
 import { useAuth } from '../auth/useAuth';
 import { useKeyboardOpen } from '../hooks/useKeyboardOpen';
+import { useWaitingUsers } from '../pages/admin/usersApi';
 import classes from './BottomNav.module.css';
 
 // Tabs: `match` are the routes that keep a tab current (its own sub-pages included); `except` wins.
 const TABS = [
-  { to: '/', icon: LayoutDashboard, label: 'nav.overview', match: ['/'], min: 'user' },
+  { to: '/', icon: LayoutDashboard, label: 'nav.overview', match: ['/'] },
   {
     to: '/devices',
     icon: Router,
     label: 'nav.devices',
     match: ['/devices/*'],
     except: ['/devices/:id/history'],
-    min: 'user',
   },
   {
     to: '/history',
     icon: History,
     label: 'nav.history',
     match: ['/history', '/devices/:id/history'],
-    min: 'user',
   },
-  { to: '/profile', icon: UserRound, label: 'nav.profile', match: ['/profile'], min: 'none' },
-  { to: '/settings', icon: Settings, label: 'nav.settings', match: ['/settings/*'], min: 'user' },
+  { to: '/profile', icon: UserRound, label: 'nav.profile', match: ['/profile'] },
+  { to: '/settings', icon: Settings, label: 'nav.settings', match: ['/settings/*'], waiting: true },
 ];
-const LEVEL = { none: 0, user: 1, admin: 2 };
 
 const matches = (paths = [], pathname) => paths.some((path) => matchPath(path, pathname));
 
@@ -35,21 +33,21 @@ const matches = (paths = [], pathname) => paths.some((path) => matchPath(path, p
 // tile slides under the current tab by index, so nothing is measured and nothing else moves.
 export function BottomNav() {
   const { t } = useTranslation();
-  const { user } = useAuth();
   const { pathname } = useLocation();
   const keyboardOpen = useKeyboardOpen();
+  // People to let in: the Settings tab says so to administrators.
+  const admin = useAuth().user.role === 'admin';
+  const waiting = useWaitingUsers({ enabled: admin }).data?.total;
 
-  const tabs = TABS.filter((tab) => LEVEL[user.role] >= LEVEL[tab.min]);
-  const current = tabs.findIndex(
+  const current = TABS.findIndex(
     ({ match, except }) => matches(match, pathname) && !matches(except, pathname),
   );
 
-  // A single tab is not navigation (accounts waiting for access only have their profile).
-  if (tabs.length < 2 || keyboardOpen) return null;
+  if (keyboardOpen) return null;
 
   return (
     <nav className={classes.nav} aria-label={t('nav.label')} data-bottom-nav>
-      <div className={classes.bar} style={{ '--tabs': tabs.length }}>
+      <div className={classes.bar} style={{ '--tabs': TABS.length }}>
         <span
           aria-hidden
           className={classes.indicator}
@@ -58,15 +56,25 @@ export function BottomNav() {
           style={{ '--tab': Math.max(current, 0) }}
         />
         <ul className={classes.list}>
-          {tabs.map(({ to, icon: Icon, label }, index) => (
+          {TABS.map(({ to, icon: Icon, label, waiting: tellsWaiting }, index) => (
             <li key={to} className={classes.slot}>
               <Link
                 to={to}
                 className={classes.tab}
                 data-current={index === current || undefined}
                 aria-current={index === current ? 'page' : undefined}
+                aria-label={
+                  tellsWaiting && waiting > 0
+                    ? `${t(label)}, ${t('users.waiting.count', { count: waiting })}`
+                    : undefined
+                }
               >
-                <Icon size={24} strokeWidth={index === current ? 2.5 : 2} aria-hidden />
+                <span
+                  className={classes.icon}
+                  data-mark={(tellsWaiting && waiting > 0) || undefined}
+                >
+                  <Icon size={24} strokeWidth={index === current ? 2.5 : 2} aria-hidden />
+                </span>
                 <span className={classes.label}>{t(label)}</span>
               </Link>
             </li>

@@ -126,12 +126,9 @@ async def stored_device() -> Device:
 
 async def test_reading_needs_a_user_and_installing_an_admin(client, make_user, device, catalogue):
     assert (await client.get("/api/devices/1/firmware")).status_code == 401
-    none = await make_user("none@example.com", role=Role.none)
     user = await make_user("user@example.com", role=Role.user)
-    as_none = auth(create_access_token(none.id, "none"))
     as_user = auth(create_access_token(user.id, "user"))
 
-    assert (await client.get("/api/devices/1/firmware", headers=as_none)).status_code == 403
     assert (await client.get("/api/devices/1/firmware", headers=as_user)).status_code == 200
     assert (await install(client, as_user)).status_code == 403
     assert (await install(client, {})).status_code == 401

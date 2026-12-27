@@ -415,7 +415,7 @@ def test_production_refuses_the_development_device_key():
         ensure_production_ready(Settings(env="production", secret_key=STRONG))
 
 
-@pytest.mark.parametrize("key", ["", "not-base64!", "c2hvcnQ=", GOOD_KEY.rstrip("=")])
+@pytest.mark.parametrize("key", ["", "not-base64!", "AAAAA", "c2hvcnQ=", GOOD_KEY.rstrip("=")])
 def test_production_refuses_a_malformed_device_key(key):
     problems = production_problems(
         Settings(env="production", secret_key=STRONG, device_token_key=key)
