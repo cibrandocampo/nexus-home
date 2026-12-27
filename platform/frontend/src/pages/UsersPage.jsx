@@ -26,6 +26,7 @@ import { useAuth } from '../auth/useAuth';
 import { ConfirmDialog } from './admin/ConfirmDialog';
 import { errorText } from './admin/errorText';
 import { fullName } from './admin/fullName';
+import { methodOf } from './admin/methodOf';
 import { savedMessage } from './admin/savedMessage';
 import { UserFormDialog } from './admin/UserDialogs';
 import {
@@ -203,7 +204,7 @@ export function UsersPage() {
                     {user.email}
                   </Text>
                   <Text size="sm" c="dimmed">
-                    {t(`users.method.${user.auth_method}`)}
+                    {methodOf(t, user)}
                   </Text>
                 </Table.Td>
                 <Table.Td>

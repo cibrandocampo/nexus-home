@@ -4,7 +4,7 @@ import base64
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -56,6 +56,13 @@ class Settings(BaseSettings):
     disposable_email_extra_domains: str = ""  # comma-separated
     disposable_email_allow_domains: str = ""  # comma-separated
 
+    # Sign-in with the NAS (OpenID Connect): on when the first three are set
+    oidc_discovery_url: str = ""
+    oidc_client_id: str = ""
+    oidc_client_secret: str = Field(default="", repr=False)
+    oidc_provider_name: str = "Synology"
+    oidc_allow_http: bool = False  # tests only: a provider without https
+
     # Rate limits (in memory, per process) and the proxies whose X-Forwarded-For is trusted
     rate_limit_enabled: bool = True
     trusted_proxies: str = ""  # comma-separated IPs or CIDRs
@@ -96,9 +103,26 @@ class Settings(BaseSettings):
         default="", max_length=48, pattern=r"^(http://[A-Za-z0-9.-]+(:[0-9]{1,5})?)?$"
     )
 
+    @field_validator(
+        "oidc_discovery_url", "oidc_client_id", "oidc_client_secret", "oidc_provider_name"
+    )
+    @classmethod
+    def _trimmed(cls, value: str) -> str:
+        return value.strip()
+
+    @field_validator("oidc_provider_name")
+    @classmethod
+    def _named(cls, value: str) -> str:
+        return value or cls.model_fields["oidc_provider_name"].default
+
+    @property
+    def oidc_enabled(self) -> bool:
+        return all((self.oidc_discovery_url, self.oidc_client_id, self.oidc_client_secret))
+
 
 DEFAULT_SECRET_KEY = Settings.model_fields["secret_key"].default
 DEFAULT_DEVICE_TOKEN_KEY = Settings.model_fields["device_token_key"].default
+DEFAULT_SITE_URL = Settings.model_fields["site_url"].default
 MIN_SECRET_BYTES = 32
 
 
@@ -115,7 +139,22 @@ def production_problems(settings: Settings) -> list[str]:
         problems.append("DEVICE_TOKEN_KEY is the development key")
     elif not _valid_fernet_key(settings.device_token_key):
         problems.append("DEVICE_TOKEN_KEY is not a Fernet key (url-safe base64 of 32 bytes)")
+    if settings.oidc_enabled:
+        if not settings.oidc_allow_http and not settings.oidc_discovery_url.startswith("https://"):
+            problems.append("OIDC_DISCOVERY_URL is not https")
+        if settings.site_url == DEFAULT_SITE_URL:
+            problems.append("SITE_URL is not set, and the NAS sends people back to it")
     return problems
+
+
+def production_advice(problems: list[str]) -> str:
+    """How to solve them, on one line."""
+    if any("_KEY" in problem for problem in problems):
+        return (
+            "Set a long random SECRET_KEY (for example: openssl rand -hex 32) and a new"
+            " DEVICE_TOKEN_KEY (openssl rand -base64 32 | tr '+/' '-_'); see docs/configuration.md."
+        )
+    return "See docs/configuration.md."
 
 
 def _valid_fernet_key(key: str) -> bool:
@@ -131,9 +170,8 @@ def ensure_production_ready(settings: Settings) -> None:
         raise RuntimeError(
             "Refusing to start in production: "
             + "; ".join(problems)
-            + ". Set a long random SECRET_KEY (for example: openssl rand -hex 32) and a new"
-            + " DEVICE_TOKEN_KEY (openssl rand -base64 32 | tr '+/' '-_');"
-            + " see docs/configuration.md."
+            + ". "
+            + production_advice(problems)
         )
 
 

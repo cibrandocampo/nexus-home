@@ -13,10 +13,15 @@ their password. Then, in Settings:
 
 **Going back to 1.5.0**: with this version's image, `docker compose stop app && docker compose run --rm --entrypoint alembic app
 downgrade b8d3e61f0a47`; then `DOCKER_NEXUS_VERSION=1.5.0` and start. The people waiting go back to being accounts without
-permissions, and so does whoever never chose a password: give them a role and a password there. Registration follows `ALLOW_SELF_SIGNUP` again.
+permissions, and so does whoever never chose a password: give them a role and a password there. Whoever signs in
+with the NAS goes back to a code by email: if every administrator does and there is no mail server, run `restore_access` for one of them
+and open its link before going back. Registration follows `ALLOW_SELF_SIGNUP` again.
 
 ### Added
-- Settings → Ways to sign in: administrators decide whether each way (code by email, password) is off, signs in, or also lets people
+- Sign in with the account of a Synology NAS, or another OpenID Connect provider (`docs/nas-login.md`): off until its data are in `.env`.
+  New people wait for approval; whoever has an account with the same email links it with their password or a code, and from then on
+  only uses the NAS.
+- Settings → Ways to sign in: administrators decide whether each way (code by email, password, the NAS) is off, signs in, or also lets people
   register, with or without approval. A change that would leave no administrator able to sign in is refused.
 - Approve or reject the people who register, in Users. Settings and its tab show how many wait, and whoever is approved gets an email.
 - A person chooses their own password from an emailed link, valid for 3 days and for one use. An administrator can send another when

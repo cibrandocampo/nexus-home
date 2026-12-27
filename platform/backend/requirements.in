@@ -17,5 +17,7 @@ tzdata
 # Device client (the boards' /api/v1) and device tokens at rest (Fernet).
 httpx~=0.29.0
 cryptography~=51.0
+# Sign-in with the NAS (app/oidc_core, OpenID Connect).
+requests~=2.32
 # Firmware uploads (multipart forms).
 python-multipart~=0.0.37

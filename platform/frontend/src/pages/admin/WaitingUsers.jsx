@@ -7,6 +7,7 @@ import { formatAgo } from '../../devices/format';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ErrorAlert } from './ErrorAlert';
 import { fullName } from './fullName';
+import { methodOf } from './methodOf';
 import { savedMessage } from './savedMessage';
 import { useApproveUser, useRejectUser, useWaitingUsers } from './usersApi';
 import classes from './WaitingUsers.module.css';
@@ -76,7 +77,7 @@ export function WaitingUsers({ onSettled }) {
                   {fullName(user) && <Text fw={500}>{fullName(user)}</Text>}
                   <Text fw={fullName(user) ? undefined : 500}>{user.email}</Text>
                   <Text size="sm" c="dimmed">
-                    {t(`users.method.${user.auth_method}`)}
+                    {methodOf(t, user)}
                   </Text>
                   <Text size="sm" c="dimmed">
                     {t('users.waiting.asked', {

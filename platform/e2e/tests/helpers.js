@@ -8,6 +8,8 @@ export const ADMIN = {
   password: 'e2e-chosen-password-1',
 };
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://localhost:8025';
+// The fake NAS (dev/oidc_provider/server.py): anyone signs in there as anyone.
+const NAS = process.env.OIDC_URL ?? 'http://localhost:19000';
 
 // Every spec works with its own accounts, so specs never depend on each other's data.
 export function uniqueEmail(tag) {
@@ -84,7 +86,7 @@ export async function activate(browser, email, password, seen) {
   await context.close();
 }
 
-// What each way to sign in allows, changed by the administrator: { otp, password } levels. In a
+// What each way to sign in allows, changed by the administrator: { sso, otp, password } levels. In a
 // context of its own: `page.request` would leave the administrator signed in on the page.
 export async function setAccess(levels) {
   const context = await request.newContext({ baseURL: process.env.BASE_URL });
@@ -97,6 +99,22 @@ export async function setAccess(levels) {
   });
   expect(response.status(), 'the ways to sign in').toBe(200);
   await context.dispose();
+}
+
+// Goes to the NAS from the sign-in page's button and signs in there.
+export async function signInAtNas(page, { username, email }) {
+  await page.goto('/login');
+  await page.getByRole('link', { name: 'Sign in with Synology' }).click();
+  await expect(page.getByRole('heading', { name: 'Fake NAS sign-in' })).toBeVisible();
+  await page.getByLabel('Username').fill(username);
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+}
+
+// While down, the NAS answers nothing but errors.
+export async function setNasDown(request, down) {
+  const response = await request.post(`${NAS}/control`, { data: { down } });
+  expect(response.status(), 'the fake NAS').toBe(200);
 }
 
 export async function startLogin(page, email) {

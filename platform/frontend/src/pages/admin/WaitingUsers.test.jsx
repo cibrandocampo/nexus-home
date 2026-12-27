@@ -63,6 +63,12 @@ describe('WaitingUsers', () => {
     expect(second).toHaveTextContent('Luis Pérezluis@example.comPasswordAsked 3 minutes ago');
   });
 
+  it('says as whom a person with SSO signs in', async () => {
+    await open([{ ...NEW, auth_method: 'sso', external_username: 'new.nas' }]);
+
+    expect(within(await requests()).getByText('SSO, as new.nas')).toBeInTheDocument();
+  });
+
   it('does not take the focus when the list arrives', async () => {
     await open();
     await requests();

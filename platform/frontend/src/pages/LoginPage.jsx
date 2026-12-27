@@ -2,6 +2,7 @@ import {
   Alert,
   Anchor,
   Button,
+  Divider,
   Group,
   Loader,
   PasswordInput,
@@ -12,10 +13,12 @@ import {
   Title,
 } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router';
 
 import { api } from '../api/client';
+import { SSO_START_URL, ssoNotice, ssoStep } from '../auth/sso';
 import { useAuth } from '../auth/useAuth';
 import { AuthLayout } from '../components/AuthLayout';
 import { focusOnMount } from '../components/focusOnMount';
@@ -36,6 +39,8 @@ const KNOWN_ERRORS = [
   'rate_limited',
   'email_not_configured',
 ];
+// They end the linking: back to the button, saying why.
+const LINK_OVER = ['expired', 'method_off'];
 // Answers that lead to another step instead of explaining an error.
 const STEPS = { approval_pending: 'waiting', setup_required: 'setup' };
 
@@ -51,13 +56,25 @@ function useCountdown() {
 
 export function LoginPage() {
   const { t } = useTranslation();
-  const { loginStart, loginVerify } = useAuth();
+  const { loginStart, loginVerify, linkStart, linkAccount } = useAuth();
   const config = useQuery({
     queryKey: ['auth-config'],
     queryFn: ({ signal }) => api('/auth/config', { signal }),
   });
 
-  const [step, setStep] = useState('email'); // email | otp | password | waiting | setup
+  // How the trip to the identity provider ended, told once: the address forgets it, so that a
+  // reload does not tell it again.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [arrival] = useState(() => searchParams.get('sso'));
+  useEffect(() => {
+    if (searchParams.has('sso')) setSearchParams({}, { replace: true });
+  }, [searchParams, setSearchParams]);
+
+  // email | linking | otp | password | waiting | setup
+  const [step, setStep] = useState(ssoStep(arrival) ?? 'email');
+  // `otp` and `password` prove that the account is theirs, to link it, instead of signing in.
+  const [linking, setLinking] = useState(false);
+  const [notice, setNotice] = useState(ssoStep(arrival) ? null : arrival); // about the SSO button
   const [email, setEmail] = useState('');
   const [secret, setSecret] = useState('');
   const [error, setError] = useState(null);
@@ -69,13 +86,51 @@ export function LoginPage() {
     if (step === 'otp' || step === 'password') secretInput.current?.focus();
   }, [step]);
 
+  const askForProof = (method) => {
+    setSecret('');
+    setStep(method);
+    if (method === 'otp') setResendIn(RESEND_SECONDS);
+  };
+
+  const back = (reason = null) => {
+    setStep('email');
+    setLinking(false);
+    setSecret('');
+    setError(reason);
+    setNotice(null);
+  };
+
+  // Which account it is, once: asking sends the code.
+  const linkAsked = useRef(false);
+  const askWhichToLink = useEffectEvent(async () => {
+    try {
+      const account = await linkStart();
+      setLinking(true);
+      setEmail(account.email);
+      askForProof(account.method);
+    } catch (err) {
+      back();
+      setNotice(err.code);
+    }
+  });
+  useEffect(() => {
+    if (step !== 'linking' || linkAsked.current) return;
+    linkAsked.current = true;
+    askWhichToLink();
+  }, [step]);
+
   const run = async (action) => {
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
       await action();
     } catch (err) {
       if (STEPS[err.code]) return setStep(STEPS[err.code]);
+      if (linking && LINK_OVER.includes(err.code)) {
+        back();
+        return setNotice(err.code);
+      }
       // Only the email step sends free text the server can reject as invalid.
       const code = err.code === 'validation_error' && step === 'email' ? 'invalid_email' : err.code;
       setError(KNOWN_ERRORS.includes(code) ? code : 'generic');
@@ -86,20 +141,20 @@ export function LoginPage() {
 
   const start = () => {
     if (!EMAIL_SHAPE.test(email.trim())) {
+      setNotice(null);
       setError('invalid_email');
       return;
     }
     run(async () => {
       const { method } = await loginStart(email.trim());
-      setSecret('');
-      setStep(method);
-      if (method === 'otp') setResendIn(RESEND_SECONDS);
+      if (method === 'sso') setNotice('use_button');
+      else askForProof(method);
     });
   };
 
   const resend = () =>
     run(async () => {
-      await loginStart(email.trim());
+      await (linking ? linkStart() : loginStart(email.trim()));
       setResendIn(RESEND_SECONDS);
     });
 
@@ -107,14 +162,10 @@ export function LoginPage() {
   const verify = () =>
     run(async () => {
       const credentials = step === 'otp' ? { code: secret } : { password: secret };
-      await loginVerify({ email: email.trim(), ...credentials });
+      await (linking
+        ? linkAccount(credentials)
+        : loginVerify({ email: email.trim(), ...credentials }));
     });
-
-  const back = (reason = null) => {
-    setStep('email');
-    setSecret('');
-    setError(reason);
-  };
 
   const submit = (event) => {
     event.preventDefault();
@@ -150,12 +201,30 @@ export function LoginPage() {
     );
   }
 
+  const ssoName = config.data?.sso_name;
+  const provider = ssoName ?? 'SSO'; // when the server does not say its name
+
+  if (step === 'linking') {
+    return (
+      <AuthLayout>
+        <Stack gap="lg" role="status">
+          <Title order={1}>{t('login.sso.finishing')}</Title>
+          <Loader aria-hidden />
+        </Stack>
+      </AuthLayout>
+    );
+  }
+
   // Until the server says what it allows there is no form that could go away; if it never does, the
   // form shows and its answers explain the rest.
   const loading = step === 'email' && config.isPending;
-  const closed = step === 'email' && config.data?.email_form === false;
-  const form = !loading && !closed;
-  const heading = config.data?.allow_self_signup ? t('login.titleSignup') : t('login.title');
+  const formOff = step === 'email' && config.data?.email_form === false;
+  const form = !loading && !formOff;
+  const sso = step === 'email' && ssoName;
+  const heading = linking
+    ? t('login.sso.linkTitle')
+    : t(config.data?.allow_self_signup ? 'login.titleSignup' : 'login.title');
+  const changeEmail = t(linking ? 'login.back' : 'login.changeEmail');
 
   return (
     <AuthLayout>
@@ -164,7 +233,19 @@ export function LoginPage() {
           <Title order={1}>{heading}</Title>
 
           {loading && <Loader aria-label={t('common.loading')} />}
-          {closed && <Text>{t('login.noMethod')}</Text>}
+          {formOff && !sso && <Text>{t('login.noMethod')}</Text>}
+
+          {step === 'email' && !loading && notice && (
+            <Alert color="red" role="alert">
+              {t(ssoNotice(notice), { name: provider })}
+            </Alert>
+          )}
+          {sso && (
+            <Button component="a" href={SSO_START_URL} className={classes.sso}>
+              {t('login.sso.signIn', { name: ssoName })}
+            </Button>
+          )}
+          {sso && form && <Divider label={t('login.sso.or')} />}
 
           {step === 'email' && form && (
             <>
@@ -184,15 +265,21 @@ export function LoginPage() {
 
           {step === 'otp' && (
             <>
-              <Stack gap={2}>
-                <Text>{t('login.codeSentTo')}</Text>
-                <Text fw={600} className={classes.email}>
-                  {email.trim()}
+              {linking ? (
+                <Text className={classes.email}>
+                  {t('login.sso.linkWithCode', { email, name: provider })}
                 </Text>
-                <Text c="dimmed" size="sm">
-                  {t('login.codeValid')}
-                </Text>
-              </Stack>
+              ) : (
+                <Stack gap={2}>
+                  <Text>{t('login.codeSentTo')}</Text>
+                  <Text fw={600} className={classes.email}>
+                    {email.trim()}
+                  </Text>
+                  <Text c="dimmed" size="sm">
+                    {t('login.codeValid')}
+                  </Text>
+                </Stack>
+              )}
               <Stack gap={4}>
                 <Text id="login-code-label" fw={500} size="sm">
                   {t('login.code')}
@@ -216,7 +303,7 @@ export function LoginPage() {
               </Stack>
               <Group justify="space-between">
                 <Anchor component="button" type="button" onClick={() => back()}>
-                  {t('login.changeEmail')}
+                  {changeEmail}
                 </Anchor>
                 {resendIn > 0 ? (
                   <Text c="dimmed" size="sm" aria-live="polite">
@@ -233,12 +320,18 @@ export function LoginPage() {
 
           {step === 'password' && (
             <>
-              <Stack gap={2}>
-                <Text>{t('login.passwordFor')}</Text>
-                <Text fw={600} className={classes.email}>
-                  {email.trim()}
+              {linking ? (
+                <Text className={classes.email}>
+                  {t('login.sso.linkWithPassword', { email, name: provider })}
                 </Text>
-              </Stack>
+              ) : (
+                <Stack gap={2}>
+                  <Text>{t('login.passwordFor')}</Text>
+                  <Text fw={600} className={classes.email}>
+                    {email.trim()}
+                  </Text>
+                </Stack>
+              )}
               {/* Lets password managers tie the password to the account. */}
               <input
                 type="text"
@@ -257,7 +350,7 @@ export function LoginPage() {
                 ref={secretInput}
               />
               <Anchor component="button" type="button" onClick={() => back()}>
-                {t('login.changeEmail')}
+                {changeEmail}
               </Anchor>
             </>
           )}
@@ -271,12 +364,13 @@ export function LoginPage() {
           {form && (
             <Button
               type="submit"
+              variant={sso ? 'default' : 'filled'}
               loading={busy}
               disabled={
                 step === 'email' ? !email.trim() : step === 'otp' ? secret.length !== 6 : !secret
               }
             >
-              {step === 'email' ? t('login.continue') : t('login.signIn')}
+              {t(step === 'email' ? 'login.continue' : linking ? 'login.sso.link' : 'login.signIn')}
             </Button>
           )}
         </Stack>

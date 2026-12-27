@@ -38,9 +38,12 @@ See the platform-architecture skill for the folders. Rules:
   (no toast) and stops its `refetchInterval` on error. Live pages refetch every 2 s while visible
   (`devices/devicesApi.js`: the platform polls the boards at that pace).
 - Session state only in `AuthContext` (`useAuth()`: `user`, `status`, `loginStart`, `loginVerify`,
-  `setUp`, `choosePassword`, `updateProfile`, `changePassword`, `logout`, `loggedOut`). No other global store. A session that
+  `linkStart`, `linkAccount`, `setUp`, `choosePassword`, `updateProfile`, `changePassword`, `logout`, `loggedOut`). No other global store. A session that
   ends goes to `/login` and the guard remembers the page, except after a log out: whoever signs in next may be somebody
   else. Without a session to begin with, a refused refresh moves nobody (`/activate` depends on it).
+- Signing in with the NAS (`auth/sso.js`): the button is a link to `/api/auth/oidc/start`, a page load. The trip ends at
+  `/login?sso=<result>`: `LoginPage` reads it once, cleans the address, and shows a step (`pending`, `link`) or a message
+  (an unknown result reads as `failed`). `link/start` is asked once per arrival, since asking sends the code.
 - New passwords: `components/NewPasswordFields.jsx` (twice, `autocomplete="new-password"`, the rules under the label),
   with `newPasswordRules.js` for the form.
 - Map API error `code`s to translated messages; unknown codes fall back to a generic message.

@@ -288,6 +288,25 @@
     "waiting": {
       "title": "Waiting for approval",
       "text": "An administrator has to approve your account. We will email you when you can sign in."
+    },
+    "sso": {
+      "or": "or",
+      "signIn": "Sign in with {{name}}",
+      "finishing": "Signing you in…",
+      "unavailable": "{{name}} is not available right now. Try again in a while.",
+      "denied": "That {{name}} account cannot use this platform. Ask an administrator.",
+      "noEmail": "Your {{name}} account has no valid email address. Ask an administrator to add one.",
+      "noAccount": "There is no account here for that {{name}} account. Ask an administrator.",
+      "emailTaken": "The email of that {{name}} account belongs to an account that signs in another way. Use that one, or ask an administrator.",
+      "emailChanged": "The email of your {{name}} account has changed. Ask an administrator to change it here too.",
+      "off": "Signing in with {{name}} is turned off.",
+      "useButton": "That account signs in with {{name}}: use its button.",
+      "linkTitle": "You already have an account",
+      "linkWithPassword": "There is an account with the email {{email}}. Enter its password to link it to {{name}}. From then on you will sign in only with {{name}}.",
+      "linkWithCode": "There is an account with the email {{email}}. Enter the code we have just sent there to link it to {{name}}. From then on you will sign in only with {{name}}.",
+      "link": "Link and sign in",
+      "linkExpired": "Linking the account took too long. Press the button again.",
+      "failed": "We could not sign you in with {{name}}. Try again."
     }
   },
   "welcome": {
@@ -371,8 +390,10 @@
       "password": "Password",
       "hint": {
         "otp": "They get a code by email each time they sign in.",
-        "password": "They get a link by email to choose it. Nobody else knows it."
-      }
+        "password": "They get a link by email to choose it. Nobody else knows it.",
+        "sso": "They sign in with their account of the identity provider, such as the NAS."
+      },
+      "sso": "SSO"
     },
     "create": {
       "open": "New user",
@@ -411,7 +432,9 @@
       "no_site_url": "The server does not know its own address, so the link would lead nowhere. Set SITE_URL.",
       "email_not_configured": "Email is not set up. Set it in Settings, Services.",
       "email_failed": "The email could not be sent. Check the mail server and try again.",
-      "rate_limited": "Too many attempts. Please wait a moment and try again."
+      "rate_limited": "Too many attempts. Please wait a moment and try again.",
+      "sso_not_configured": "The server does not have the connection data for SSO.",
+      "method_fixed": "An account with SSO cannot change how it signs in."
     },
     "backToSettings": "Back to settings",
     "state": {
@@ -439,7 +462,10 @@
       "sent": "Link sent to {{email}}.",
       "willArrive": "Saved. {{email}} will get a link to choose a password.",
       "failed": "Saved, but the email to {{email}} could not be sent. Send the link again from the user's actions."
-    }
+    },
+    "ssoAs": "SSO, as {{username}}",
+    "ssoEmailHint": "It has to be the one of their account in the provider: otherwise they cannot sign in.",
+    "noMethod": "Code by email and password are off, so accounts cannot be created here. People with SSO register by signing in."
   },
   "access": {
     "title": "Ways to sign in",
@@ -449,14 +475,17 @@
     "hint": {
       "login": "Those who have an account can sign in this way.",
       "signup": "Anybody can also register, and an administrator lets them in.",
-      "signup_access": "Anybody can also register and use the platform at once."
+      "signup_access": "Anybody can also register and use the platform at once.",
+      "signup_access_sso": "Anybody with an account there can also register and use the platform at once, and that includes opening the doors. The platform trusts the emails of the provider."
     },
     "turnOff": {
       "title": "Turn off",
       "confirm_one": "Turn off {{method}}? {{count}} account signs in that way and will not be able to until you turn it on again. Open sessions go on.",
       "confirm_other": "Turn off {{method}}? {{count}} accounts sign in that way and will not be able to until you turn it on again. Open sessions go on.",
       "submit": "Turn off"
-    }
+    },
+    "notConfigured": "Not set up on the server.",
+    "guide": "How to do it"
   },
   "devices": {
     "online": "Online",

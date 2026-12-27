@@ -233,8 +233,8 @@ describe('creating and changing the PIN', () => {
     expect(sent.pin).toEqual(Array(2).fill({ pin: '5082', password: 'secret' }));
   });
 
-  it('changes a forgotten one with an emailed code', async () => {
-    const sent = await dashboard();
+  it.each(['otp', 'sso'])('changes a forgotten one with an emailed code: %s', async (method) => {
+    const sent = await dashboard({ user: { auth_method: method } });
     const dialog = await openDoor();
     await press(dialog, 'Change my PIN');
     expect(dialog.getByText('Choose a new PIN of 4 digits.')).toBeInTheDocument();
@@ -256,15 +256,18 @@ describe('creating and changing the PIN', () => {
     expect(sent.pin).toEqual([{ pin: '5082', code: '123456' }]);
   });
 
-  it('says when no code can be sent', async () => {
-    await dashboard();
+  it.each([
+    ['otp', /Ask an administrator, who can give your account a password\.$/],
+    ['sso', /^Email is not set up on this platform\. Ask an administrator\.$/],
+  ])('says when no code can be sent: %s', async (method, message) => {
+    await dashboard({ user: { auth_method: method } });
     server.use(http.post('/api/auth/pin/code', () => refused(503, 'email_not_configured')));
     const dialog = await openDoor();
     await press(dialog, 'Change my PIN');
     await userEvent.keyboard('50825082');
     await press(dialog, 'Send me a code');
 
-    expect(await dialog.findByRole('alert')).toHaveTextContent(/Email is not set up/);
+    expect(await dialog.findByRole('alert')).toHaveTextContent(message);
     expect(dialog.queryByLabelText('Code')).not.toBeInTheDocument();
   });
 

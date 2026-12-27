@@ -79,6 +79,7 @@ http://localhost:18025.
 | `backend` | 18000 | uvicorn `--reload`, migrations applied on start; `/api/docs` |
 | `db` | 15432 | Postgres 18; `app` (dev) and `app_test` (tests) databases |
 | `mailpit` | 18025 (UI), 11025 (SMTP) | every email of the dev stack |
+| `oidc` | 19000 | a fake NAS to sign in with (`dev/oidc_provider`), as anyone; `POST /control {"down": true}` makes it fail |
 | `sim-garage-a`, `sim-garage-b` | — (port 80 inside the network) | simulated garage boards `garage-5e1a0a`, `garage-5e1a0b`; tokens `SIM_GARAGE_*_TOKEN`, speed `SIM_SPEED`; hooks under `/sim/` |
 
 The stack runs on a fixed network (`172.31.251.0/24`, backend at `172.31.251.10`, the boards push to
@@ -96,7 +97,7 @@ seeds an empty database).
 | `make test-frontend` / `lint-frontend` / `format-frontend` / `build-frontend` | vitest with coverage / eslint + prettier check / prettier write / Vite build |
 | `make icons` | regenerate the app icons and favicon from `frontend/public/icons/source.svg` (`@vite-pwa/assets-generator` by `npx` in a throwaway Node container; commit the result) |
 | `make lint-e2e` | Prettier check of `e2e/` |
-| `make test-simulator` / `lint-simulator` / `format-simulator` | simulator tests with coverage (contract against the garage README and `http.cpp` included) / ruff / ruff format |
+| `make test-simulator` / `lint-simulator` / `format-simulator` | simulator tests with coverage (contract against the garage README and `http.cpp` included) / ruff / ruff format, the fake NAS included |
 | `make test` / `lint` / `qa` | all unit tests / all linters / both (what CI checks before e2e) |
 | `make e2e` | end-to-end suite against the production image; report in `e2e/artifacts/report`. Two Playwright projects: `chromium` (service workers blocked) and `pwa` (`tests/pwa/`, full Chromium treating `http://server:8000` as secure so the worker runs; depends on `chromium`, which adds the simulator boards; writes `artifacts/installability.json`) |
 | `make db-migrate` / `db-revision m="…"` | apply migrations / autogenerate one (read and fix it before committing) |
@@ -113,7 +114,8 @@ regenerated with `node:26-alpine npm install --package-lock-only`. Database shel
 The end-to-end Playwright image copies the specs: rebuild it (`docker compose -f e2e/docker-compose.yml
 build`, which `make e2e` does) after changing them. Its network is `172.31.250.0/24`: on a machine where it is taken,
 `E2E_NET=10.77.2 make e2e`. The first administrator chooses their password in `global-setup.js`, and the other accounts from their
-email in Mailpit (`activate` in `tests/helpers.js`).
+email in Mailpit (`activate` in `tests/helpers.js`). `signInAtNas` and `setNasDown` there drive the fake NAS (`oidc`); a spec that
+changes the ways to sign in (`setAccess`) puts them back.
 
 ## CI
 

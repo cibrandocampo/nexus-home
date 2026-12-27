@@ -1,14 +1,17 @@
-"""One account of each kind from 1.5.0 to this version and back."""
+"""Accounts from 1.5.0 to this version and back, and SSO accounts before it existed."""
 
 import asyncio
 
+import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
 from app.core.db import get_engine
 
 V1_5_0 = "b8d3e61f0a47"
+BEFORE_SSO = "c3f8a15e2d94"
 # name: role, active, method, email verified, ever signed in
 ACCOUNTS = {
     "admin": ("admin", True, "password", True, True),
@@ -95,3 +98,45 @@ async def test_accounts_survive_the_upgrade_and_going_back():
         assert await _run(CLEANED_BY_1_5_0) == [("never-confirmed",)]
     finally:
         await asyncio.to_thread(command.upgrade, config, "head")
+
+
+async def _add_sso_account(state: str) -> None:
+    await _run(
+        "INSERT INTO users (email, first_name, last_name, role, is_active, auth_method, language,"
+        " theme, approval_requested_at) VALUES (:email, '', '', 'admin', :active, 'sso', 'en',"
+        " 'system', CASE WHEN :active THEN NULL ELSE now() END)",
+        email=state,
+        active=state == "active",
+    )
+    await _run(
+        "INSERT INTO external_identities (user_id, issuer, subject, username)"
+        " SELECT id, 'https://nas', email, email FROM users WHERE email = :email",
+        email=state,
+    )
+
+
+async def test_sso_accounts_use_a_code_before_sso_existed():
+    config = Config("alembic.ini")
+    for state in ("active", "waiting"):
+        await _add_sso_account(state)
+    await _run("INSERT INTO sign_in_methods VALUES ('sso', 'signup_access'), ('otp', 'off')")
+
+    await asyncio.to_thread(command.downgrade, config, BEFORE_SSO)
+    try:
+        rows = await _run("SELECT email, auth_method, role, is_active FROM users ORDER BY email")
+        assert [tuple(row) for row in rows] == [
+            ("active", "otp", "admin", True),
+            ("waiting", "otp", "admin", False),
+        ]
+        assert [tuple(row) for row in await _run("SELECT method, level FROM sign_in_methods")] == [
+            ("otp", "off")
+        ]
+        with pytest.raises(IntegrityError, match="ck_users_authmethod"):
+            await _run("UPDATE users SET auth_method = 'sso'")
+    finally:
+        await asyncio.to_thread(command.upgrade, config, "head")
+
+    assert await _run("SELECT * FROM external_identities") == []
+    await _run("UPDATE users SET auth_method = 'sso'")
+    with pytest.raises(IntegrityError, match="ck_users_authmethod"):
+        await _run("UPDATE users SET auth_method = 'nas'")

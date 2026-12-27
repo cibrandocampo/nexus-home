@@ -50,7 +50,12 @@ services:
       SMTP_TLS: none
       SMTP_USER: ""
       SMTP_PASSWORD: ""
-      SITE_URL: http://localhost:15173
+      SITE_URL: http://localhost:${DEV_FRONTEND_PORT:-15173}
+      # Always the fake NAS below: one set in .env is for production.
+      OIDC_DISCOVERY_URL: http://oidc:9000/.well-known/openid-configuration
+      OIDC_CLIENT_ID: nexus-dev
+      OIDC_CLIENT_SECRET: nexus-dev-secret
+      OIDC_PROVIDER_NAME: Synology
       # The boards (the simulators, or bench boards on the LAN) download updates from and push their
       # state to this address: an IPv4 (a board cannot resolve names). A LAN-reachable one for bench
       # checks: Settings → Services, or DEV_DEVICE_BASE_URL in .env before the first start.
@@ -93,6 +98,25 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5173/"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # A fake NAS to sign in with (oidc_provider/server.py). The browser uses the host port, the backend
+  # the service name.
+  oidc:
+    build: ./oidc_provider
+    init: true
+    environment:
+      OIDC_CLIENT_ID: nexus-dev
+      OIDC_CLIENT_SECRET: nexus-dev-secret
+      PUBLIC_URL: http://localhost:${DEV_OIDC_PORT:-19000}
+      INTERNAL_URL: http://oidc:9000
+      REDIRECT_URIS: http://localhost:${DEV_FRONTEND_PORT:-15173}/api/auth/oidc/callback
+    ports:
+      - "127.0.0.1:${DEV_OIDC_PORT:-19000}:9000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9000/health')"]
       interval: 5s
       timeout: 3s
       retries: 20

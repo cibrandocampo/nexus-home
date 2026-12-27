@@ -14,6 +14,12 @@ os.environ["SMTP_HOST"] = ""
 # The same for the networks and the address for the boards: tests use the `network` fixture.
 os.environ["SCAN_RANGES"] = ""
 os.environ["DEVICE_BASE_URL"] = ""
+# No NAS to sign in with, whatever the dev stack or .env says: its tests set one up.
+os.environ["OIDC_DISCOVERY_URL"] = ""
+os.environ["OIDC_CLIENT_ID"] = ""
+os.environ["OIDC_CLIENT_SECRET"] = ""
+os.environ["OIDC_PROVIDER_NAME"] = ""
+os.environ["OIDC_ALLOW_HTTP"] = "false"
 os.environ["RATE_LIMIT_ENABLED"] = "false"  # enabled explicitly by the rate-limit tests
 os.environ["COOKIE_SECURE"] = "false"  # the test client talks plain http
 

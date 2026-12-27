@@ -101,11 +101,11 @@ export function authConfig(overrides = {}) {
 }
 
 // GET /api/settings/access (admins).
-export function accessSettings(levels = {}, accounts = {}) {
+export function accessSettings(levels = {}, accounts = {}, sso_configured = false) {
   return {
     levels: { sso: 'off', otp: 'login', password: 'login', ...levels },
     accounts: { sso: 0, otp: 1, password: 2, ...accounts },
-    sso_configured: false,
+    sso_configured,
   };
 }
 

@@ -428,3 +428,88 @@ def test_production_accepts_a_new_device_key():
     settings = Settings(env="production", secret_key=STRONG, device_token_key=GOOD_KEY)
 
     assert production_problems(settings) == []
+
+
+# --- Sign-in with the NAS ---------------------------------------------------------------------
+
+NAS = {
+    "oidc_discovery_url": "https://nas.example.com/webman/sso/.well-known/openid-configuration",
+    "oidc_client_id": "nexus",
+    "oidc_client_secret": "s3cr3t-of-the-nas",
+}
+
+
+def _production(**changes) -> Settings:
+    return Settings(
+        env="production",
+        secret_key=STRONG,
+        device_token_key=GOOD_KEY,
+        **{"site_url": "https://home.example.com", **NAS, **changes},
+    )
+
+
+def test_the_nas_is_on_with_its_three_values():
+    assert _production().oidc_enabled is True
+
+
+@pytest.mark.parametrize("name", list(NAS))
+def test_the_nas_is_off_without_one_of_its_values(name):
+    # Then neither https nor SITE_URL matters.
+    settings = _production(
+        **{"oidc_discovery_url": "http://nas/x", name: "  "},
+        site_url=Settings.model_fields["site_url"].default,
+    )
+
+    assert settings.oidc_enabled is False
+    assert production_problems(settings) == []
+
+
+def test_the_nas_settings_are_trimmed():
+    settings = _production(**{name: f" {value}\n" for name, value in NAS.items()})
+
+    assert {name: getattr(settings, name) for name in NAS} == NAS
+
+
+@pytest.mark.parametrize(
+    ("name", "shown"), [("", "Synology"), ("  ", "Synology"), (" My NAS ", "My NAS")]
+)
+def test_the_name_of_the_nas(name, shown):
+    assert Settings(oidc_provider_name=name).oidc_provider_name == shown
+
+
+def test_production_accepts_a_nas_over_https():
+    assert production_problems(_production()) == []
+
+
+def test_production_refuses_a_nas_over_http():
+    settings = _production(oidc_discovery_url="http://nas.example.com/x")
+
+    assert production_problems(settings) == ["OIDC_DISCOVERY_URL is not https"]
+    with pytest.raises(RuntimeError) as error:
+        ensure_production_ready(settings)
+    # Advice for this problem, not for the keys, which are right.
+    assert "openssl" not in str(error.value)
+
+
+def test_http_is_accepted_when_asked_for():
+    settings = _production(oidc_discovery_url="http://oidc:9000/x", oidc_allow_http=True)
+
+    assert production_problems(settings) == []
+
+
+def test_production_refuses_a_nas_without_the_address_of_the_platform():
+    settings = _production(site_url=Settings.model_fields["site_url"].default)
+
+    assert production_problems(settings) == [
+        "SITE_URL is not set, and the NAS sends people back to it"
+    ]
+
+
+def test_the_secret_of_the_nas_is_never_printed(monkeypatch, capsys):
+    settings = _production(oidc_discovery_url="http://nas.example.com/x")
+    monkeypatch.setattr(preflight, "get_settings", lambda: settings)
+
+    assert preflight.main() == 1
+    err = capsys.readouterr().err
+    assert "OIDC_DISCOVERY_URL is not https" in err
+    assert NAS["oidc_client_secret"] not in err + repr(settings) + str(settings)

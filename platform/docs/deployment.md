@@ -70,8 +70,8 @@ device's page installs one. Settings shows when each board gets through to the a
 ## 7. Email
 
 Settings → Services → Email: the mail server that sends the sign-in codes and the links to choose a password. Fill it in,
-**Send test email**, and save. Without it only people who already have a password can sign in, the first administrator among
-them, and no account with a password can be created.
+**Send test email**, and save. Without it only people who already have a password, the first administrator among them, or
+use the NAS (step 8) can sign in, and no account with a password can be created.
 
 Then Settings → Users creates the accounts. To let people register by themselves, see Settings → Ways to sign in
 ([configuration.md, Signing in](configuration.md#signing-in)).
@@ -88,7 +88,12 @@ docker compose exec app python -m app.emails.settings clear --from-env
 It forgets the stored server and takes the one in `.env`, at once. To turn email off instead, delete those lines from
 `.env`, run `docker compose up -d` and use `clear` without `--from-env` (with them there, the next start imports them again).
 
-## 8. Backups
+## 8. Sign in with the NAS (optional)
+
+People can enter with their Synology account: [nas-login.md](nas-login.md). Keep one administrator with a password for the day SSO
+Server fails.
+
+## 9. Backups
 
 - Schedule a database dump (Task Scheduler, daily) as in
   [configuration.md, Backups](configuration.md#backups).

@@ -1,0 +1,4 @@
+# The fake NAS (development and tests only). requirements.txt is compiled from this file with
+# hashes: edit here, then run `make lock` (in platform/).
+pyjwt~=2.15
+cryptography~=51.0

@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import select, update
 
 from app.auth.models import FailedLogin, LoginCode
-from app.auth.router import preferred_language
+from app.auth.service import preferred_language
 from app.emails import sender
 from app.users.models import AccountState, AuthMethod, Language, Role, User
 from tests.helpers import auth, cookie_header, last_code

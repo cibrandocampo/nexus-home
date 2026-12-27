@@ -131,6 +131,13 @@ export function AuthProvider({ children }) {
       return result;
     };
 
+    // The account to link to the identity the person came back with, which travels in a cookie:
+    // `{ email, method }`. Asking sends the code, if it uses one.
+    const linkStart = () => api('/auth/oidc/link/start', { method: 'POST' });
+    // `{ code }` or `{ password }`: from now on that account signs in with the provider.
+    const linkAccount = async (proof) =>
+      signIn(await api('/auth/oidc/link', { method: 'POST', body: proof }));
+
     // The first administrator, over the password of the server's `.env`.
     const setUp = async (body) => signIn(await api('/auth/setup', { method: 'POST', body }));
 
@@ -178,6 +185,8 @@ export function AuthProvider({ children }) {
       isNew: Boolean(user && !user.first_name && !user.last_name),
       loginStart,
       loginVerify,
+      linkStart,
+      linkAccount,
       setUp,
       choosePassword,
       updateProfile,
