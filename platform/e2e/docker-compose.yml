@@ -54,6 +54,10 @@ services:
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
       SMTP_TLS: none
+      OIDC_DISCOVERY_URL: http://oidc:9000/.well-known/openid-configuration
+      OIDC_CLIENT_ID: nexus-e2e
+      OIDC_CLIENT_SECRET: nexus-e2e-secret
+      OIDC_ALLOW_HTTP: "true"  # the fake NAS below has no certificate
       # Devices: the scan covers the simulators' fixed addresses; a fast poll keeps the specs short.
       SCAN_RANGES: ${E2E_NET:-172.31.250}.0/28
       SCAN_TIMEOUT_S: "1"
@@ -74,6 +78,22 @@ services:
         condition: service_healthy
       mailpit:
         condition: service_healthy
+
+  # A fake NAS to sign in with (dev/oidc_provider/server.py): browser and server use the same name.
+  oidc:
+    build: ../dev/oidc_provider
+    init: true
+    environment:
+      OIDC_CLIENT_ID: nexus-e2e
+      OIDC_CLIENT_SECRET: nexus-e2e-secret
+      PUBLIC_URL: http://oidc:9000
+      INTERNAL_URL: http://oidc:9000
+      REDIRECT_URIS: http://server:8000/api/auth/oidc/callback
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9000/health')"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
 
   # Simulated garage boards (platform/simulator) for the device specs, at fixed addresses inside
   # SCAN_RANGES: one with a token, one new board without (the platform gives it one).
@@ -130,6 +150,8 @@ services:
       sim-garage:
         condition: service_healthy
       sim-garage-new:
+        condition: service_healthy
+      oidc:
         condition: service_healthy
 
 # A fixed subnet: the simulators get known addresses inside SCAN_RANGES (172.31.250.0/28), the server

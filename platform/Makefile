@@ -1,10 +1,13 @@
 # Every project command runs in Docker (CLAUDE.md: never run on the host). Run from platform/.
+export HOST_UID := $(shell id -u)
+export HOST_GID := $(shell id -g)
 DC      := docker compose --env-file .env -f dev/docker-compose.yml
 BACKEND := $(DC) exec -T backend
 FRONTEND := $(DC) exec -T frontend
 # Simulator tests: its code bind-mounted, and the garage README and firmware (its contract) read-only.
 SIM     := $(DC) run --rm --no-deps -u $(HOST_UID):$(HOST_GID) -v "$(CURDIR)/simulator:/sim" \
-           -v "$(CURDIR)/../devices/garage-iot-controller:/contract:ro" sim-garage-a
+           -v "$(CURDIR)/../devices/garage-iot-controller:/contract:ro" \
+           -v "$(CURDIR)/dev/oidc_provider:/oidc" sim-garage-a
 PY_IMG  := python:3.14-slim
 # Production stack (docker-compose.yml) and the image `make build` produces.
 PROD    := docker compose --env-file .env -f docker-compose.yml
@@ -12,8 +15,6 @@ E2E     := docker compose -f e2e/docker-compose.yml
 IMAGE   := cibrandocampo/nexus-home
 # Platform releases are tagged platform-vX.Y.Z (firmware ones garage-v…); the image version drops the prefix.
 VERSION ?= $(shell git describe --tags --match 'platform-v*' --always --dirty 2>/dev/null | sed 's/^platform-v//' || echo dev)
-export HOST_UID := $(shell id -u)
-export HOST_GID := $(shell id -g)
 
 .PHONY: help init dev-up dev-down dev-logs dev-ps lock db-migrate db-revision \
         test-backend coverage-backend lint-backend format-backend \
@@ -40,13 +41,17 @@ dev-logs: ## Follow the dev stack logs
 dev-ps: ## Show the dev services
 	$(DC) ps
 
-lock: ## Recompile backend and simulator requirements with hashes
+lock: ## Recompile the backend, simulator and fake NAS requirements with hashes
 	docker run --rm -v "$(CURDIR)/backend:/app" -w /app $(PY_IMG) sh -c "\
 	  pip install -q --root-user-action=ignore pip-tools && \
 	  pip-compile -q --generate-hashes --strip-extras --allow-unsafe -o requirements.txt requirements.in && \
 	  pip-compile -q --generate-hashes --strip-extras --allow-unsafe -o requirements-dev.txt requirements-dev.in && \
 	  chown $(HOST_UID):$(HOST_GID) requirements.txt requirements-dev.txt"
 	docker run --rm -v "$(CURDIR)/simulator:/app" -w /app $(PY_IMG) sh -c "\
+	  pip install -q --root-user-action=ignore pip-tools && \
+	  pip-compile -q --generate-hashes --strip-extras --allow-unsafe -o requirements.txt requirements.in && \
+	  chown $(HOST_UID):$(HOST_GID) requirements.txt"
+	docker run --rm -v "$(CURDIR)/dev/oidc_provider:/app" -w /app $(PY_IMG) sh -c "\
 	  pip install -q --root-user-action=ignore pip-tools && \
 	  pip-compile -q --generate-hashes --strip-extras --allow-unsafe -o requirements.txt requirements.in && \
 	  chown $(HOST_UID):$(HOST_GID) requirements.txt"
@@ -89,11 +94,11 @@ icons: ## Regenerate the app icons and favicon from frontend/public/icons/source
 test-simulator: ## Simulator tests with coverage, contract included (fails under the threshold)
 	$(SIM) sh -c "coverage run -m pytest -q && coverage report"
 
-lint-simulator: ## Simulator lint and format check
-	$(SIM) sh -c "ruff check . && ruff format --check ."
+lint-simulator: ## Simulator and fake NAS lint and format check
+	$(SIM) sh -c "ruff check . /oidc --config pyproject.toml && ruff format --check . /oidc --config pyproject.toml"
 
-format-simulator: ## Format the simulator and apply safe lint fixes
-	$(SIM) sh -c "ruff format . && ruff check --fix ."
+format-simulator: ## Format the simulator and the fake NAS and apply safe lint fixes
+	$(SIM) sh -c "ruff format . /oidc --config pyproject.toml && ruff check --fix . /oidc --config pyproject.toml"
 
 test: coverage-backend test-frontend test-simulator ## All unit tests
 

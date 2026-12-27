@@ -79,6 +79,7 @@ http://localhost:18025.
 | `backend` | 18000 | uvicorn `--reload`, migrations applied on start; `/api/docs` |
 | `db` | 15432 | Postgres 18; `app` (dev) and `app_test` (tests) databases |
 | `mailpit` | 18025 (UI), 11025 (SMTP) | every email of the dev stack |
+| `oidc` | 19000 | a fake NAS to sign in with (`dev/oidc_provider`), as anyone; `POST /control {"down": true}` makes it fail |
 | `sim-garage-a`, `sim-garage-b` | — (port 80 inside the network) | simulated garage boards `garage-5e1a0a`, `garage-5e1a0b`; tokens `SIM_GARAGE_*_TOKEN`, speed `SIM_SPEED`; hooks under `/sim/` |
 
 The stack runs on a fixed network (`172.31.251.0/24`, backend at `172.31.251.10`, the boards push to
@@ -96,7 +97,7 @@ seeds an empty database).
 | `make test-frontend` / `lint-frontend` / `format-frontend` / `build-frontend` | vitest with coverage / eslint + prettier check / prettier write / Vite build |
 | `make icons` | regenerate the app icons and favicon from `frontend/public/icons/source.svg` (`@vite-pwa/assets-generator` by `npx` in a throwaway Node container; commit the result) |
 | `make lint-e2e` | Prettier check of `e2e/` |
-| `make test-simulator` / `lint-simulator` / `format-simulator` | simulator tests with coverage (contract against the garage README and `http.cpp` included) / ruff / ruff format |
+| `make test-simulator` / `lint-simulator` / `format-simulator` | simulator tests with coverage (contract against the garage README and `http.cpp` included) / ruff / ruff format, the fake NAS included |
 | `make test` / `lint` / `qa` | all unit tests / all linters / both (what CI checks before e2e) |
 | `make e2e` | end-to-end suite against the production image; report in `e2e/artifacts/report`. Two Playwright projects: `chromium` (service workers blocked) and `pwa` (`tests/pwa/`, full Chromium treating `http://server:8000` as secure so the worker runs; depends on `chromium`, which adds the simulator boards; writes `artifacts/installability.json`) |
 | `make db-migrate` / `db-revision m="…"` | apply migrations / autogenerate one (read and fix it before committing) |

@@ -29,6 +29,12 @@ updates:
     patterns: ["*"]
     multi-ecosystem-group: weekly
 
+  # The fake NAS of the dev and end-to-end stacks.
+  - package-ecosystem: pip
+    directory: /platform/dev/oidc_provider
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
+
   - package-ecosystem: npm
     directory: /platform/frontend
     patterns: ["*"]
@@ -46,7 +52,7 @@ updates:
     multi-ecosystem-group: weekly
 
   - package-ecosystem: docker
-    directories: ["/platform", "/platform/dev", "/platform/e2e", "/platform/simulator"]
+    directories: ["/platform", "/platform/dev", "/platform/dev/oidc_provider", "/platform/e2e", "/platform/simulator"]
     patterns: ["*"]
     multi-ecosystem-group: weekly
 

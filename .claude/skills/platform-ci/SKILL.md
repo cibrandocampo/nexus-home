@@ -32,7 +32,7 @@ audit (advisory, continue-on-error)
 |---|---|---|
 | `backend` | builds the dev backend; `ruff check` + `ruff format --check`; pytest with coverage against Postgres + Mailpit | `make lint-backend coverage-backend` |
 | `frontend` | eslint, prettier, vitest with coverage, production build; Prettier check of `e2e/` | `make lint-frontend test-frontend build-frontend lint-e2e` |
-| `simulator` | ruff, pytest with coverage of `simulator/` (contract test against the mounted garage README and `http.cpp`) | `make lint-simulator test-simulator` |
+| `simulator` | ruff (the fake NAS of `dev/oidc_provider` included), pytest with coverage of `simulator/` (contract test against the mounted garage README and `http.cpp`) | `make lint-simulator test-simulator` |
 | `audit` | `pip-audit` on `requirements.txt`, `npm audit --omit=dev --audit-level=high`; never blocks | — |
 | `e2e` | starts the production `db` from `docker-compose.yml` with data on disk; `make e2e`; uploads `platform/e2e/artifacts/` on failure (14 days) | `make e2e` |
 | `image` | buildx of `platform/` with `APP_VERSION` = `git describe --match 'platform-v*'` without the prefix; push or build only (below) | `make build` |
@@ -72,7 +72,7 @@ chooses only the version), so production follows platform releases. Tags use
   README's logo and badges use absolute URLs, so they show on both pages; the technology badges carry no
   versions (nobody would keep them up to date).
 - `.github/dependabot.yml`: **one weekly PR** for the whole repository (user decision 2026-12-21): every
-  entry (pip `/platform/backend` and `/platform/simulator`, npm `/platform/frontend` and `/platform/e2e`,
+  entry (pip `/platform/backend`, `/platform/simulator` and `/platform/dev/oidc_provider`, npm `/platform/frontend` and `/platform/e2e`,
   Docker and compose images, actions, the garage toolchain image) joins the multi-ecosystem group `weekly`
   with `patterns: ["*"]`. Requirements are hashed: if a lock file is left out of step, run `make lock` on
   the PR's branch. The Playwright image and `@playwright/test` arrive in the same PR (check both moved).
