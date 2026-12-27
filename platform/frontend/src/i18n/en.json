@@ -157,7 +157,8 @@
         "elsewhere": "<board>{{name}}</board> sends its state to another platform",
         "offline": "<board>{{name}}</board> is offline"
       }
-    }
+    },
+    "accessText": "What each way to sign in allows."
   },
   "notFound": {
     "title": "Page not found",
@@ -363,14 +364,15 @@
       "open": "Filters",
       "active": "Filters ({{count}})"
     },
-    "activeState": "Active",
-    "inactiveState": "Disabled",
-    "active": "Active (can sign in)",
     "empty": "No users match these filters.",
     "method": {
       "label": "Sign-in method",
       "otp": "Code by email",
-      "password": "Password"
+      "password": "Password",
+      "hint": {
+        "otp": "They get a code by email each time they sign in.",
+        "password": "They get a link by email to choose it. Nobody else knows it."
+      }
     },
     "create": {
       "open": "New user",
@@ -380,13 +382,11 @@
     },
     "edit": {
       "title": "Edit user",
-      "saved": "Changes saved."
-    },
-    "password": {
-      "title": "Set password",
-      "help": "{{email}} will sign in with this password. Their open sessions will be closed.",
-      "submit": "Set password",
-      "saved": "Password set."
+      "saved": "Changes saved.",
+      "access": "Access to the platform",
+      "accessHint": "Turning it off signs them out everywhere and keeps their account.",
+      "methodWarning": "Changing it closes their open sessions.",
+      "passwordWarning": "Until they do, they cannot sign in."
     },
     "delete": {
       "title": "Delete user",
@@ -400,16 +400,63 @@
     },
     "errors": {
       "email_taken": "There is already a user with this email.",
-      "last_admin": "At least one active administrator must remain.",
+      "last_admin": "At least one administrator able to sign in must remain.",
       "cannot_delete_self": "You cannot delete your own account.",
-      "password_required": "Set a password for this sign-in method.",
-      "weak_password": "This password is too weak: at least 10 characters, not only digits, not the email.",
       "user_not_found": "This user no longer exists.",
       "validation_error": "Check the fields and try again.",
       "forbidden": "You no longer have permission for this.",
-      "generic": "Something went wrong. Please try again."
+      "generic": "Something went wrong. Please try again.",
+      "method_off": "This way to sign in is turned off. Turn it on in Ways to sign in.",
+      "no_link": "This account does not use a password, or has no access.",
+      "no_site_url": "The server does not know its own address, so the link would lead nowhere. Set SITE_URL.",
+      "email_not_configured": "Email is not set up. Set it in Settings, Services.",
+      "email_failed": "The email could not be sent. Check the mail server and try again.",
+      "rate_limited": "Too many attempts. Please wait a moment and try again."
     },
-    "backToSettings": "Back to settings"
+    "backToSettings": "Back to settings",
+    "state": {
+      "active": "Active",
+      "unfinished": "Not finished",
+      "deactivated": "Deactivated"
+    },
+    "waiting": {
+      "title": "Waiting ({{count}})",
+      "count_one": "{{count}} person is waiting for approval",
+      "count_other": "{{count}} people are waiting for approval",
+      "asked": "Asked {{when}}",
+      "approve": "Approve",
+      "approveNamed": "Approve {{email}}",
+      "approved": "{{email}} can sign in now.",
+      "reject": "Reject",
+      "rejectNamed": "Reject {{email}}",
+      "rejectTitle": "Reject request",
+      "rejectConfirm": "Reject {{email}}? The request is deleted. They can ask again.",
+      "rejected": "Request from {{email}} rejected.",
+      "alreadySettled": "Somebody had already answered this request."
+    },
+    "link": {
+      "send": "Send link to choose a password",
+      "sent": "Link sent to {{email}}.",
+      "willArrive": "Saved. {{email}} will get a link to choose a password.",
+      "failed": "Saved, but the email to {{email}} could not be sent. Send the link again from the user's actions."
+    }
+  },
+  "access": {
+    "title": "Ways to sign in",
+    "login": "Sign in",
+    "signup": "Self-registration",
+    "signup_access": "Self-registration and access",
+    "hint": {
+      "login": "Those who have an account can sign in this way.",
+      "signup": "Anybody can also register, and an administrator lets them in.",
+      "signup_access": "Anybody can also register and use the platform at once."
+    },
+    "turnOff": {
+      "title": "Turn off",
+      "confirm_one": "Turn off {{method}}? {{count}} account signs in that way and will not be able to until you turn it on again. Open sessions go on.",
+      "confirm_other": "Turn off {{method}}? {{count}} accounts sign in that way and will not be able to until you turn it on again. Open sessions go on.",
+      "submit": "Turn off"
+    }
   },
   "devices": {
     "online": "Online",

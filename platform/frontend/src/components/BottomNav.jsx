@@ -2,7 +2,9 @@ import { History, LayoutDashboard, Router, Settings, UserRound } from 'lucide-re
 import { useTranslation } from 'react-i18next';
 import { Link, matchPath, useLocation } from 'react-router';
 
+import { useAuth } from '../auth/useAuth';
 import { useKeyboardOpen } from '../hooks/useKeyboardOpen';
+import { useWaitingUsers } from '../pages/admin/usersApi';
 import classes from './BottomNav.module.css';
 
 // Tabs: `match` are the routes that keep a tab current (its own sub-pages included); `except` wins.
@@ -22,7 +24,7 @@ const TABS = [
     match: ['/history', '/devices/:id/history'],
   },
   { to: '/profile', icon: UserRound, label: 'nav.profile', match: ['/profile'] },
-  { to: '/settings', icon: Settings, label: 'nav.settings', match: ['/settings/*'] },
+  { to: '/settings', icon: Settings, label: 'nav.settings', match: ['/settings/*'], waiting: true },
 ];
 
 const matches = (paths = [], pathname) => paths.some((path) => matchPath(path, pathname));
@@ -33,6 +35,9 @@ export function BottomNav() {
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const keyboardOpen = useKeyboardOpen();
+  // People to let in: the Settings tab says so to administrators.
+  const admin = useAuth().user.role === 'admin';
+  const waiting = useWaitingUsers({ enabled: admin }).data?.total;
 
   const current = TABS.findIndex(
     ({ match, except }) => matches(match, pathname) && !matches(except, pathname),
@@ -51,15 +56,25 @@ export function BottomNav() {
           style={{ '--tab': Math.max(current, 0) }}
         />
         <ul className={classes.list}>
-          {TABS.map(({ to, icon: Icon, label }, index) => (
+          {TABS.map(({ to, icon: Icon, label, waiting: tellsWaiting }, index) => (
             <li key={to} className={classes.slot}>
               <Link
                 to={to}
                 className={classes.tab}
                 data-current={index === current || undefined}
                 aria-current={index === current ? 'page' : undefined}
+                aria-label={
+                  tellsWaiting && waiting > 0
+                    ? `${t(label)}, ${t('users.waiting.count', { count: waiting })}`
+                    : undefined
+                }
               >
-                <Icon size={24} strokeWidth={index === current ? 2.5 : 2} aria-hidden />
+                <span
+                  className={classes.icon}
+                  data-mark={(tellsWaiting && waiting > 0) || undefined}
+                >
+                  <Icon size={24} strokeWidth={index === current ? 2.5 : 2} aria-hidden />
+                </span>
                 <span className={classes.label}>{t(label)}</span>
               </Link>
             </li>

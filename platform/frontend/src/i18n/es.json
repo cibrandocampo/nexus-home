@@ -157,7 +157,8 @@
         "elsewhere": "<board>{{name}}</board> envía su estado a otra plataforma",
         "offline": "<board>{{name}}</board> está sin conexión"
       }
-    }
+    },
+    "accessText": "Qué permite cada forma de entrar."
   },
   "notFound": {
     "title": "Página no encontrada",
@@ -363,14 +364,15 @@
       "open": "Filtros",
       "active": "Filtros ({{count}})"
     },
-    "activeState": "Activo",
-    "inactiveState": "Desactivado",
-    "active": "Activo (puede entrar)",
     "empty": "Ningún usuario coincide con estos filtros.",
     "method": {
       "label": "Forma de entrar",
       "otp": "Código por correo",
-      "password": "Contraseña"
+      "password": "Contraseña",
+      "hint": {
+        "otp": "Recibe un código por correo cada vez que entra.",
+        "password": "Recibe un enlace por correo para elegirla. Nadie más la conoce."
+      }
     },
     "create": {
       "open": "Nuevo usuario",
@@ -380,13 +382,11 @@
     },
     "edit": {
       "title": "Editar usuario",
-      "saved": "Cambios guardados."
-    },
-    "password": {
-      "title": "Poner contraseña",
-      "help": "{{email}} entrará con esta contraseña. Se cerrarán sus sesiones abiertas.",
-      "submit": "Poner contraseña",
-      "saved": "Contraseña puesta."
+      "saved": "Cambios guardados.",
+      "access": "Acceso a la plataforma",
+      "accessHint": "Al quitarlo se cierran sus sesiones y se conserva su cuenta.",
+      "methodWarning": "Al cambiarla se cierran sus sesiones abiertas.",
+      "passwordWarning": "Hasta que lo haga, no puede entrar."
     },
     "delete": {
       "title": "Borrar usuario",
@@ -400,16 +400,63 @@
     },
     "errors": {
       "email_taken": "Ya hay un usuario con este correo.",
-      "last_admin": "Tiene que quedar al menos una persona administradora activa.",
+      "last_admin": "Tiene que quedar al menos una persona administradora que pueda entrar.",
       "cannot_delete_self": "No puedes borrar tu propia cuenta.",
-      "password_required": "Pon una contraseña para esta forma de entrar.",
-      "weak_password": "Contraseña demasiado débil: al menos 10 caracteres, no solo cifras y distinta del correo.",
       "user_not_found": "Este usuario ya no existe.",
       "validation_error": "Revisa los campos e inténtalo de nuevo.",
       "forbidden": "Ya no tienes permiso para esto.",
-      "generic": "Algo ha fallado. Inténtalo de nuevo."
+      "generic": "Algo ha fallado. Inténtalo de nuevo.",
+      "method_off": "Esta forma de entrar está desactivada. Actívala en Formas de entrar.",
+      "no_link": "Esta cuenta no usa contraseña o no tiene acceso.",
+      "no_site_url": "El servidor no sabe su propia dirección, así que el enlace no llevaría a ningún sitio. Configura SITE_URL.",
+      "email_not_configured": "El correo no está configurado. Hazlo en Ajustes, Servicios.",
+      "email_failed": "No se ha podido enviar el correo. Revisa el servidor de correo e inténtalo de nuevo.",
+      "rate_limited": "Demasiados intentos. Espera un momento y vuelve a intentarlo."
     },
-    "backToSettings": "Volver a ajustes"
+    "backToSettings": "Volver a ajustes",
+    "state": {
+      "active": "Activa",
+      "unfinished": "Sin terminar",
+      "deactivated": "Desactivada"
+    },
+    "waiting": {
+      "title": "En espera ({{count}})",
+      "count_one": "{{count}} persona espera aprobación",
+      "count_other": "{{count}} personas esperan aprobación",
+      "asked": "Lo pidió {{when}}",
+      "approve": "Aprobar",
+      "approveNamed": "Aprobar {{email}}",
+      "approved": "{{email}} ya puede entrar.",
+      "reject": "Rechazar",
+      "rejectNamed": "Rechazar {{email}}",
+      "rejectTitle": "Rechazar solicitud",
+      "rejectConfirm": "¿Rechazar a {{email}}? La solicitud se borra. Puede volver a pedirlo.",
+      "rejected": "Solicitud de {{email}} rechazada.",
+      "alreadySettled": "Alguien ya había respondido a esta solicitud."
+    },
+    "link": {
+      "send": "Enviar enlace para elegir contraseña",
+      "sent": "Enlace enviado a {{email}}.",
+      "willArrive": "Guardado. {{email}} recibirá un enlace para elegir contraseña.",
+      "failed": "Guardado, pero no se ha podido enviar el correo a {{email}}. Vuelve a enviar el enlace desde las acciones del usuario."
+    }
+  },
+  "access": {
+    "title": "Formas de entrar",
+    "login": "Entrar",
+    "signup": "Autorregistro",
+    "signup_access": "Autorregistro y acceso",
+    "hint": {
+      "login": "Quien tiene cuenta puede entrar así.",
+      "signup": "Además, cualquiera puede registrarse, y una persona administradora le deja entrar.",
+      "signup_access": "Además, cualquiera puede registrarse y usar la plataforma al momento."
+    },
+    "turnOff": {
+      "title": "Desactivar",
+      "confirm_one": "¿Desactivar «{{method}}»? {{count}} cuenta entra así y no podrá hacerlo hasta que lo actives de nuevo. Las sesiones abiertas siguen.",
+      "confirm_other": "¿Desactivar «{{method}}»? {{count}} cuentas entran así y no podrán hacerlo hasta que lo actives de nuevo. Las sesiones abiertas siguen.",
+      "submit": "Desactivar"
+    }
   },
   "devices": {
     "online": "En línea",

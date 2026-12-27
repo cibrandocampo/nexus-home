@@ -220,7 +220,7 @@ Plan: [docs/plans/sign-in-and-accounts.md](../plans/sign-in-and-accounts.md) · 
 | T075 | Activation link, first administrator and way back in | T074 | Completed | Approved |
 | T076 | Users and access API for administrators | T075 | Completed | Approved |
 | T077 | Web: sign in, wait, set up and activate | T076 | Completed | Approved |
-| T078 | Web: users and ways to sign in | T077 | Pending | — |
+| T078 | Web: users and ways to sign in | T077 | Completed | Approved |
 | T079 | Accounts: end to end, upgrade rehearsal and docs | T078 | Pending | — |
 
 ```

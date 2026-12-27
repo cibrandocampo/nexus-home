@@ -216,7 +216,7 @@ function Registered({ devices, admin, onRemove }) {
                     </Menu.Target>
                     <Menu.Dropdown>
                       <Menu.Item
-                        color="red"
+                        color="var(--mantine-color-error)"
                         leftSection={<Trash2 size={16} aria-hidden />}
                         onClick={() => onRemove(device)}
                       >

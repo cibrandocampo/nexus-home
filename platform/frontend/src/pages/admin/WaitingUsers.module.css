@@ -1,0 +1,42 @@
+.list {
+  margin: 0;
+  padding: 0 var(--mantine-spacing-md);
+  list-style: none;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--app-color-surface);
+}
+
+/* Who on the left, the answer on the right; on a phone the answer goes below, across the width. */
+.request {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  padding-block: var(--mantine-spacing-md);
+}
+
+.request + .request {
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.who {
+  flex: 1 1 220px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Why the answer failed: a line of its own. */
+.request > [role='alert'] {
+  flex: 1 0 100%;
+}
+
+@media (max-width: 36em) {
+  .actions {
+    width: 100%;
+  }
+
+  .actions > * {
+    flex: 1;
+  }
+}

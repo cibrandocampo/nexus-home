@@ -18,6 +18,9 @@ const ActivatePage = lazy(() =>
 const ProfilePage = lazy(() =>
   import('./pages/ProfilePage').then((module) => ({ default: module.ProfilePage })),
 );
+const AccessPage = lazy(() =>
+  import('./pages/AccessPage').then((module) => ({ default: module.AccessPage })),
+);
 const UsersPage = lazy(() =>
   import('./pages/UsersPage').then((module) => ({ default: module.UsersPage })),
 );
@@ -70,6 +73,7 @@ export function AppRoutes() {
             <Route path="/admin/firmware" element={<Navigate to="/devices/firmware" replace />} />
             <Route element={<RequireRole min="admin" />}>
               <Route path="/settings/users" element={<UsersPage />} />
+              <Route path="/settings/access" element={<AccessPage />} />
               <Route path="/devices/firmware" element={<FirmwarePage />} />
             </Route>
             <Route index element={<HomePage />} />

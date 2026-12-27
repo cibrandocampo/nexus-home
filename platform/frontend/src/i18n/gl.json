@@ -157,7 +157,8 @@
         "elsewhere": "<board>{{name}}</board> envía o seu estado a outra plataforma",
         "offline": "<board>{{name}}</board> está sen conexión"
       }
-    }
+    },
+    "accessText": "Que permite cada xeito de entrar."
   },
   "notFound": {
     "title": "Páxina non atopada",
@@ -363,14 +364,15 @@
       "open": "Filtros",
       "active": "Filtros ({{count}})"
     },
-    "activeState": "Activo",
-    "inactiveState": "Desactivado",
-    "active": "Activo (pode entrar)",
     "empty": "Ningún usuario coincide con estes filtros.",
     "method": {
       "label": "Forma de entrar",
       "otp": "Código por correo",
-      "password": "Contrasinal"
+      "password": "Contrasinal",
+      "hint": {
+        "otp": "Recibe un código por correo cada vez que entra.",
+        "password": "Recibe unha ligazón por correo para escollelo. Ninguén máis o coñece."
+      }
     },
     "create": {
       "open": "Novo usuario",
@@ -380,13 +382,11 @@
     },
     "edit": {
       "title": "Editar usuario",
-      "saved": "Cambios gardados."
-    },
-    "password": {
-      "title": "Poñer contrasinal",
-      "help": "{{email}} entrará con este contrasinal. Pecharanse as súas sesións abertas.",
-      "submit": "Poñer contrasinal",
-      "saved": "Contrasinal posto."
+      "saved": "Cambios gardados.",
+      "access": "Acceso á plataforma",
+      "accessHint": "Ao quitalo péchanse as súas sesións e consérvase a súa conta.",
+      "methodWarning": "Ao cambialo péchanse as súas sesións abertas.",
+      "passwordWarning": "Ata que o faga, non pode entrar."
     },
     "delete": {
       "title": "Borrar usuario",
@@ -400,16 +400,63 @@
     },
     "errors": {
       "email_taken": "Xa hai un usuario con este correo.",
-      "last_admin": "Ten que quedar polo menos unha persoa administradora activa.",
+      "last_admin": "Ten que quedar polo menos unha persoa administradora que poida entrar.",
       "cannot_delete_self": "Non podes borrar a túa propia conta.",
-      "password_required": "Pon un contrasinal para esta forma de entrar.",
-      "weak_password": "Contrasinal demasiado débil: polo menos 10 caracteres, non só cifras e distinto do correo.",
       "user_not_found": "Este usuario xa non existe.",
       "validation_error": "Revisa os campos e téntao de novo.",
       "forbidden": "Xa non tes permiso para isto.",
-      "generic": "Algo fallou. Téntao de novo."
+      "generic": "Algo fallou. Téntao de novo.",
+      "method_off": "Este xeito de entrar está desactivado. Actívao en Xeitos de entrar.",
+      "no_link": "Esta conta non usa contrasinal ou non ten acceso.",
+      "no_site_url": "O servidor non sabe o seu propio enderezo, así que a ligazón non levaría a ningures. Configura SITE_URL.",
+      "email_not_configured": "O correo non está configurado. Faino en Axustes, Servizos.",
+      "email_failed": "Non se puido enviar o correo. Revisa o servidor de correo e téntao de novo.",
+      "rate_limited": "Demasiados intentos. Agarda un momento e volve tentalo."
     },
-    "backToSettings": "Volver a axustes"
+    "backToSettings": "Volver a axustes",
+    "state": {
+      "active": "Activa",
+      "unfinished": "Sen rematar",
+      "deactivated": "Desactivada"
+    },
+    "waiting": {
+      "title": "En espera ({{count}})",
+      "count_one": "{{count}} persoa agarda aprobación",
+      "count_other": "{{count}} persoas agardan aprobación",
+      "asked": "Pediuno {{when}}",
+      "approve": "Aprobar",
+      "approveNamed": "Aprobar {{email}}",
+      "approved": "{{email}} xa pode entrar.",
+      "reject": "Rexeitar",
+      "rejectNamed": "Rexeitar {{email}}",
+      "rejectTitle": "Rexeitar solicitude",
+      "rejectConfirm": "Rexeitar a {{email}}? A solicitude bórrase. Pode volver pedilo.",
+      "rejected": "Solicitude de {{email}} rexeitada.",
+      "alreadySettled": "Alguén xa respondera a esta solicitude."
+    },
+    "link": {
+      "send": "Enviar ligazón para escoller contrasinal",
+      "sent": "Ligazón enviada a {{email}}.",
+      "willArrive": "Gardado. {{email}} recibirá unha ligazón para escoller contrasinal.",
+      "failed": "Gardado, pero non se puido enviar o correo a {{email}}. Volve enviar a ligazón desde as accións do usuario."
+    }
+  },
+  "access": {
+    "title": "Xeitos de entrar",
+    "login": "Entrar",
+    "signup": "Autorrexistro",
+    "signup_access": "Autorrexistro e acceso",
+    "hint": {
+      "login": "Quen ten conta pode entrar así.",
+      "signup": "Ademais, calquera pode rexistrarse, e unha persoa administradora déixao entrar.",
+      "signup_access": "Ademais, calquera pode rexistrarse e usar a plataforma no momento."
+    },
+    "turnOff": {
+      "title": "Desactivar",
+      "confirm_one": "Desactivar «{{method}}»? {{count}} conta entra así e non poderá facelo ata que o actives de novo. As sesións abertas seguen.",
+      "confirm_other": "Desactivar «{{method}}»? {{count}} contas entran así e non poderán facelo ata que o actives de novo. As sesións abertas seguen.",
+      "submit": "Desactivar"
+    }
   },
   "devices": {
     "online": "En liña",

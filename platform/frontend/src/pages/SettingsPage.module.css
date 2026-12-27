@@ -32,7 +32,7 @@
   margin-top: 0.2em;
 }
 
-.users {
+.entry {
   display: flex;
   align-items: center;
   gap: var(--mantine-spacing-md);
@@ -40,17 +40,17 @@
   text-decoration: none;
 }
 
-.users svg {
+.entry svg {
   flex: none;
 }
 
-.usersText {
+.entryText {
   flex: 1;
   min-width: 0;
 }
 
 @media (hover: hover) {
-  .users:hover {
+  .entry:hover {
     background-color: var(--mantine-color-default-hover);
   }
 }

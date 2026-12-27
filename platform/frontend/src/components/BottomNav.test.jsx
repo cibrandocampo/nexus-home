@@ -1,10 +1,11 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AppRoutes } from '../App';
 import { renderWithProviders } from '../test/render';
-import { makeUser, server, withSession } from '../test/server';
+import { makeUser, server, userPage, withSession } from '../test/server';
 
 const nav = () => screen.findByRole('navigation', { name: 'Main' });
 const TABS = ['Overview', 'Devices', 'History', 'Profile', 'Settings'];
@@ -39,6 +40,7 @@ describe('BottomNav', () => {
     ['/profile', 'Profile', 3],
     ['/settings', 'Settings', 4],
     ['/settings/users', 'Settings', 4],
+    ['/settings/access', 'Settings', 4],
   ])('marks the tab of %s and moves the tile under it', async (route, tab, index) => {
     server.use(withSession(makeUser({ role: 'admin' })));
     renderWithProviders(<AppRoutes />, { route });
@@ -150,5 +152,32 @@ describe('BottomNav', () => {
     );
     expect(disabling).toEqual([]);
     appendChild.mockRestore();
+  });
+
+  it.each([
+    [1, 'Settings, 1 person is waiting for approval'],
+    [2, 'Settings, 2 people are waiting for approval'],
+  ])('tells an administrator that %s wait for approval', async (total, name) => {
+    server.use(
+      withSession(makeUser({ role: 'admin' })),
+      http.get('/api/users', ({ request }) => {
+        expect(new URL(request.url).searchParams.getAll('state')).toEqual(['waiting']);
+        return HttpResponse.json(userPage([], total));
+      }),
+    );
+    renderWithProviders(<AppRoutes />);
+
+    expect(await within(await nav()).findByRole('link', { name })).toBeInTheDocument();
+  });
+
+  it('never asks who waits for a user', async () => {
+    const asked = vi.fn(() => HttpResponse.json(userPage([], 3)));
+    server.use(withSession(), http.get('/api/users', asked));
+    renderWithProviders(<AppRoutes />);
+
+    await screen.findByRole('heading', { name: 'Overview' });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(within(await nav()).getByRole('link', { name: 'Settings' })).toBeInTheDocument();
+    expect(asked).not.toHaveBeenCalled();
   });
 });
