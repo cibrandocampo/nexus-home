@@ -5,6 +5,8 @@ a published GitHub release `platform-vX.Y.Z` publishes the image tags `X.Y.Z` an
 
 ## Unreleased
 
+## 1.6.0 — 2026-12-27
+
 **Upgrading**: take a database dump first (`docs/configuration.md`, Backups). Everybody keeps their role, their way to sign in and
 their password. Then, in Settings:
 - **Registration is closed** until it is turned on in Ways to sign in. `ALLOW_SELF_SIGNUP` is no longer read: delete it from `.env`.
