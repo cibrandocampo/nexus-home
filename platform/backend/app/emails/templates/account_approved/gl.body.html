@@ -1,0 +1,6 @@
+{% extends "_layout.html" %}
+{% block content %}
+<p>Ola{% if first_name %}, {{ first_name }}{% endif %}:</p>
+<p>Un administrador aprobou o teu acceso a {{ app_name }}.</p>
+<p><a href="{{ site_url }}">Inicia sesión con este enderezo de correo</a>.</p>
+{% endblock %}

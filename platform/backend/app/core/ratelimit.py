@@ -54,6 +54,7 @@ PASSWORD_LINK_IP = RateLimit("password_link_ip", 10, 60)
 REFRESH_IP = RateLimit("refresh_ip", 30, 60)
 PIN_CODE_USER = RateLimit("pin_code_user", 3, 3600)  # emails with a code to change the PIN
 CHANGE_PASSWORD_USER = RateLimit("change_password_user", 5, 3600)
+SEND_LINK_USER = RateLimit("send_link_user", 20, 3600)  # links to set a password, by an admin
 DEVICE_ADD_USER = RateLimit("device_add_user", 20, 3600)  # each one checks a token on a board
 SCAN_USER = RateLimit("scan_user", 30, 3600)  # each one probes up to 1024 addresses
 COMMAND_USER = RateLimit("command_user", 30, 60)  # a door or light command reaches a board
@@ -72,6 +73,7 @@ ALL = (
     REFRESH_IP,
     PIN_CODE_USER,
     CHANGE_PASSWORD_USER,
+    SEND_LINK_USER,
     DEVICE_ADD_USER,
     SCAN_USER,
     COMMAND_USER,

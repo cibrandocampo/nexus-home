@@ -6,7 +6,6 @@ from typing import Annotated
 
 from fastapi import APIRouter, Cookie, Depends, Request, Response
 from sqlalchemy import delete, func, select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import otp, sessions
@@ -61,7 +60,6 @@ APPROVAL_PENDING = AppError.define(
 METHOD_OFF = AppError.define(403, "method_off", "This way to sign in is off")
 NOT_ACTIVATED = AppError.define(403, "not_activated", "This account has no password yet")
 SETUP_REQUIRED = AppError.define(403, "setup_required", "Set up the first administrator to go on")
-EMAIL_TAKEN = AppError.define(409, "email_taken", "Another account has this email")
 PROOF_REQUIRED = AppError.define(
     403, "proof_required", "Changing the PIN needs the password or an emailed code"
 )
@@ -272,21 +270,8 @@ async def setup(body: Setup, request: Request, response: Response, db: Db) -> Lo
     user.language = preferred_language(request.headers.get("accept-language"))
     user.setup_pending = False
     await sessions.revoke_all(db, user.id, commit=False)
-    await _change_email(db, user, body.new_email)
+    await accounts.change_email(db, user, body.new_email)
     return await _sign_in(db, user, response)
-
-
-async def _change_email(db: AsyncSession, user: User, email: str) -> None:
-    """409 email_taken if another account has it; a registration nobody proved does not count."""
-    if normalise_email(email) == user.email:
-        return
-    await accounts.release_email(db, email)
-    user.email = email
-    try:
-        await db.flush()
-    except IntegrityError as exc:
-        await db.rollback()
-        raise EMAIL_TAKEN from exc
 
 
 @router.post("/refresh")

@@ -4,17 +4,24 @@ Each account has one sign-in method and uses only that one. Which methods are on
 take new people, is in `SignInMethod`, for the administrators to change.
 """
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, delete, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import sessions
+from app.auth.models import LoginCode
+from app.core.errors import AppError
 from app.users.models import AuthMethod, Language, Level, Role, SignInMethod, User, normalise_email
 
 # For a method nobody has set yet. Signing in with an identity provider does not exist yet.
 DEFAULT_LEVELS = {"sso": Level.off, AuthMethod.otp: Level.login, AuthMethod.password: Level.login}
+
+EMAIL_TAKEN = AppError.define(409, "email_taken", "Another account has this email")
+LAST_ADMIN = AppError.define(409, "last_admin", "No administrator would be able to sign in")
 
 
 async def sign_in_levels(db: AsyncSession) -> dict[str, Level]:
@@ -66,6 +73,25 @@ async def release_email(db: AsyncSession, email: str) -> None:
         await db.flush()
 
 
+async def change_email(db: AsyncSession, user: User, email: str) -> None:
+    """409 email_taken if another account has it. The caller holds its lock, and commits."""
+    if normalise_email(email) == user.email:
+        return
+    await release_email(db, email)
+    # The codes went to the other address.
+    await db.execute(delete(LoginCode).where(LoginCode.user_id == user.id))
+    user.email = email
+    await save_email(db)
+
+
+async def save_email(db: AsyncSession) -> None:
+    try:
+        await db.flush()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise EMAIL_TAKEN from exc
+
+
 async def new_account_state(db: AsyncSession, method: str) -> dict:
     """How the account of somebody who has just proved who they are starts."""
     if (await sign_in_levels(db))[method] is Level.signup_access:
@@ -105,3 +131,50 @@ async def restore_administrator(db: AsyncSession, email: str) -> User | None:
     await sessions.revoke_all(db, user.id, commit=False)
     await db.commit()
     return user
+
+
+# ---- what could leave nobody in charge ----
+
+
+async def _an_administrator_can_sign_in(db: AsyncSession) -> bool:
+    levels = await sign_in_levels(db)
+    query = select(User.id).where(
+        User.role == Role.admin,
+        User.is_active.is_(True),
+        User.auth_method.in_([method for method in AuthMethod if is_on(levels, method)]),
+        or_(User.auth_method != AuthMethod.password, User.password_hash.is_not(None)),
+    )
+    return await db.scalar(query.limit(1)) is not None
+
+
+@asynccontextmanager
+async def keeping_an_administrator(db: AsyncSession, acting_id: int) -> AsyncIterator[None]:
+    """Around every change an administrator makes that could leave none able to sign in. Undoes it
+    all if it does (409 last_admin), or if anything in it is refused. The caller commits.
+
+    It locks every administrator, always before any other account: such changes go one at a time,
+    each sees what the others left, and two administrators removing each other cannot leave none."""
+    admins = await db.execute(
+        select(User.id, User.is_active)
+        .where(User.role == Role.admin)
+        .order_by(User.id)
+        .with_for_update()
+    )
+    try:
+        if (acting_id, True) not in {tuple(row) for row in admins}:  # changed while it waited
+            raise AppError(403, "forbidden", "You do not have permission for this action")
+        had_one = await _an_administrator_can_sign_in(db)
+        yield
+        await db.flush()
+        if had_one and not await _an_administrator_can_sign_in(db):
+            raise LAST_ADMIN
+    except AppError:
+        await db.rollback()
+        raise
+
+
+async def set_levels(db: AsyncSession, levels: dict[str, Level], acting_id: int) -> None:
+    async with keeping_an_administrator(db, acting_id):
+        for method, level in levels.items():
+            await db.merge(SignInMethod(method=method, level=level))
+    await db.commit()

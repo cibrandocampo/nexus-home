@@ -248,7 +248,7 @@ async def test_deleting_a_user_while_their_sessions_refresh_never_deadlocks(clie
 @pytest.mark.parametrize(
     ("path", "body"),
     [
-        ("/api/users/{id}/set-password", {"password": "a brand new one"}),
+        ("/api/users/{id}", {"auth_method": "otp"}),
         ("/api/users/{id}", {"is_active": False}),
     ],
 )
@@ -264,10 +264,9 @@ async def test_no_session_survives_an_admin_reset_while_refreshing(
         async with get_sessionmaker()() as own:
             return await sessions.rotate(own, raw)
 
-    method = "post" if "set-password" in path else "patch"
     await asyncio.gather(
         client.request(
-            method,
+            "patch",
             path.format(id=user_id),
             json=body,
             headers=auth(create_access_token(admin_id, "admin")),

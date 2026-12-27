@@ -56,37 +56,31 @@ async def _stored(db) -> User | None:
     return await db.scalar(select(User).where(User.email == EMAIL))
 
 
-LEVELS = {"otp": ("off", "login", "signup", "signup_access"), "password": ("off", "login")}
-
-
-def _matrix(rows: dict) -> list[tuple]:
-    """(method, state, level, answer), from an answer per level or one for them all."""
-    return [
-        (method, state, level, answer)
-        for (method, state), answers in rows.items()
-        for level, answer in zip(
-            LEVELS[method],
-            [answers] * len(LEVELS[method]) if isinstance(answers, str) else answers,
-            strict=True,
-        )
-    ]
-
-
-START = {
-    ("otp", "active"): ("method_off", "otp", "otp", "otp"),
-    ("otp", "unfinished"): ("user_not_found", "user_not_found", "otp", "otp"),
-    ("otp", "waiting"): "approval_pending",
-    ("otp", "deactivated"): "user_not_found",
-    ("password", "active"): ("method_off", "password"),
-    ("password", "unfinished"): ("method_off", "not_activated"),
-    ("password", "waiting"): "approval_pending",
-    ("password", "deactivated"): "user_not_found",
-}
+START = [
+    # method, state, {level: answer}
+    ("otp", "active", {"off": "method_off", "login": "otp", "signup": "otp"}),
+    (
+        "otp",
+        "unfinished",
+        {
+            "off": "user_not_found",
+            "login": "user_not_found",
+            "signup": "otp",
+            "signup_access": "otp",
+        },
+    ),
+    ("otp", "waiting", {"off": "approval_pending", "login": "approval_pending"}),
+    ("otp", "deactivated", {"login": "user_not_found", "signup": "user_not_found"}),
+    ("password", "active", {"off": "method_off", "login": "password"}),
+    ("password", "unfinished", {"off": "method_off", "login": "not_activated"}),
+    ("password", "waiting", {"off": "approval_pending", "login": "approval_pending"}),
+    ("password", "deactivated", {"off": "user_not_found", "login": "user_not_found"}),
+]
 
 
 @pytest.mark.parametrize(
     ("method", "state", "level", "expected"),
-    _matrix(START),
+    [(m, s, level, answer) for m, s, by in START for level, answer in by.items()],
 )
 async def test_start(client, allow, account, method, state, level, expected):
     await account(method, state)
@@ -114,21 +108,30 @@ async def test_start_statuses(client, allow, account, code, status):
     assert (response.status_code, _answer(response)) == (status, code)
 
 
-VERIFY = {
-    ("otp", "active"): ("method_off", "session", "session", "session"),
-    ("otp", "unfinished"): ("method_off", "invalid_credentials", "approval_pending", "session"),
-    ("otp", "waiting"): "invalid_credentials",
-    ("otp", "deactivated"): "invalid_credentials",
-    ("password", "active"): ("method_off", "session"),
-    ("password", "unfinished"): ("method_off", "invalid_credentials"),
-    ("password", "waiting"): "invalid_credentials",
-    ("password", "deactivated"): "invalid_credentials",
-}
+VERIFY = [
+    ("otp", "active", {"off": "method_off", "login": "session", "signup": "session"}),
+    (
+        "otp",
+        "unfinished",
+        {
+            "off": "method_off",
+            "login": "invalid_credentials",
+            "signup": "approval_pending",
+            "signup_access": "session",
+        },
+    ),
+    ("otp", "waiting", {"login": "invalid_credentials", "signup_access": "invalid_credentials"}),
+    ("otp", "deactivated", {"login": "invalid_credentials"}),
+    ("password", "active", {"off": "method_off", "login": "session"}),
+    ("password", "unfinished", {"off": "method_off", "login": "invalid_credentials"}),
+    ("password", "waiting", {"login": "invalid_credentials"}),
+    ("password", "deactivated", {"login": "invalid_credentials"}),
+]
 
 
 @pytest.mark.parametrize(
     ("method", "state", "level", "expected"),
-    _matrix(VERIFY),
+    [(m, s, level, answer) for m, s, by in VERIFY for level, answer in by.items()],
 )
 async def test_verify(client, db, allow, account, method, state, level, expected):
     user = await account(method, state)

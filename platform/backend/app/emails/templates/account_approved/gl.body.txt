@@ -1,0 +1,5 @@
+Ola{% if first_name %}, {{ first_name }}{% endif %}:
+
+Un administrador aprobou o teu acceso a {{ app_name }}.
+
+Inicia sesión con este enderezo de correo: {{ site_url }}

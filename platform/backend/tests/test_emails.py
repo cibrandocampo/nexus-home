@@ -91,6 +91,24 @@ def test_the_password_link_email(lang, activation, subject, body):
     assert f'href="{LINK}"' in html
 
 
+@pytest.mark.parametrize(
+    ("lang", "subject", "body"),
+    [
+        ("en", "You can use Test App now", "has approved your access to Test App"),
+        ("es", "Ya puedes usar Test App", "ha aprobado tu acceso a Test App"),
+        ("gl", "Xa podes usar Test App", "aprobou o teu acceso a Test App"),
+    ],
+)
+def test_the_approval_email(lang, subject, body):
+    rendered, text, html = sender.render("account_approved", lang, {"first_name": "Ana"})
+
+    assert rendered == subject
+    assert body in text
+    assert body in html
+    assert "https://app.example.com" in text
+    assert 'href="https://app.example.com"' in html
+
+
 def test_unknown_language_falls_back_to_english():
     subject, _, _ = sender.render("login_code", "fr", CONTEXT)
 

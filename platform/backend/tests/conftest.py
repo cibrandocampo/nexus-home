@@ -26,9 +26,11 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.db import Base, get_engine, get_sessionmaker
 from app.core.security import hash_password
 from app.main import create_app
+from app.users import password_link, service
 from app.users.models import AuthMethod, Level, Role, SignInMethod, User
 
 
@@ -181,3 +183,20 @@ def no_github(monkeypatch):
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
+
+
+@pytest.fixture
+def no_mail(app, monkeypatch):
+    """A platform without a mail server."""
+    monkeypatch.setattr(get_settings(), "email_backend", "smtp")
+
+
+@pytest.fixture
+def broken_mail(monkeypatch):
+    """A mail server that is set up and does not answer."""
+
+    async def fail(*args, **kwargs):
+        raise OSError("down")
+
+    monkeypatch.setattr(password_link, "send_email", fail)
+    monkeypatch.setattr(service, "send_email", fail)
