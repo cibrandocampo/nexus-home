@@ -1,0 +1,4 @@
+/* The username is the provider's: it can be long and without spaces. */
+.method {
+  overflow-wrap: anywhere;
+}

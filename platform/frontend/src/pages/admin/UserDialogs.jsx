@@ -17,7 +17,10 @@ import { LANGUAGE_NAMES, LANGUAGES } from '../../i18n';
 import { EMAIL_SHAPE } from '../emailShape';
 import { useAccess } from './accessApi';
 import { ErrorAlert } from './ErrorAlert';
+import { methodOf } from './methodOf';
+import classes from './UserDialogs.module.css';
 
+// What an administrator can give an account. Moving to SSO is up to its person, and there is no way back.
 const METHODS = ['otp', 'password'];
 const NEW_USER = {
   email: '',
@@ -54,6 +57,7 @@ function MethodHint({ user, method, closed }) {
 // `methods`: the ones that are on, and the one the account has even if it is off.
 function UserForm({ user, methods, mutation, onSave, onClose }) {
   const { t } = useTranslation();
+  const sso = user?.auth_method === 'sso';
   const opened = user ? valuesOf(user) : { ...NEW_USER, auth_method: methods[0] };
   const form = useForm({
     initialValues: opened,
@@ -89,6 +93,7 @@ function UserForm({ user, methods, mutation, onSave, onClose }) {
           autoComplete="off"
           data-autofocus
           required
+          description={sso && t('users.ssoEmailHint')}
           {...form.getInputProps('email')}
         />
         <Group grow>
@@ -109,12 +114,21 @@ function UserForm({ user, methods, mutation, onSave, onClose }) {
           allowDeselect={false}
           {...form.getInputProps('role')}
         />
-        <Select
-          label={t('users.method.label')}
-          data={methods.map((value) => ({ value, label: t(`users.method.${value}`) }))}
-          allowDeselect={false}
-          {...form.getInputProps('auth_method')}
-        />
+        {sso ? (
+          <div>
+            <Text size="sm" fw={500}>
+              {t('users.method.label')}
+            </Text>
+            <Text className={classes.method}>{methodOf(t, user)}</Text>
+          </div>
+        ) : (
+          <Select
+            label={t('users.method.label')}
+            data={methods.map((value) => ({ value, label: t(`users.method.${value}`) }))}
+            allowDeselect={false}
+            {...form.getInputProps('auth_method')}
+          />
+        )}
         <MethodHint
           user={user}
           method={form.values.auth_method}
@@ -162,7 +176,9 @@ export function UserFormDialog({ user, mutation, onSave, onClose }) {
       onClose={onClose}
       title={user ? t('users.edit.title') : t('users.create.title')}
     >
-      {access ? (
+      {access && !user && methods.length === 0 ? (
+        <Text>{t('users.noMethod')}</Text>
+      ) : access ? (
         <UserForm
           user={user}
           methods={methods}

@@ -10,8 +10,8 @@ import { accessSettings, apiError, makeUser, server, withSession } from '../test
 const NAMES = ['Sign in', 'Self-registration', 'Self-registration and access'];
 
 // The page for an administrator over a server that keeps what is sent to it.
-async function open(levels, accounts) {
-  const kept = { settings: accessSettings(levels, accounts), sent: [] };
+async function open(levels, accounts, sso) {
+  const kept = { settings: accessSettings(levels, accounts, sso), sent: [] };
   server.use(
     withSession(makeUser({ role: 'admin' })),
     http.get('/api/settings/access', () => HttpResponse.json(kept.settings)),
@@ -55,12 +55,48 @@ describe('AccessPage', () => {
     expect(box('Self-registration')).toHaveAccessibleDescription(/an administrator lets them in/);
   });
 
-  it('has nobody register with a password, and does not speak of SSO', async () => {
+  it('has nobody register with a password', async () => {
     await open();
 
     const password = screen.getByRole('region', { name: 'Password' });
     expect(within(password).getAllByRole('checkbox')).toEqual([box('Sign in', 'Password')]);
-    expect(screen.queryByText(/SSO/)).not.toBeInTheDocument();
+  });
+
+  it('cannot turn on SSO without its connection data, and says where to learn how', async () => {
+    await open();
+
+    const sso = within(screen.getByRole('region', { name: 'SSO' }));
+    expect(sso.getByText(/Not set up on the server/)).toBeInTheDocument();
+    expect(sso.getByRole('link', { name: 'How to do it' })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/docs\/nas-login\.md$/),
+    );
+    expect(sso.getAllByRole('checkbox')).toHaveLength(3);
+    for (const option of sso.getAllByRole('checkbox')) expect(option).toBeDisabled();
+  });
+
+  it('turns on SSO, and warns that registering with it opens the doors', async () => {
+    const kept = await open({ sso: 'login' }, {}, true);
+
+    expect(screen.queryByText(/Not set up on the server/)).not.toBeInTheDocument();
+    const access = box('Self-registration and access', 'SSO');
+    expect(access).toHaveAccessibleDescription(/that includes opening the doors/);
+    expect(box('Self-registration and access')).not.toHaveAccessibleDescription(/doors/);
+    await userEvent.click(access);
+
+    await waitFor(() => expect(kept.sent).toEqual([{ sso: 'signup_access' }]));
+    expect(access).toBeChecked();
+  });
+
+  it('says so when the connection data are gone meanwhile', async () => {
+    await open({ sso: 'login' }, { sso: 0 }, true);
+    server.use(http.patch('/api/settings/access', () => apiError(422, 'sso_not_configured')));
+
+    await userEvent.click(box('Self-registration', 'SSO'));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The server does not have the connection data for SSO.',
+    );
   });
 
   it('changes a level with each tick; the two kinds of registration exclude each other', async () => {

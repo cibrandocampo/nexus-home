@@ -11,24 +11,36 @@ import { ConfirmDialog } from './admin/ConfirmDialog';
 import { ErrorAlert } from './admin/ErrorAlert';
 
 // Nobody registers with a password.
-const OPTIONS = { otp: ['login', 'signup', 'signup_access'], password: ['login'] };
+const ALL = ['login', 'signup', 'signup_access'];
+const OPTIONS = { sso: ALL, otp: ALL, password: ['login'] };
+const GUIDE = 'https://github.com/cibrandocampo/nexus-home/blob/main/platform/docs/nas-login.md';
+// Every account opens the doors, and with SSO the server does not check the email itself.
+const HINTS = { sso: { signup_access: 'access.hint.signup_access_sso' } };
 
 // One way to sign in. It has one level (`off`, or one of its options); on screen, signing in is a
 // tick, and so is each kind of registration, which needs it and leaves the other out.
-function Method({ method, level, onChange }) {
+function Method({ method, level, missing, onChange }) {
   const { t } = useTranslation();
   const name = t(`users.method.${method}`);
   return (
     <Section title={name}>
       <Text c="dimmed">{t(`users.method.hint.${method}`)}</Text>
+      {missing && (
+        <Text>
+          {t('access.notConfigured')}{' '}
+          <Anchor href={GUIDE} target="_blank" rel="noopener noreferrer">
+            {t('access.guide')}
+          </Anchor>
+        </Text>
+      )}
       {OPTIONS[method].map((option) => (
         <Checkbox
           key={option}
           label={t(`access.${option}`)}
           aria-label={`${t(`access.${option}`)}, ${name}`}
-          description={t(`access.hint.${option}`)}
+          description={t(HINTS[method]?.[option] ?? `access.hint.${option}`)}
           checked={option === 'login' ? level !== 'off' : level === option}
-          disabled={option !== 'login' && level === 'off'}
+          disabled={missing || (option !== 'login' && level === 'off')}
           onChange={(event) => onChange(option, event.currentTarget)}
         />
       ))}
@@ -72,6 +84,7 @@ export function AccessPage() {
             key={method}
             method={method}
             level={data.levels[method]}
+            missing={method === 'sso' && !data.sso_configured}
             onChange={onChange(method)}
           />
         ))

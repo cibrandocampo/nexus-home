@@ -64,8 +64,8 @@ describe('ProfilePage', () => {
     expect(screen.queryByLabelText(/Current password/)).not.toBeInTheDocument();
   });
 
-  it('offers no password change to an account that signs in with emailed codes', async () => {
-    server.use(withSession());
+  it.each(['otp', 'sso'])('offers no password change to an account of %s', async (method) => {
+    server.use(withSession(makeUser({ auth_method: method })));
     renderWithProviders(<AppRoutes />, { route: '/profile' });
 
     await screen.findByRole('heading', { name: 'Ana Pérez' });

@@ -1,22 +1,24 @@
 import { render } from '@testing-library/react';
 import { useEffect } from 'react';
-import { MemoryRouter, useLocation } from 'react-router';
+import { MemoryRouter, useLocation, useNavigationType } from 'react-router';
 
 import { createQueryClient } from '../api/queryClient';
 import { Providers } from '../Providers';
 
 function LocationSpy({ onLocation }) {
   const location = useLocation();
+  const type = useNavigationType();
   useEffect(() => {
-    onLocation(location);
-  }, [location, onLocation]);
+    onLocation(location, type);
+  }, [location, type, onLocation]);
   return null;
 }
 
-// `router.location` is the current location, for tests that check where the app navigated.
+// `router.location` is the current location, for tests that check where the app navigated, and
+// `router.type` how it got there (PUSH, REPLACE).
 export function renderWithProviders(ui, { route = '/', env = 'test' } = {}) {
   const queryClient = createQueryClient();
-  const router = { location: null };
+  const router = { location: null, type: null };
   return {
     queryClient,
     router,
@@ -24,7 +26,7 @@ export function renderWithProviders(ui, { route = '/', env = 'test' } = {}) {
       <Providers queryClient={queryClient} env={env}>
         <MemoryRouter initialEntries={[route]}>
           {ui}
-          <LocationSpy onLocation={(location) => (router.location = location)} />
+          <LocationSpy onLocation={(location, type) => Object.assign(router, { location, type })} />
         </MemoryRouter>
       </Providers>,
     ),

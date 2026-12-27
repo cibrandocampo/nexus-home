@@ -288,6 +288,25 @@
     "waiting": {
       "title": "Pendiente de aprobación",
       "text": "Un administrador tiene que aprobar tu cuenta. Te avisaremos por correo cuando puedas entrar."
+    },
+    "sso": {
+      "or": "o",
+      "signIn": "Entrar con {{name}}",
+      "finishing": "Iniciando sesión…",
+      "unavailable": "{{name}} no está disponible ahora. Inténtalo de nuevo dentro de un rato.",
+      "denied": "Esa cuenta de {{name}} no puede entrar en esta plataforma. Avisa a un administrador.",
+      "noEmail": "Tu cuenta de {{name}} no tiene un correo válido. Pide a un administrador que lo añada.",
+      "noAccount": "Aquí no hay ninguna cuenta para esa cuenta de {{name}}. Avisa a un administrador.",
+      "emailTaken": "El correo de esa cuenta de {{name}} es de una cuenta que entra de otra forma. Usa esa o avisa a un administrador.",
+      "emailChanged": "El correo de tu cuenta de {{name}} ha cambiado. Pide a un administrador que lo cambie también aquí.",
+      "off": "Entrar con {{name}} está desactivado.",
+      "useButton": "Esa cuenta entra con {{name}}: usa su botón.",
+      "linkTitle": "Ya tienes una cuenta",
+      "linkWithPassword": "Existe una cuenta con el correo {{email}}. Escribe su contraseña para vincularla con {{name}}. A partir de entonces entrarás solo con {{name}}.",
+      "linkWithCode": "Existe una cuenta con el correo {{email}}. Escribe el código que acabamos de enviar ahí para vincularla con {{name}}. A partir de entonces entrarás solo con {{name}}.",
+      "link": "Vincular y entrar",
+      "linkExpired": "Se acabó el tiempo para vincular la cuenta. Pulsa el botón otra vez.",
+      "failed": "No hemos podido iniciar sesión con {{name}}. Inténtalo de nuevo."
     }
   },
   "welcome": {
@@ -371,8 +390,10 @@
       "password": "Contraseña",
       "hint": {
         "otp": "Recibe un código por correo cada vez que entra.",
-        "password": "Recibe un enlace por correo para elegirla. Nadie más la conoce."
-      }
+        "password": "Recibe un enlace por correo para elegirla. Nadie más la conoce.",
+        "sso": "Entra con su cuenta del proveedor de identidad, como el NAS."
+      },
+      "sso": "SSO"
     },
     "create": {
       "open": "Nuevo usuario",
@@ -411,7 +432,9 @@
       "no_site_url": "El servidor no sabe su propia dirección, así que el enlace no llevaría a ningún sitio. Configura SITE_URL.",
       "email_not_configured": "El correo no está configurado. Hazlo en Ajustes, Servicios.",
       "email_failed": "No se ha podido enviar el correo. Revisa el servidor de correo e inténtalo de nuevo.",
-      "rate_limited": "Demasiados intentos. Espera un momento y vuelve a intentarlo."
+      "rate_limited": "Demasiados intentos. Espera un momento y vuelve a intentarlo.",
+      "sso_not_configured": "El servidor no tiene los datos de conexión para SSO.",
+      "method_fixed": "Una cuenta con SSO no puede cambiar su forma de entrar."
     },
     "backToSettings": "Volver a ajustes",
     "state": {
@@ -439,7 +462,10 @@
       "sent": "Enlace enviado a {{email}}.",
       "willArrive": "Guardado. {{email}} recibirá un enlace para elegir contraseña.",
       "failed": "Guardado, pero no se ha podido enviar el correo a {{email}}. Vuelve a enviar el enlace desde las acciones del usuario."
-    }
+    },
+    "ssoAs": "SSO, como {{username}}",
+    "ssoEmailHint": "Tiene que ser el de su cuenta en el proveedor: si no, no podrá entrar.",
+    "noMethod": "El código por correo y la contraseña están desactivados, así que aquí no se pueden crear cuentas. Quien usa SSO se registra al entrar."
   },
   "access": {
     "title": "Formas de entrar",
@@ -449,14 +475,17 @@
     "hint": {
       "login": "Quien tiene cuenta puede entrar así.",
       "signup": "Además, cualquiera puede registrarse, y una persona administradora le deja entrar.",
-      "signup_access": "Además, cualquiera puede registrarse y usar la plataforma al momento."
+      "signup_access": "Además, cualquiera puede registrarse y usar la plataforma al momento.",
+      "signup_access_sso": "Además, cualquiera con cuenta allí puede registrarse y usar la plataforma al momento, y eso incluye abrir las puertas. La plataforma se fía de los correos del proveedor."
     },
     "turnOff": {
       "title": "Desactivar",
       "confirm_one": "¿Desactivar «{{method}}»? {{count}} cuenta entra así y no podrá hacerlo hasta que lo actives de nuevo. Las sesiones abiertas siguen.",
       "confirm_other": "¿Desactivar «{{method}}»? {{count}} cuentas entran así y no podrán hacerlo hasta que lo actives de nuevo. Las sesiones abiertas siguen.",
       "submit": "Desactivar"
-    }
+    },
+    "notConfigured": "Sin configurar en el servidor.",
+    "guide": "Cómo hacerlo"
   },
   "devices": {
     "online": "En línea",

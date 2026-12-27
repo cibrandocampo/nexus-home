@@ -75,7 +75,8 @@ describe('UsersPage', () => {
   });
 
   it('offers what can be done with each account', async () => {
-    const { handler } = listing();
+    const sso = makeUser({ id: 9, email: 'nas@example.com', auth_method: 'sso' });
+    const { handler } = listing([ADMIN, USER, OFF, PASSWORD, UNFINISHED, sso]);
     await renderPage(handler);
 
     await userEvent.click(
@@ -87,6 +88,7 @@ describe('UsersPage', () => {
 
     const link = 'Send link to choose a password';
     for (const [email, actions] of [
+      ['nas@example.com', ['Edit user', 'Delete user']],
       ['ana@example.com', ['Edit user', 'Delete user']],
       ['off@example.com', ['Edit user', 'Delete user']],
       ['pw@example.com', ['Edit user', link, 'Delete user']],
@@ -334,6 +336,57 @@ describe('UsersPage', () => {
     expect(await within(edit).findByRole('combobox', { name: 'Sign-in method' })).toHaveValue(
       'Code by email',
     );
+  });
+
+  it('does not create accounts when only SSO is on', async () => {
+    await renderPage(
+      listing().handler,
+      http.get('/api/settings/access', () =>
+        HttpResponse.json(accessSettings({ sso: 'signup', otp: 'off', password: 'off' }, {}, true)),
+      ),
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'New user' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New user' });
+
+    expect(await within(dialog).findByText(/^Code by email and password are off/)).toBeVisible();
+    expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Create user' })).not.toBeInTheDocument();
+  });
+
+  it('shows whom an SSO account signs in as, and does not let its method change', async () => {
+    const sso = makeUser({
+      id: 9,
+      email: 'nas@example.com',
+      auth_method: 'sso',
+      external_username: 'ana.nas',
+    });
+    let body;
+    await renderPage(
+      listing([ADMIN, sso]).handler,
+      http.get('/api/settings/access', () =>
+        HttpResponse.json(accessSettings({ sso: 'signup' }, {}, true)),
+      ),
+      http.patch('/api/users/9', async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ ...sso, ...body, link_sent: null });
+      }),
+    );
+    expect(await screen.findByText('SSO, as ana.nas')).toBeInTheDocument();
+
+    await rowAction('nas@example.com', 'Edit user');
+    const dialog = await screen.findByRole('dialog', { name: 'Edit user' });
+    const email = await within(dialog).findByLabelText(/Email/);
+
+    expect(screen.queryByRole('menuitem', { name: /Send link/ })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('combobox', { name: 'Sign-in method' })).toBeNull();
+    expect(within(dialog).getByText('SSO, as ana.nas')).toBeInTheDocument();
+    expect(email).toHaveAccessibleDescription(/the one of their account in the provider/);
+    await userEvent.clear(email);
+    await userEvent.type(email, 'new@example.com');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(body).toEqual({ email: 'new@example.com' }));
+    expect(await screen.findByText('Changes saved.')).toBeInTheDocument();
   });
 
   it('says why the form cannot open', async () => {

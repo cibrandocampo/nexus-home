@@ -288,6 +288,25 @@
     "waiting": {
       "title": "Pendente de aprobación",
       "text": "Un administrador ten que aprobar a túa conta. Avisarémoste por correo cando poidas entrar."
+    },
+    "sso": {
+      "or": "ou",
+      "signIn": "Entrar con {{name}}",
+      "finishing": "Iniciando sesión…",
+      "unavailable": "{{name}} non está dispoñible agora. Téntao de novo dentro dun anaco.",
+      "denied": "Esa conta de {{name}} non pode entrar nesta plataforma. Avisa a un administrador.",
+      "noEmail": "A túa conta de {{name}} non ten un correo válido. Pide a un administrador que o engada.",
+      "noAccount": "Aquí non hai ningunha conta para esa conta de {{name}}. Avisa a un administrador.",
+      "emailTaken": "O correo desa conta de {{name}} é dunha conta que entra doutro xeito. Usa esa ou avisa a un administrador.",
+      "emailChanged": "O correo da túa conta de {{name}} cambiou. Pide a un administrador que o cambie tamén aquí.",
+      "off": "Entrar con {{name}} está desactivado.",
+      "useButton": "Esa conta entra con {{name}}: usa o seu botón.",
+      "linkTitle": "Xa tes unha conta",
+      "linkWithPassword": "Existe unha conta co correo {{email}}. Escribe o seu contrasinal para vinculala con {{name}}. A partir de entón entrarás só con {{name}}.",
+      "linkWithCode": "Existe unha conta co correo {{email}}. Escribe o código que acabamos de enviar aí para vinculala con {{name}}. A partir de entón entrarás só con {{name}}.",
+      "link": "Vincular e entrar",
+      "linkExpired": "Acabouse o tempo para vincular a conta. Preme o botón outra vez.",
+      "failed": "Non puidemos iniciar sesión con {{name}}. Téntao de novo."
     }
   },
   "welcome": {
@@ -371,8 +390,10 @@
       "password": "Contrasinal",
       "hint": {
         "otp": "Recibe un código por correo cada vez que entra.",
-        "password": "Recibe unha ligazón por correo para escollelo. Ninguén máis o coñece."
-      }
+        "password": "Recibe unha ligazón por correo para escollelo. Ninguén máis o coñece.",
+        "sso": "Entra coa súa conta do provedor de identidade, como o NAS."
+      },
+      "sso": "SSO"
     },
     "create": {
       "open": "Novo usuario",
@@ -411,7 +432,9 @@
       "no_site_url": "O servidor non sabe o seu propio enderezo, así que a ligazón non levaría a ningures. Configura SITE_URL.",
       "email_not_configured": "O correo non está configurado. Faino en Axustes, Servizos.",
       "email_failed": "Non se puido enviar o correo. Revisa o servidor de correo e téntao de novo.",
-      "rate_limited": "Demasiados intentos. Agarda un momento e volve tentalo."
+      "rate_limited": "Demasiados intentos. Agarda un momento e volve tentalo.",
+      "sso_not_configured": "O servidor non ten os datos de conexión para SSO.",
+      "method_fixed": "Unha conta con SSO non pode cambiar o seu xeito de entrar."
     },
     "backToSettings": "Volver a axustes",
     "state": {
@@ -439,7 +462,10 @@
       "sent": "Ligazón enviada a {{email}}.",
       "willArrive": "Gardado. {{email}} recibirá unha ligazón para escoller contrasinal.",
       "failed": "Gardado, pero non se puido enviar o correo a {{email}}. Volve enviar a ligazón desde as accións do usuario."
-    }
+    },
+    "ssoAs": "SSO, como {{username}}",
+    "ssoEmailHint": "Ten que ser o da súa conta no provedor: se non, non poderá entrar.",
+    "noMethod": "O código por correo e o contrasinal están desactivados, así que aquí non se poden crear contas. Quen usa SSO rexístrase ao entrar."
   },
   "access": {
     "title": "Xeitos de entrar",
@@ -449,14 +475,17 @@
     "hint": {
       "login": "Quen ten conta pode entrar así.",
       "signup": "Ademais, calquera pode rexistrarse, e unha persoa administradora déixao entrar.",
-      "signup_access": "Ademais, calquera pode rexistrarse e usar a plataforma no momento."
+      "signup_access": "Ademais, calquera pode rexistrarse e usar a plataforma no momento.",
+      "signup_access_sso": "Ademais, calquera con conta alí pode rexistrarse e usar a plataforma no momento, e iso inclúe abrir as portas. A plataforma fíase dos correos do provedor."
     },
     "turnOff": {
       "title": "Desactivar",
       "confirm_one": "Desactivar «{{method}}»? {{count}} conta entra así e non poderá facelo ata que o actives de novo. As sesións abertas seguen.",
       "confirm_other": "Desactivar «{{method}}»? {{count}} contas entran así e non poderán facelo ata que o actives de novo. As sesións abertas seguen.",
       "submit": "Desactivar"
-    }
+    },
+    "notConfigured": "Sen configurar no servidor.",
+    "guide": "Como facelo"
   },
   "devices": {
     "online": "En liña",

@@ -51,7 +51,7 @@ when a real need appears, and ask first.
 |---|---|
 | `App.jsx` | routes and their guards (`AnonymousOnly`, `RequireSession`, `RequireRole`); lazy pages |
 | `api/` | `client.js` (fetch wrapper, token, refresh), `queryClient.js` (TanStack Query, error toasts) |
-| `auth/` | `AuthContext` (session state and actions), `useAuth`, route guards |
+| `auth/` | `AuthContext` (session state and actions), `useAuth`, route guards, `sso` (results of the trip to the NAS) |
 | `pages/` | one component per route (`admin/` for the parts only admins use), with their tests |
 | `devices/` | device UI shared by pages (card, controls, status, signal), `devicesApi.js`, `historyApi.js`, formats |
 | `firmware/` | `firmwareApi.js`, update badge, version and result helpers |

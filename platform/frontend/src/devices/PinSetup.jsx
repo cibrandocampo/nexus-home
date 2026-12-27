@@ -17,7 +17,7 @@ function Proof({ busy, error, onSend, onSave, onCancel }) {
   const { user } = useAuth();
   const [secret, setSecret] = useState('');
   const [sent, setSent] = useState(false);
-  const byCode = user.auth_method === 'otp';
+  const byCode = user.auth_method !== 'password'; // with SSO too: the NAS is not asked again
 
   const submit = (event) => {
     event.preventDefault();
@@ -141,12 +141,11 @@ export function PinSetup({ onDone, onCancel }) {
     }
   };
 
-  const alert = (
-    <DeviceErrorAlert
-      error={error}
-      messages={Object.fromEntries(ERRORS.map((code) => [code, t(`pin.errors.${code}`)]))}
-    />
-  );
+  const messages = Object.fromEntries(ERRORS.map((code) => [code, t(`pin.errors.${code}`)]));
+  // The usual advice, a password for the account, is not possible with SSO.
+  if (user.auth_method === 'sso')
+    messages.email_not_configured = t('login.errors.email_not_configured');
+  const alert = <DeviceErrorAlert error={error} messages={messages} />;
 
   if (step === 'proof')
     return (

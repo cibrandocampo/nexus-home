@@ -2,3 +2,17 @@
 .email {
   overflow-wrap: anywhere;
 }
+
+/* The provider's name comes from the server's settings: a long one takes more lines, never cut. */
+.sso {
+  display: grid;
+  align-items: center;
+  height: auto;
+  min-height: var(--button-height);
+  padding-block: 6px;
+}
+
+.sso :global(.mantine-Button-label) {
+  white-space: normal;
+  text-align: center;
+}
