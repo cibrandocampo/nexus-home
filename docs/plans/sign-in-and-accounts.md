@@ -126,3 +126,6 @@ First round: refuted, ten objections. The rules taken from nudge, the return fro
 - One-time codes, clean-up of sign-ups and the e2e specs affected are now spelled out.
 
 Second round: the ten resolved except for two gaps in the migration, both fixed as the reviewer proposed: the access table's constraint and its `sso` row, and going back deleting the people waiting. The reviewer saw no need for a third round.
+
+> **Phase 1 implemented** (2026-12-27, T074–T079, `feat/sign-in-and-accounts-accounts`). No deviation in the rules. Found on the way: a page is no longer remembered after a
+> log out, for whoever signs in next. Phase 2 (Synology SSO) starts once this one is merged; the access table has no SSO row until then.
