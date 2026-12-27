@@ -50,6 +50,7 @@ class RateLimit:
 LOGIN_START_IP = RateLimit("login_start_ip", 10, 3600)
 LOGIN_EMAIL = RateLimit("login_email", 3, 3600)  # emails sent to one address
 LOGIN_VERIFY_IP = RateLimit("login_verify_ip", 10, 60)
+PASSWORD_LINK_IP = RateLimit("password_link_ip", 10, 60)
 REFRESH_IP = RateLimit("refresh_ip", 30, 60)
 PIN_CODE_USER = RateLimit("pin_code_user", 3, 3600)  # emails with a code to change the PIN
 CHANGE_PASSWORD_USER = RateLimit("change_password_user", 5, 3600)
@@ -67,6 +68,7 @@ ALL = (
     LOGIN_START_IP,
     LOGIN_EMAIL,
     LOGIN_VERIFY_IP,
+    PASSWORD_LINK_IP,
     REFRESH_IP,
     PIN_CODE_USER,
     CHANGE_PASSWORD_USER,

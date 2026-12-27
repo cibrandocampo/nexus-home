@@ -84,6 +84,27 @@ def decode_access_token(token: str) -> int:
     return int(claims["sub"])
 
 
+def sign(purpose: str, claims: dict, seconds: int) -> str:
+    """A value only this server can have made, for one purpose and a while. Readable by anybody."""
+    expires = datetime.now(UTC) + timedelta(seconds=seconds)
+    payload = {**claims, "type": purpose, "exp": expires}
+    return jwt.encode(payload, get_settings().secret_key, algorithm=ALGORITHM)
+
+
+def read_signed(purpose: str, token: str) -> dict | None:
+    """The claims of `sign`; None if it was altered, has expired or was made for something else."""
+    try:
+        claims = jwt.decode(
+            token,
+            get_settings().secret_key,
+            algorithms=[ALGORITHM],
+            options={"require": ["exp", "type"]},
+        )
+    except jwt.InvalidTokenError:
+        return None
+    return claims if claims["type"] == purpose else None
+
+
 def new_refresh_token() -> str:
     return secrets.token_urlsafe(32)
 

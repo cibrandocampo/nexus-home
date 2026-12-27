@@ -1,0 +1,7 @@
+{% extends "_layout.html" %}
+{% block content %}
+<p>Hola{% if first_name %}, {{ first_name }}{% endif %}:</p>
+<p>{% if activation %}Un administrador ha preparado tu cuenta de {{ app_name }}. Elige una contraseña para empezar a usarla.{% else %}Un administrador te ha enviado este enlace para que elijas una contraseña nueva. La que tienes sigue funcionando hasta entonces.{% endif %}</p>
+{% with label = "Elegir contraseña" %}{% include "_button.html" %}{% endwith %}
+<p>El enlace sirve una sola vez y caduca en 3 días. Si no esperabas este correo, ignóralo.</p>
+{% endblock %}

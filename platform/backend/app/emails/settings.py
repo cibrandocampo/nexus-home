@@ -105,6 +105,13 @@ async def require(db: AsyncSession) -> EmailConfig:
     return config
 
 
+async def require_ready(db: AsyncSession) -> None:
+    """503 email_not_configured when no email can be sent: checked before anything is spent or
+    saved (the address's emails per hour, a stored code, a new account)."""
+    if get_settings().email_backend != "memory":
+        await require(db)
+
+
 async def save(
     db: AsyncSession,
     *,

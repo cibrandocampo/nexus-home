@@ -6,6 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Cookie, Depends, Request, Response
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import otp, sessions
@@ -20,7 +21,9 @@ from app.auth.schemas import (
     LoginStartResult,
     LoginVerify,
     SessionOut,
+    SetPasswordByLink,
     SetPin,
+    Setup,
 )
 from app.core import ratelimit
 from app.core.config import get_settings
@@ -39,6 +42,7 @@ from app.users.models import (
     User,
     normalise_email,
 )
+from app.users.password_link import set_password
 from app.users.schemas import OwnUserOut, ProfileUpdate
 
 log = logging.getLogger(__name__)
@@ -56,6 +60,8 @@ APPROVAL_PENDING = AppError.define(
 )
 METHOD_OFF = AppError.define(403, "method_off", "This way to sign in is off")
 NOT_ACTIVATED = AppError.define(403, "not_activated", "This account has no password yet")
+SETUP_REQUIRED = AppError.define(403, "setup_required", "Set up the first administrator to go on")
+EMAIL_TAKEN = AppError.define(409, "email_taken", "Another account has this email")
 PROOF_REQUIRED = AppError.define(
     403, "proof_required", "Changing the PIN needs the password or an emailed code"
 )
@@ -87,17 +93,10 @@ async def _user_by_email(db: AsyncSession, email: str) -> User | None:
     return await db.scalar(select(User).where(User.email == normalise_email(email)))
 
 
-async def _require_email(db: AsyncSession) -> None:
-    """503 email_not_configured when no code can be sent: checked before anything is spent (the
-    address's emails per hour, a stored code, a new account)."""
-    if get_settings().email_backend != "memory":
-        await email_settings.require(db)
-
-
 async def _send_code(
     db: AsyncSession, user: User, template: str, limit: ratelimit.RateLimit = ratelimit.LOGIN_EMAIL
 ) -> None:
-    await _require_email(db)
+    await email_settings.require_ready(db)
     limit.hit(user.email)
     code = await otp.issue_code(db, user)
     context = {"code": code, "minutes": get_settings().otp_minutes, "first_name": user.first_name}
@@ -130,7 +129,7 @@ async def login_start(body: LoginStart, request: Request, db: Db) -> LoginStartR
             raise USER_NOT_FOUND
         if is_disposable(body.email):
             raise AppError(400, "disposable_email", "Disposable email addresses are not accepted")
-        await _require_email(db)  # no account that could never receive its code
+        await email_settings.require_ready(db)  # no account that could never receive its code
         language = preferred_language(request.headers.get("accept-language"))
         found = await accounts.register_by_code(db, body.email, language)
         if found is None:  # created by a parallel request (double click): continue as existing
@@ -187,8 +186,16 @@ async def login_verify(
         await _enter_code(db, user, body.code, levels)
     else:
         await _check_password(db, user, body.password or "", ip)
+        if user.setup_pending:  # the password of ADMIN_PASSWORD only opens the setup
+            await db.commit()
+            raise SETUP_REQUIRED
+    return await _sign_in(db, user, response)
+
+
+async def _sign_in(db: AsyncSession, user: User, response: Response) -> LoginResult:
+    """The answer of every way in. Commits what the caller changed, with the session."""
     user.last_login_at = _now()
-    session = await sessions.issue(db, user)  # commits the login, the consumed code and the session
+    session = await sessions.issue(db, user)
     is_new = not user.first_name and not user.last_name
     return LoginResult(**_session_body(response, session, is_new=is_new))
 
@@ -229,6 +236,57 @@ async def _check_password(db: AsyncSession, user: User, password: str, ip: str) 
         await db.commit()
         raise INVALID_CREDENTIALS
     await db.execute(delete(FailedLogin).where(FailedLogin.user_id == user.id))
+
+
+@router.post("/password-link")
+async def password_link(
+    body: SetPasswordByLink, request: Request, response: Response, db: Db
+) -> LoginResult:
+    """From the link sent by email: sets the password and signs in."""
+    ratelimit.PASSWORD_LINK_IP.hit(ratelimit.client_ip(request))
+    if not accounts.is_on(await accounts.sign_in_levels(db), AuthMethod.password):
+        raise METHOD_OFF
+    user = await set_password(db, body.token, body.password)
+    return await _sign_in(db, user, response)
+
+
+@router.post("/setup")
+async def setup(body: Setup, request: Request, response: Response, db: Db) -> LoginResult:
+    """The first administrator: the email and password of the environment, their details and a
+    password of their own. Works once."""
+    ip = ratelimit.client_ip(request)
+    ratelimit.LOGIN_VERIFY_IP.hit(ip)
+    found = await _user_by_email(db, body.email)
+    user = await sessions.lock_user(db, found.id) if found else None
+    if user is None or not user.setup_pending:
+        await db.rollback()
+        raise INVALID_CREDENTIALS
+    if not accounts.is_on(await accounts.sign_in_levels(db), AuthMethod.password):
+        raise METHOD_OFF
+    await _check_password(db, user, body.password, ip)
+    if body.new_password == body.password:
+        raise AppError(400, "same_password", "Choose a password other than the current one")
+    validate_password(body.new_password, body.new_email)
+    user.password_hash = await hash_password_async(body.new_password)
+    user.first_name, user.last_name = body.first_name, body.last_name
+    user.language = preferred_language(request.headers.get("accept-language"))
+    user.setup_pending = False
+    await sessions.revoke_all(db, user.id, commit=False)
+    await _change_email(db, user, body.new_email)
+    return await _sign_in(db, user, response)
+
+
+async def _change_email(db: AsyncSession, user: User, email: str) -> None:
+    """409 email_taken if another account has it; a registration nobody proved does not count."""
+    if normalise_email(email) == user.email:
+        return
+    await accounts.release_email(db, email)
+    user.email = email
+    try:
+        await db.flush()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise EMAIL_TAKEN from exc
 
 
 @router.post("/refresh")

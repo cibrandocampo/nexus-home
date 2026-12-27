@@ -10,7 +10,8 @@ from sqlalchemy import Select, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.users.models import AuthMethod, Language, Level, SignInMethod, User, normalise_email
+from app.auth import sessions
+from app.users.models import AuthMethod, Language, Level, Role, SignInMethod, User, normalise_email
 
 # For a method nobody has set yet. Signing in with an identity provider does not exist yet.
 DEFAULT_LEVELS = {"sso": Level.off, AuthMethod.otp: Level.login, AuthMethod.password: Level.login}
@@ -78,3 +79,29 @@ async def finish_registration(db: AsyncSession, user: User) -> None:
     user.signup_pending = False
     for name, value in (await new_account_state(db, user.auth_method)).items():
         setattr(user, name, value)
+
+
+def let_in(user: User) -> None:
+    """Active, or unfinished while an account that uses a password has none."""
+    user.approval_requested_at = None
+    user.signup_pending = user.auth_method is AuthMethod.password and user.password_hash is None
+    user.is_active = not user.signup_pending
+
+
+async def restore_administrator(db: AsyncSession, email: str) -> User | None:
+    """From the server, for one who cannot sign in: an account with a password, and signing in with
+    one turned on. A password it already had keeps working. Commits."""
+    query = select(User.id).where(User.email == normalise_email(email), User.role == Role.admin)
+    user_id = await db.scalar(query)
+    user = await sessions.lock_user(db, user_id) if user_id else None
+    if user is None:
+        return None
+    if not is_on(await sign_in_levels(db), AuthMethod.password):
+        await db.merge(SignInMethod(method=AuthMethod.password, level=Level.login))
+    if user.auth_method is not AuthMethod.password:
+        user.auth_method = AuthMethod.password
+        user.password_hash = None
+    let_in(user)
+    await sessions.revoke_all(db, user.id, commit=False)
+    await db.commit()
+    return user

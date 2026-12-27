@@ -65,6 +65,32 @@ def test_each_template_renders_in_each_language(template, lang):
     assert "https://app.example.com" in text
 
 
+LINK = "https://app.example.com/activate#a.b-c_d"
+
+
+@pytest.mark.parametrize(
+    ("lang", "activation", "subject", "body"),
+    [
+        ("en", True, "Your Test App account is ready", "has prepared your Test App account"),
+        ("en", False, "A new password for Test App", "keeps working until then"),
+        ("es", True, "Tu cuenta de Test App está lista", "ha preparado tu cuenta de Test App"),
+        ("es", False, "Una contraseña nueva para Test App", "sigue funcionando hasta entonces"),
+        ("gl", True, "A túa conta de Test App está lista", "preparou a túa conta de Test App"),
+        ("gl", False, "Un contrasinal novo para Test App", "segue funcionando ata entón"),
+    ],
+)
+def test_the_password_link_email(lang, activation, subject, body):
+    context = {"link": LINK, "activation": activation, "first_name": "Ana"}
+
+    rendered, text, html = sender.render("set_password", lang, context)
+
+    assert rendered == subject
+    assert body in text
+    assert body in html
+    assert LINK in text
+    assert f'href="{LINK}"' in html
+
+
 def test_unknown_language_falls_back_to_english():
     subject, _, _ = sender.render("login_code", "fr", CONTEXT)
 

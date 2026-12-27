@@ -29,6 +29,7 @@ async def test_creates_the_admin_from_the_environment(db, admin_env):
     assert admin.role is Role.admin
     assert admin.auth_method is AuthMethod.password
     assert admin.is_active
+    assert admin.setup_pending
     assert verify_password("correct horse battery", admin.password_hash)
 
 
@@ -52,6 +53,8 @@ async def test_existing_admin_prevents_creation(db, admin_env, make_user):
 
     assert await ensure_admin(db) is None
     assert await _count(db) == 1
+    db.expire_all()
+    assert (await db.scalar(select(User))).setup_pending is False  # already in use: not touched
 
 
 async def test_existing_non_admin_with_that_email_is_left_unchanged(db, admin_env, make_user):

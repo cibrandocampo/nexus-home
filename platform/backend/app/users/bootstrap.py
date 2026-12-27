@@ -39,6 +39,7 @@ async def ensure_admin(db: AsyncSession) -> User | None:
         password_hash=await hash_password_async(settings.admin_password),
         role=Role.admin,
         is_active=True,
+        setup_pending=True,  # that password only opens the setup (POST /api/auth/setup)
     )
     db.add(admin)
     try:

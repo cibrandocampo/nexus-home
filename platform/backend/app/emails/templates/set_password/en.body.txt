@@ -1,0 +1,9 @@
+Hello{% if first_name %}, {{ first_name }}{% endif %},
+
+{% if activation %}An administrator has prepared your {{ app_name }} account. Choose a password to start using it.{% else %}An administrator has sent you this link to choose a new password. The one you have keeps working until then.{% endif %}
+
+Choose a password: {{ link }}
+
+The link works once and expires in 3 days. If you were not expecting this email, ignore it.
+
+{{ site_url }}
