@@ -8,17 +8,33 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
-from sqlalchemy import Select, delete, or_, select
+from sqlalchemy import Select, delete, exists, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import sessions
 from app.auth.models import LoginCode
+from app.core.config import get_settings
 from app.core.errors import AppError
-from app.users.models import AuthMethod, Language, Level, Role, SignInMethod, User, normalise_email
+from app.oidc_core import Identity
+from app.users.models import (
+    AccountState,
+    AuthMethod,
+    ExternalIdentity,
+    Language,
+    Level,
+    Role,
+    SignInMethod,
+    User,
+    normalise_email,
+)
 
-# For a method nobody has set yet. Signing in with an identity provider does not exist yet.
-DEFAULT_LEVELS = {"sso": Level.off, AuthMethod.otp: Level.login, AuthMethod.password: Level.login}
+# For a method nobody has set yet.
+DEFAULT_LEVELS = {
+    AuthMethod.sso: Level.signup,
+    AuthMethod.otp: Level.login,
+    AuthMethod.password: Level.login,
+}
 
 EMAIL_TAKEN = AppError.define(409, "email_taken", "Another account has this email")
 LAST_ADMIN = AppError.define(409, "last_admin", "No administrator would be able to sign in")
@@ -27,7 +43,10 @@ LAST_ADMIN = AppError.define(409, "last_admin", "No administrator would be able 
 async def sign_in_levels(db: AsyncSession) -> dict[str, Level]:
     """What each method allows now."""
     rows = await db.execute(select(SignInMethod.method, SignInMethod.level))
-    return DEFAULT_LEVELS | {method: level for method, level in rows}
+    levels = DEFAULT_LEVELS | {AuthMethod(method): level for method, level in rows}
+    if not get_settings().oidc_enabled:
+        levels[AuthMethod.sso] = Level.off
+    return levels
 
 
 def is_on(levels: dict[str, Level], method: str) -> bool:
@@ -107,6 +126,65 @@ async def finish_registration(db: AsyncSession, user: User) -> None:
         setattr(user, name, value)
 
 
+async def register_by_sso(db: AsyncSession, identity: Identity, language: Language) -> User | None:
+    """A new account for somebody the provider vouches for, active or waiting for an administrator.
+    None (rolled back) when a request at the same time took the identity or the email. The caller
+    commits."""
+    await release_email(db, identity.email)
+    user = User(
+        email=identity.email,
+        auth_method=AuthMethod.sso,
+        language=language,
+        **await new_account_state(db, AuthMethod.sso),
+    )
+    db.add(user)
+    try:
+        await db.flush()
+        db.add(_external(user, identity))
+        await db.flush()
+    except IntegrityError:
+        await db.rollback()
+        return None
+    return user
+
+
+def _external(user: User, identity: Identity) -> ExternalIdentity:
+    return ExternalIdentity(
+        user_id=user.id,
+        issuer=identity.issuer,
+        subject=identity.subject,
+        username=identity.username[:255],
+    )
+
+
+def can_move_to_sso(user: User, email: str) -> bool:
+    """Whether the person of a code or password account can link it to an identity with that email,
+    by proving that the account is theirs."""
+    return (
+        user.auth_method is not AuthMethod.sso
+        and user.state is AccountState.active
+        and not user.setup_pending  # its password is the one of `.env`
+        and user.email == normalise_email(email)
+    )
+
+
+async def move_to_sso(db: AsyncSession, user: User, identity: Identity) -> bool:
+    """From now on the account signs in with that identity and nothing else. False (rolled back) if
+    the identity is of another account. The caller holds the account's lock, has checked
+    `can_move_to_sso` and that SSO is on under it, and commits."""
+    await db.merge(_external(user, identity))
+    try:
+        await db.flush()
+    except IntegrityError:
+        await db.rollback()
+        return False
+    user.auth_method = AuthMethod.sso
+    user.password_hash = None
+    await db.execute(delete(LoginCode).where(LoginCode.user_id == user.id))
+    await sessions.revoke_all(db, user.id, commit=False)
+    return True
+
+
 def let_in(user: User) -> None:
     """Active, or unfinished while an account that uses a password has none."""
     user.approval_requested_at = None
@@ -127,6 +205,7 @@ async def restore_administrator(db: AsyncSession, email: str) -> User | None:
     if user.auth_method is not AuthMethod.password:
         user.auth_method = AuthMethod.password
         user.password_hash = None
+        await db.execute(delete(ExternalIdentity).where(ExternalIdentity.user_id == user.id))
     let_in(user)
     await sessions.revoke_all(db, user.id, commit=False)
     await db.commit()
@@ -138,11 +217,13 @@ async def restore_administrator(db: AsyncSession, email: str) -> User | None:
 
 async def _an_administrator_can_sign_in(db: AsyncSession) -> bool:
     levels = await sign_in_levels(db)
+    known = exists().where(ExternalIdentity.user_id == User.id)
     query = select(User.id).where(
         User.role == Role.admin,
         User.is_active.is_(True),
         User.auth_method.in_([method for method in AuthMethod if is_on(levels, method)]),
         or_(User.auth_method != AuthMethod.password, User.password_hash.is_not(None)),
+        or_(User.auth_method != AuthMethod.sso, known),
     )
     return await db.scalar(query.limit(1)) is not None
 

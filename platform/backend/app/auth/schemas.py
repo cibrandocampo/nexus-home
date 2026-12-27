@@ -19,13 +19,28 @@ class LoginStart(BaseModel):
 
 
 class LoginStartResult(BaseModel):
-    method: Literal["otp", "password"]
+    method: Literal["otp", "password", "sso"]
 
 
 class LoginVerify(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     email: EmailStr
+    # Exactly one of code and password (checked by the endpoint).
+    code: Code | None = None
+    password: Secret | None = None
+
+
+class LinkStarted(BaseModel):
+    """The account that signing in with the provider would take over, and what proves it."""
+
+    email: str
+    method: Literal["otp", "password"]
+
+
+class LinkProof(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     # Exactly one of code and password (checked by the endpoint).
     code: Code | None = None
     password: Secret | None = None

@@ -1,17 +1,15 @@
 """/api/auth: login with a one-time code or a password, sessions, own profile."""
 
 import logging
-from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Cookie, Depends, Request, Response
-from sqlalchemy import delete, func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import otp, sessions
 from app.auth.deps import CurrentUser, RequireUser
 from app.auth.disposable import is_disposable
-from app.auth.models import FailedLogin
 from app.auth.schemas import (
     AuthConfig,
     ChangePassword,
@@ -24,18 +22,25 @@ from app.auth.schemas import (
     SetPin,
     Setup,
 )
+from app.auth.service import (
+    INVALID_CREDENTIALS,
+    METHOD_MISMATCH,
+    METHOD_OFF,
+    check_password,
+    preferred_language,
+    send_code,
+    sign_in,
+)
 from app.core import ratelimit
 from app.core.config import get_settings
 from app.core.db import get_session
 from app.core.errors import AppError
 from app.core.security import hash_password_async, validate_password, verify_password_async
 from app.emails import settings as email_settings
-from app.emails.sender import LANGUAGES, send_email
 from app.users import accounts
 from app.users.models import (
     AccountState,
     AuthMethod,
-    Language,
     Level,
     PinState,
     User,
@@ -50,14 +55,10 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 Db = Annotated[AsyncSession, Depends(get_session)]
 RefreshCookie = Annotated[str | None, Cookie(alias=sessions.REFRESH_COOKIE)]
 
-INVALID_CREDENTIALS = AppError.define(400, "invalid_credentials", "Wrong email, code or password")
-USES_PASSWORD = AppError.define(400, "method_mismatch", "This account signs in with a password")
-USES_CODE = AppError.define(400, "method_mismatch", "This account signs in with a code")
 USER_NOT_FOUND = AppError.define(404, "user_not_found", "No account with this email")
 APPROVAL_PENDING = AppError.define(
     403, "approval_pending", "An administrator has to approve this account"
 )
-METHOD_OFF = AppError.define(403, "method_off", "This way to sign in is off")
 NOT_ACTIVATED = AppError.define(403, "not_activated", "This account has no password yet")
 SETUP_REQUIRED = AppError.define(403, "setup_required", "Set up the first administrator to go on")
 PROOF_REQUIRED = AppError.define(
@@ -65,40 +66,8 @@ PROOF_REQUIRED = AppError.define(
 )
 
 
-def _now() -> datetime:
-    return datetime.now(UTC)
-
-
-def preferred_language(accept_language: str | None) -> Language:
-    """First supported language of an Accept-Language header, by quality; English otherwise."""
-    choices = []
-    for index, part in enumerate((accept_language or "").split(",")):
-        tag, _, params = part.strip().partition(";")
-        quality = 1.0
-        if params.strip().startswith("q="):
-            try:
-                quality = float(params.strip()[2:])
-            except ValueError:
-                quality = 0.0
-        choices.append((-quality, index, tag.split("-")[0].lower()))
-    for _, _, lang in sorted(choices):
-        if lang in LANGUAGES:
-            return Language(lang)
-    return Language.en
-
-
 async def _user_by_email(db: AsyncSession, email: str) -> User | None:
     return await db.scalar(select(User).where(User.email == normalise_email(email)))
-
-
-async def _send_code(
-    db: AsyncSession, user: User, template: str, limit: ratelimit.RateLimit = ratelimit.LOGIN_EMAIL
-) -> None:
-    await email_settings.require_ready(db)
-    limit.hit(user.email)
-    code = await otp.issue_code(db, user)
-    context = {"code": code, "minutes": get_settings().otp_minutes, "first_name": user.first_name}
-    await send_email(db, user.email, template, user.language.value, context)
 
 
 def _session_body(response: Response, session: sessions.Session, **extra) -> dict:
@@ -109,10 +78,11 @@ def _session_body(response: Response, session: sessions.Session, **extra) -> dic
 @router.get("/config")
 async def config(db: Db) -> AuthConfig:
     levels = await accounts.sign_in_levels(db)
+    sso = accounts.is_on(levels, AuthMethod.sso)
     return AuthConfig(
         email_form=any(accounts.is_on(levels, m) for m in (AuthMethod.otp, AuthMethod.password)),
         allow_self_signup=accounts.takes_new_people(levels, AuthMethod.otp),
-        sso_name=None,
+        sso_name=get_settings().oidc_provider_name if sso else None,
     )
 
 
@@ -138,11 +108,12 @@ async def login_start(body: LoginStart, request: Request, db: Db) -> LoginStartR
     if refusal:
         await db.rollback()
         raise refusal
-    if user.auth_method is AuthMethod.password:
+    if user.auth_method is not AuthMethod.otp:
+        answer = LoginStartResult(method=user.auth_method.value)
         await db.rollback()
-        return LoginStartResult(method="password")
+        return answer
     template = "login_code" if user.state is AccountState.active else "welcome_signup"
-    await _send_code(db, user, template)
+    await send_code(db, user, template)
     return LoginStartResult(method="otp")
 
 
@@ -176,26 +147,18 @@ async def login_verify(
         await db.rollback()
         raise INVALID_CREDENTIALS
     if user.auth_method is not (AuthMethod.password if body.code is None else AuthMethod.otp):
-        raise USES_CODE if body.code is None else USES_PASSWORD
+        raise METHOD_MISMATCH
     levels = await accounts.sign_in_levels(db)
     if not accounts.is_on(levels, user.auth_method):
         raise METHOD_OFF
     if body.code is not None:
         await _enter_code(db, user, body.code, levels)
     else:
-        await _check_password(db, user, body.password or "", ip)
+        await check_password(db, user, body.password or "", ip)
         if user.setup_pending:  # the password of ADMIN_PASSWORD only opens the setup
             await db.commit()
             raise SETUP_REQUIRED
-    return await _sign_in(db, user, response)
-
-
-async def _sign_in(db: AsyncSession, user: User, response: Response) -> LoginResult:
-    """The answer of every way in. Commits what the caller changed, with the session."""
-    user.last_login_at = _now()
-    session = await sessions.issue(db, user)
-    is_new = not user.first_name and not user.last_name
-    return LoginResult(**_session_body(response, session, is_new=is_new))
+    return await sign_in(db, user, response)
 
 
 async def _enter_code(db: AsyncSession, user: User, code: str, levels: dict[str, Level]) -> None:
@@ -213,29 +176,6 @@ async def _enter_code(db: AsyncSession, user: User, code: str, levels: dict[str,
         raise APPROVAL_PENDING
 
 
-async def _check_password(db: AsyncSession, user: User, password: str, ip: str) -> None:
-    """Check a password under the lockout. The caller holds the user's row lock, so concurrent
-    attempts on one account are handled one at a time and cannot exceed the limit."""
-    if user.state is not AccountState.active:  # its password was never set
-        await db.rollback()
-        raise INVALID_CREDENTIALS
-    settings = get_settings()
-    since = _now() - timedelta(minutes=settings.lockout_minutes)
-    failures = await db.scalar(
-        select(func.count())
-        .select_from(FailedLogin)
-        .where(FailedLogin.user_id == user.id, FailedLogin.created_at > since)
-    )
-    if failures >= settings.lockout_attempts:
-        await db.rollback()
-        raise AppError(429, "locked", "Too many failed attempts, try again later")
-    if not await verify_password_async(password, user.password_hash):
-        db.add(FailedLogin(user_id=user.id, ip=ip))
-        await db.commit()
-        raise INVALID_CREDENTIALS
-    await db.execute(delete(FailedLogin).where(FailedLogin.user_id == user.id))
-
-
 @router.post("/password-link")
 async def password_link(
     body: SetPasswordByLink, request: Request, response: Response, db: Db
@@ -245,7 +185,7 @@ async def password_link(
     if not accounts.is_on(await accounts.sign_in_levels(db), AuthMethod.password):
         raise METHOD_OFF
     user = await set_password(db, body.token, body.password)
-    return await _sign_in(db, user, response)
+    return await sign_in(db, user, response)
 
 
 @router.post("/setup")
@@ -261,7 +201,7 @@ async def setup(body: Setup, request: Request, response: Response, db: Db) -> Lo
         raise INVALID_CREDENTIALS
     if not accounts.is_on(await accounts.sign_in_levels(db), AuthMethod.password):
         raise METHOD_OFF
-    await _check_password(db, user, body.password, ip)
+    await check_password(db, user, body.password, ip)
     if body.new_password == body.password:
         raise AppError(400, "same_password", "Choose a password other than the current one")
     validate_password(body.new_password, body.new_email)
@@ -271,7 +211,7 @@ async def setup(body: Setup, request: Request, response: Response, db: Db) -> Lo
     user.setup_pending = False
     await sessions.revoke_all(db, user.id, commit=False)
     await accounts.change_email(db, user, body.new_email)
-    return await _sign_in(db, user, response)
+    return await sign_in(db, user, response)
 
 
 @router.post("/refresh")
@@ -333,7 +273,7 @@ async def change_password(
     ratelimit.CHANGE_PASSWORD_USER.hit(str(user.id))
     user = await _lock_self(db, user)
     if user.auth_method is not AuthMethod.password:
-        raise USES_CODE
+        raise METHOD_MISMATCH
     if not await verify_password_async(body.current_password or "", user.password_hash):
         raise AppError(400, "invalid_credentials", "Current password is wrong")
     validate_password(body.new_password, user.email)
@@ -349,9 +289,9 @@ async def send_pin_code(user: RequireUser, db: Db) -> None:
     """Email the user a code to change their PIN with. A limit of its own: anybody who knows the
     address can use up the sign-in one."""
     user = await _lock_self(db, user)
-    if user.auth_method is not AuthMethod.otp:
-        raise USES_PASSWORD
-    await _send_code(db, user, "pin_code", ratelimit.PIN_CODE_USER)
+    if user.auth_method is AuthMethod.password:
+        raise METHOD_MISMATCH
+    await send_code(db, user, "pin_code", ratelimit.PIN_CODE_USER)
 
 
 @router.put("/pin")
@@ -373,10 +313,10 @@ async def _check_proof(db: AsyncSession, user: User, body: SetPin, ip: str) -> N
         raise PROOF_REQUIRED
     if user.auth_method is AuthMethod.password:
         if body.password is None:
-            raise USES_PASSWORD
-        await _check_password(db, user, body.password, ip)
+            raise METHOD_MISMATCH
+        await check_password(db, user, body.password, ip)
     else:
         if body.code is None:
-            raise USES_CODE
+            raise METHOD_MISMATCH
         if not await otp.verify_code(db, user, body.code):
             raise INVALID_CREDENTIALS

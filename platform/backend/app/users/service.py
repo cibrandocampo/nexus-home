@@ -10,13 +10,23 @@ from app.auth import sessions
 from app.core.errors import AppError
 from app.emails.sender import send_email
 from app.users import accounts, password_link
-from app.users.models import ROLE_LEVEL, AccountState, AuthMethod, Role, User
+from app.users.models import (
+    ROLE_LEVEL,
+    AccountState,
+    AuthMethod,
+    ExternalIdentity,
+    Role,
+    User,
+)
 from app.users.schemas import UserCreate, UserUpdate
 
 log = logging.getLogger(__name__)
 
 USER_NOT_FOUND = AppError.define(404, "user_not_found", "User not found")
 METHOD_OFF = AppError.define(409, "method_off", "This way to sign in is off")
+METHOD_FIXED = AppError.define(
+    409, "method_fixed", "Only the person of an account can move it to SSO, and nobody back"
+)
 
 _NOT_ACTIVE = User.is_active.is_(False)
 _WAITS = User.approval_requested_at.is_not(None)
@@ -68,10 +78,19 @@ async def get_user(db: AsyncSession, user_id: int) -> User:
     return user
 
 
+async def external_usernames(db: AsyncSession, users: list[User]) -> dict[int, str]:
+    """What the SSO accounts among these are called in the identity provider, by id."""
+    query = select(ExternalIdentity.user_id, ExternalIdentity.username)
+    rows = await db.execute(query.where(ExternalIdentity.user_id.in_([user.id for user in users])))
+    return {user_id: username for user_id, username in rows}
+
+
 async def create_user(db: AsyncSession, body: UserCreate) -> tuple[User, bool | None]:
     """An account made by an administrator, and whether the link to set its password was sent (None
     if it needs none). With a code it works at once: the code proves the email. With a password it
     is unfinished until the person sets it."""
+    if body.auth_method is AuthMethod.sso:
+        raise METHOD_FIXED
     if not accounts.is_on(await accounts.sign_in_levels(db), body.auth_method):
         raise METHOD_OFF
     unfinished = body.auth_method is AuthMethod.password
@@ -162,6 +181,8 @@ async def _apply(db: AsyncSession, user: User, changes: dict) -> None:
 
 
 async def _set_method(db: AsyncSession, user: User, method: AuthMethod) -> None:
+    if AuthMethod.sso in (method, user.auth_method):
+        raise METHOD_FIXED
     if not accounts.is_on(await accounts.sign_in_levels(db), method):
         raise METHOD_OFF
     user.auth_method = method

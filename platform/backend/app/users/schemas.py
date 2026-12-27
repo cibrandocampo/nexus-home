@@ -35,7 +35,13 @@ class OwnUserOut(UserOut):
     pin: PinState
 
 
-class UserSaved(UserOut):
+class ManagedUserOut(UserOut):
+    """An account as administrators see it."""
+
+    external_username: str | None = None  # in the identity provider; null without SSO
+
+
+class UserSaved(ManagedUserOut):
     """`link_sent`: whether the link to set the password was sent; null when none was due."""
 
     link_sent: bool | None = None
@@ -77,7 +83,7 @@ class UserUpdate(BaseModel):
 
 
 class UserPage(BaseModel):
-    items: list[UserOut]
+    items: list[ManagedUserOut]
     total: int
     page: int
     size: int

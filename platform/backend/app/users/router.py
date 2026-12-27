@@ -11,7 +11,7 @@ from app.core.db import get_session
 from app.core.types import NO_NUL, IdPath
 from app.users import service
 from app.users.models import AccountState, Role, User
-from app.users.schemas import UserCreate, UserOut, UserPage, UserSaved, UserUpdate
+from app.users.schemas import ManagedUserOut, UserCreate, UserPage, UserSaved, UserUpdate
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -29,33 +29,42 @@ async def list_users(
     size: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> UserPage:
     users, total = await service.list_users(db, q=q, role=role, states=state, page=page, size=size)
-    return UserPage(
-        items=[UserOut.model_validate(u) for u in users], total=total, page=page, size=size
-    )
+    names = await service.external_usernames(db, users)
+    items = [
+        ManagedUserOut.model_validate(u).model_copy(update={"external_username": names.get(u.id)})
+        for u in users
+    ]
+    return UserPage(items=items, total=total, page=page, size=size)
 
 
-def _saved(user: User, link_sent: bool | None) -> UserSaved:
-    return UserSaved.model_validate(user).model_copy(update={"link_sent": link_sent})
+async def _saved(db: AsyncSession, user: User, link_sent: bool | None) -> UserSaved:
+    names = await service.external_usernames(db, [user])
+    extra = {"external_username": names.get(user.id), "link_sent": link_sent}
+    return UserSaved.model_validate(user).model_copy(update=extra)
 
 
 @router.post("", status_code=201)
 async def create_user(body: UserCreate, admin: RequireAdmin, db: Db) -> UserSaved:
-    return _saved(*await service.create_user(db, body))
+    return await _saved(db, *await service.create_user(db, body))
 
 
 @router.get("/{user_id}")
-async def get_user(user_id: IdPath, admin: RequireAdmin, db: Db) -> UserOut:
-    return UserOut.model_validate(await service.get_user(db, user_id))
+async def get_user(user_id: IdPath, admin: RequireAdmin, db: Db) -> ManagedUserOut:
+    user = await service.get_user(db, user_id)
+    names = await service.external_usernames(db, [user])
+    return ManagedUserOut.model_validate(user).model_copy(
+        update={"external_username": names.get(user_id)}
+    )
 
 
 @router.patch("/{user_id}")
 async def update_user(user_id: IdPath, body: UserUpdate, admin: RequireAdmin, db: Db) -> UserSaved:
-    return _saved(*await service.update_user(db, user_id, body, admin.id))
+    return await _saved(db, *await service.update_user(db, user_id, body, admin.id))
 
 
 @router.post("/{user_id}/approve")
 async def approve(user_id: IdPath, admin: RequireAdmin, db: Db) -> UserSaved:
-    return _saved(*await service.approve(db, user_id, admin.id))
+    return await _saved(db, *await service.approve(db, user_id, admin.id))
 
 
 @router.post("/{user_id}/reject", status_code=204)

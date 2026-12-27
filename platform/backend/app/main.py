@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app import health, system
+from app.auth.oidc import router as oidc_router
 from app.auth.router import router as auth_router
 from app.core import scheduler
 from app.core.config import ensure_production_ready, get_settings
@@ -77,6 +78,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router, prefix="/api")
     app.include_router(system.router, prefix="/api")
     app.include_router(auth_router, prefix="/api")
+    app.include_router(oidc_router, prefix="/api")
     app.include_router(users_router, prefix="/api")
     app.include_router(access_router, prefix="/api")
     app.include_router(email_settings_router, prefix="/api")

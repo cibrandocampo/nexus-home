@@ -3,7 +3,17 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, Enum, Index, String, false, func
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    String,
+    UniqueConstraint,
+    false,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from app.core.db import Base
@@ -20,6 +30,7 @@ ROLE_LEVEL = {Role.user: 1, Role.admin: 2}
 class AuthMethod(enum.StrEnum):
     otp = "otp"
     password = "password"  # noqa: S105 - login method name, not a credential
+    sso = "sso"  # the NAS (OpenID Connect)
 
 
 class AccountState(enum.StrEnum):
@@ -130,6 +141,21 @@ class User(Base):
 
 # Unique regardless of case, also for writers that bypass the model.
 Index("uq_users_email_lower", func.lower(User.email), unique=True)
+
+
+class ExternalIdentity(Base):
+    """Who an SSO account is for the provider. Without one, its person cannot sign in."""
+
+    __tablename__ = "external_identities"
+    __table_args__ = (UniqueConstraint("issuer", "subject"),)
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, autoincrement=False
+    )
+    issuer: Mapped[str] = mapped_column(String(255))
+    subject: Mapped[str] = mapped_column(String(255))
+    username: Mapped[str] = mapped_column(String(255), default="")  # shown to administrators
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class SignInMethod(Base):
