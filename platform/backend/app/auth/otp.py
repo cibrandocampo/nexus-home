@@ -3,7 +3,7 @@
 import secrets
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import LoginCode
@@ -32,8 +32,8 @@ async def issue_code(db: AsyncSession, user: User) -> str:
 
 async def verify_code(db: AsyncSession, user: User, code: str) -> bool:
     """Check `code` against the user's newest live code; wrong guesses count as attempts
-    (committed). A right code is marked consumed but not committed: the caller commits it with
-    the session it creates, in the same transaction."""
+    (committed). A right code spends every other one too, but nothing is committed: the caller
+    commits it with the session it creates, in the same transaction."""
     settings = get_settings()
     current = await db.scalar(
         select(LoginCode)
@@ -53,5 +53,9 @@ async def verify_code(db: AsyncSession, user: User, code: str) -> bool:
         current.attempts += 1
         await db.commit()
         return False
-    current.consumed_at = _now()
+    await db.execute(
+        update(LoginCode)
+        .where(LoginCode.user_id == user.id, LoginCode.consumed_at.is_(None))
+        .values(consumed_at=_now())
+    )
     return True

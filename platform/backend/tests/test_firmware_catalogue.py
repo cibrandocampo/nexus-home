@@ -114,12 +114,11 @@ async def content(db, file_id):
 )
 async def test_the_catalogue_is_for_admins(client, make_user, method, path):
     assert (await client.request(method, path)).status_code == 401
-    for role in (Role.none, Role.user):
-        user = await make_user(f"{role}@example.com", role=role)
-        response = await client.request(
-            method, path, headers=auth(create_access_token(user.id, role.value))
-        )
-        assert response.status_code == 403
+    user = await make_user("user@example.com")
+    response = await client.request(
+        method, path, headers=auth(create_access_token(user.id, "user"))
+    )
+    assert response.status_code == 403
 
 
 # ---- GitHub ----

@@ -15,7 +15,6 @@ os.environ["SMTP_HOST"] = ""
 os.environ["SCAN_RANGES"] = ""
 os.environ["DEVICE_BASE_URL"] = ""
 os.environ["RATE_LIMIT_ENABLED"] = "false"  # enabled explicitly by the rate-limit tests
-os.environ["ALLOW_SELF_SIGNUP"] = "false"
 os.environ["COOKIE_SECURE"] = "false"  # the test client talks plain http
 
 from collections.abc import AsyncIterator
@@ -30,7 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import Base, get_engine, get_sessionmaker
 from app.core.security import hash_password
 from app.main import create_app
-from app.users.models import AuthMethod, Role, User
+from app.users.models import AuthMethod, Level, Role, SignInMethod, User
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -122,6 +121,18 @@ def make_user(db):
         return user
 
     return make
+
+
+@pytest.fixture
+def allow(db):
+    """Set what sign-in methods allow: `await allow(otp="signup")`."""
+
+    async def put(**levels: str) -> None:
+        for method, level in levels.items():
+            await db.merge(SignInMethod(method=method, level=Level(level)))
+        await db.commit()
+
+    return put
 
 
 @pytest.fixture

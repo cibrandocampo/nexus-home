@@ -47,12 +47,11 @@ class Settings(BaseSettings):
     smtp_timeout_seconds: float = 10
 
     # Login
-    allow_self_signup: bool = False  # anyone can create an account (it starts without permissions)
     otp_minutes: int = 10
     otp_max_attempts: int = 5
     lockout_attempts: int = 5  # failed passwords within lockout_minutes lock password login
     lockout_minutes: int = 15
-    unverified_signup_days: int = 7  # sign-ups never confirmed with a code are deleted after this
+    unverified_signup_days: int = 7  # registrations never confirmed with a code go after this
     block_disposable_email: bool = True
     disposable_email_extra_domains: str = ""  # comma-separated
     disposable_email_allow_domains: str = ""  # comma-separated

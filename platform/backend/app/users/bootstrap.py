@@ -1,7 +1,6 @@
 """Creates the first administrator from ADMIN_EMAIL / ADMIN_PASSWORD."""
 
 import logging
-from datetime import UTC, datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -40,7 +39,6 @@ async def ensure_admin(db: AsyncSession) -> User | None:
         password_hash=await hash_password_async(settings.admin_password),
         role=Role.admin,
         is_active=True,
-        email_verified_at=datetime.now(UTC),  # vouched for by whoever set ADMIN_EMAIL
     )
     db.add(admin)
     try:

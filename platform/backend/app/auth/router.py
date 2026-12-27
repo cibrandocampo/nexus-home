@@ -6,7 +6,6 @@ from typing import Annotated
 
 from fastapi import APIRouter, Cookie, Depends, Request, Response
 from sqlalchemy import delete, func, select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import otp, sessions
@@ -30,7 +29,16 @@ from app.core.errors import AppError
 from app.core.security import hash_password_async, validate_password, verify_password_async
 from app.emails import settings as email_settings
 from app.emails.sender import LANGUAGES, send_email
-from app.users.models import AuthMethod, Language, PinState, Role, User, normalise_email
+from app.users import accounts
+from app.users.models import (
+    AccountState,
+    AuthMethod,
+    Language,
+    Level,
+    PinState,
+    User,
+    normalise_email,
+)
 from app.users.schemas import OwnUserOut, ProfileUpdate
 
 log = logging.getLogger(__name__)
@@ -42,6 +50,12 @@ RefreshCookie = Annotated[str | None, Cookie(alias=sessions.REFRESH_COOKIE)]
 INVALID_CREDENTIALS = AppError.define(400, "invalid_credentials", "Wrong email, code or password")
 USES_PASSWORD = AppError.define(400, "method_mismatch", "This account signs in with a password")
 USES_CODE = AppError.define(400, "method_mismatch", "This account signs in with a code")
+USER_NOT_FOUND = AppError.define(404, "user_not_found", "No account with this email")
+APPROVAL_PENDING = AppError.define(
+    403, "approval_pending", "An administrator has to approve this account"
+)
+METHOD_OFF = AppError.define(403, "method_off", "This way to sign in is off")
+NOT_ACTIVATED = AppError.define(403, "not_activated", "This account has no password yet")
 PROOF_REQUIRED = AppError.define(
     403, "proof_required", "Changing the PIN needs the password or an emailed code"
 )
@@ -96,56 +110,57 @@ def _session_body(response: Response, session: sessions.Session, **extra) -> dic
 
 
 @router.get("/config")
-async def config() -> AuthConfig:
-    return AuthConfig(allow_self_signup=get_settings().allow_self_signup)
+async def config(db: Db) -> AuthConfig:
+    levels = await accounts.sign_in_levels(db)
+    return AuthConfig(
+        email_form=any(accounts.is_on(levels, m) for m in (AuthMethod.otp, AuthMethod.password)),
+        allow_self_signup=accounts.takes_new_people(levels, AuthMethod.otp),
+        sso_name=None,
+    )
 
 
 @router.post("/login/start")
 async def login_start(body: LoginStart, request: Request, db: Db) -> LoginStartResult:
+    """How does the account of this email sign in? With a code, it is already on its way. An email
+    without an account registers one, if the administrators let codes take new people."""
     ratelimit.LOGIN_START_IP.hit(ratelimit.client_ip(request))
-    settings = get_settings()
     found = await _user_by_email(db, body.email)
     if found is None:
-        if not settings.allow_self_signup:
-            raise AppError(404, "user_not_found", "No account with this email")
+        if not accounts.takes_new_people(await accounts.sign_in_levels(db), AuthMethod.otp):
+            raise USER_NOT_FOUND
         if is_disposable(body.email):
             raise AppError(400, "disposable_email", "Disposable email addresses are not accepted")
         await _require_email(db)  # no account that could never receive its code
-        found = await _sign_up(db, body.email, request)
+        language = preferred_language(request.headers.get("accept-language"))
+        found = await accounts.register_by_code(db, body.email, language)
         if found is None:  # created by a parallel request (double click): continue as existing
             found = await _user_by_email(db, body.email)
     # Locked while the code is stored: an account deleted meanwhile answers 404, not a failure.
     user = await sessions.lock_user(db, found.id) if found else None
-    if user is None:
+    refusal = _start_refusal(user, await accounts.sign_in_levels(db))
+    if refusal:
         await db.rollback()
-        raise AppError(404, "user_not_found", "No account with this email")
-    if not user.is_active:
-        await db.rollback()
-        raise AppError(403, "account_disabled", "This account is disabled")
+        raise refusal
     if user.auth_method is AuthMethod.password:
         await db.rollback()
         return LoginStartResult(method="password")
-    template = "login_code" if user.email_verified_at else "welcome_signup"
+    template = "login_code" if user.state is AccountState.active else "welcome_signup"
     await _send_code(db, user, template)
     return LoginStartResult(method="otp")
 
 
-async def _sign_up(db: AsyncSession, email: str, request: Request) -> User | None:
-    """Create a sign-up account; None when the address was taken by a concurrent request."""
-    user = User(
-        email=email,
-        auth_method=AuthMethod.otp,
-        role=Role.none,
-        is_active=True,
-        language=preferred_language(request.headers.get("accept-language")),
-    )
-    db.add(user)
-    try:
-        await db.commit()
-    except IntegrityError:
-        await db.rollback()
-        return None
-    return user
+def _start_refusal(user: User | None, levels: dict[str, Level]) -> AppError | None:
+    """Why this account cannot start to sign in, if it cannot."""
+    if user is None or user.state is AccountState.deactivated:
+        return USER_NOT_FOUND()
+    if user.state is AccountState.waiting:
+        return APPROVAL_PENDING()
+    if user.state is AccountState.unfinished and user.auth_method is AuthMethod.otp:
+        # It proved nothing yet: the same as an email without an account.
+        return None if accounts.takes_new_people(levels, AuthMethod.otp) else USER_NOT_FOUND()
+    if not accounts.is_on(levels, user.auth_method):
+        return METHOD_OFF()
+    return NOT_ACTIVATED() if user.state is AccountState.unfinished else None
 
 
 @router.post("/login/verify")
@@ -160,31 +175,45 @@ async def login_verify(
     # Locked until the session is stored: the lockout counts attempts one at a time, and an admin
     # deleting or disabling the account meanwhile is seen here instead of failing later.
     user = await sessions.lock_user(db, found.id) if found else None
-    if user is None:
+    if user is None or user.state in (AccountState.waiting, AccountState.deactivated):
         await db.rollback()
         raise INVALID_CREDENTIALS
-    if not user.is_active:
-        await db.rollback()
-        raise AppError(403, "account_disabled", "This account is disabled")
+    if user.auth_method is not (AuthMethod.password if body.code is None else AuthMethod.otp):
+        raise USES_CODE if body.code is None else USES_PASSWORD
+    levels = await accounts.sign_in_levels(db)
+    if not accounts.is_on(levels, user.auth_method):
+        raise METHOD_OFF
     if body.code is not None:
-        if user.auth_method is not AuthMethod.otp:
-            raise USES_PASSWORD
-        if not await otp.verify_code(db, user, body.code):
-            raise INVALID_CREDENTIALS
+        await _enter_code(db, user, body.code, levels)
     else:
-        if user.auth_method is not AuthMethod.password:
-            raise USES_CODE
         await _check_password(db, user, body.password or "", ip)
     user.last_login_at = _now()
-    user.email_verified_at = user.email_verified_at or user.last_login_at
     session = await sessions.issue(db, user)  # commits the login, the consumed code and the session
     is_new = not user.first_name and not user.last_name
     return LoginResult(**_session_body(response, session, is_new=is_new))
 
 
+async def _enter_code(db: AsyncSession, user: User, code: str, levels: dict[str, Level]) -> None:
+    """Check a code and, if it is the first one of a registration, finish it."""
+    if not await otp.verify_code(db, user, code):
+        raise INVALID_CREDENTIALS
+    if user.state is AccountState.active:
+        return
+    if not accounts.takes_new_people(levels, AuthMethod.otp):  # closed since the code was sent
+        await db.rollback()
+        raise INVALID_CREDENTIALS
+    await accounts.finish_registration(db, user)
+    if user.state is AccountState.waiting:
+        await db.commit()
+        raise APPROVAL_PENDING
+
+
 async def _check_password(db: AsyncSession, user: User, password: str, ip: str) -> None:
     """Check a password under the lockout. The caller holds the user's row lock, so concurrent
     attempts on one account are handled one at a time and cannot exceed the limit."""
+    if user.state is not AccountState.active:  # its password was never set
+        await db.rollback()
+        raise INVALID_CREDENTIALS
     settings = get_settings()
     since = _now() - timedelta(minutes=settings.lockout_minutes)
     failures = await db.scalar(
@@ -260,13 +289,12 @@ async def change_password(
 ) -> SessionOut:
     ratelimit.CHANGE_PASSWORD_USER.hit(str(user.id))
     user = await _lock_self(db, user)
-    if user.password_hash is not None and not await verify_password_async(
-        body.current_password or "", user.password_hash
-    ):
+    if user.auth_method is not AuthMethod.password:
+        raise USES_CODE
+    if not await verify_password_async(body.current_password or "", user.password_hash):
         raise AppError(400, "invalid_credentials", "Current password is wrong")
     validate_password(body.new_password, user.email)
     user.password_hash = await hash_password_async(body.new_password)
-    user.auth_method = AuthMethod.password
     # Every other session ends; this one continues with a new token. One transaction.
     await sessions.revoke_all(db, user.id, commit=False)
     session = await sessions.issue(db, user)

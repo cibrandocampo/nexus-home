@@ -56,15 +56,8 @@ async def status(client, headers):
     return response.json()
 
 
-async def test_status_needs_a_user_role(client, make_user):
+async def test_status_needs_a_session(client):
     assert (await client.get("/api/system/status")).status_code == 401
-    none = await make_user("none@example.com", role=Role.none)
-
-    response = await client.get(
-        "/api/system/status", headers=auth(create_access_token(none.id, "none"))
-    )
-
-    assert response.status_code == 403
 
 
 async def test_a_user_sees_the_platform_without_its_configuration(client, db, user_headers):

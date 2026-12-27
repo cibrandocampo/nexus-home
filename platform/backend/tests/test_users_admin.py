@@ -53,13 +53,12 @@ async def test_every_endpoint_requires_authentication(client, method, path):
     assert response.status_code == 401
 
 
-@pytest.mark.parametrize("role", [Role.none, Role.user])
 @pytest.mark.parametrize(("method", "path"), ENDPOINTS)
-async def test_non_admins_are_forbidden_everywhere(client, make_user, role, method, path):
-    user = await make_user("someone@example.com", role=role)
+async def test_non_admins_are_forbidden_everywhere(client, make_user, method, path):
+    user = await make_user("someone@example.com")
 
     response = await client.request(
-        method, path, headers=auth(create_access_token(user.id, role.value)), json={}
+        method, path, headers=auth(create_access_token(user.id, "user")), json={}
     )
 
     assert response.status_code == 403
@@ -92,13 +91,12 @@ async def test_list_searches_email_and_full_name(client, make_user, as_admin):
 
 
 async def test_list_filters_by_role_and_active(client, make_user, as_admin):
-    await make_user("pending@example.com", role=Role.none)
     await make_user("off@example.com", is_active=False)
 
-    pending = await client.get("/api/users", headers=as_admin, params={"role": "none"})
+    admins = await client.get("/api/users", headers=as_admin, params={"role": "admin"})
     inactive = await client.get("/api/users", headers=as_admin, params={"active": "false"})
 
-    assert [u["email"] for u in pending.json()["items"]] == ["pending@example.com"]
+    assert [u["email"] for u in admins.json()["items"]] == ["admin@example.com"]
     assert [u["email"] for u in inactive.json()["items"]] == ["off@example.com"]
 
 
@@ -142,7 +140,7 @@ async def test_list_rejects_invalid_parameters(client, as_admin, params):
 # ---- create ----
 
 
-async def test_create_otp_user_is_active_and_verified(client, db, as_admin):
+async def test_create_otp_user_is_active(client, as_admin):
     response = await client.post(
         "/api/users",
         headers=as_admin,
@@ -158,8 +156,6 @@ async def test_create_otp_user_is_active_and_verified(client, db, as_admin):
         "gl",
     )
     assert body["is_active"] is True
-    user = await db.get(User, body["id"])
-    assert user.email_verified_at is not None
 
 
 async def test_create_password_user_stores_the_hash(client, db, as_admin):
@@ -242,6 +238,22 @@ async def test_concurrent_creation_of_one_email_creates_one_user(client, db, as_
     assert sorted(r.status_code for r in responses) == [201, 409, 409, 409, 409]
 
 
+async def test_an_email_taken_while_the_account_is_saved_conflicts(client, as_admin):
+    async with get_sessionmaker()() as other:
+        other.add(User(email="race@example.com"))
+        await other.flush()  # not visible yet, but the address is taken
+        request = asyncio.create_task(
+            client.post("/api/users", headers=as_admin, json={"email": "race@example.com"})
+        )
+        await asyncio.sleep(0.2)  # the request looked, found nobody, and waits to save
+        await other.commit()
+
+    response = await request
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "email_taken"
+
+
 # ---- get / update ----
 
 
@@ -253,14 +265,6 @@ async def test_get_returns_one_user_or_404(client, make_user, as_admin):
 
     assert found.json()["email"] == "ana@example.com"
     assert missing.json()["error"]["code"] == "user_not_found"
-
-
-async def test_granting_access_to_a_sign_up(client, make_user, as_admin):
-    user = await make_user("new@example.com", role=Role.none)
-
-    response = await client.patch(f"/api/users/{user.id}", headers=as_admin, json={"role": "user"})
-
-    assert response.json()["role"] == "user"
 
 
 async def test_update_names_and_language(client, make_user, as_admin):
@@ -307,14 +311,14 @@ async def test_deactivating_ends_the_users_sessions(client, db, make_user, as_ad
 async def test_demoting_ends_the_users_sessions_but_promoting_does_not(
     client, db, make_user, as_admin
 ):
-    demoted = await make_user("demoted@example.com", role=Role.user)
-    promoted = await make_user("promoted@example.com", role=Role.none)
+    demoted = await make_user("demoted@example.com", role=Role.admin)
+    promoted = await make_user("promoted@example.com")
     demoted_id, promoted_id = demoted.id, promoted.id
     await sessions.issue(db, demoted)
     await sessions.issue(db, promoted)
 
-    await client.patch(f"/api/users/{demoted_id}", headers=as_admin, json={"role": "none"})
-    await client.patch(f"/api/users/{promoted_id}", headers=as_admin, json={"role": "user"})
+    await client.patch(f"/api/users/{demoted_id}", headers=as_admin, json={"role": "user"})
+    await client.patch(f"/api/users/{promoted_id}", headers=as_admin, json={"role": "admin"})
 
     assert await _live_sessions(db, demoted_id) == 0
     assert await _live_sessions(db, promoted_id) == 1
@@ -500,7 +504,7 @@ async def test_an_admin_demoted_while_waiting_for_the_lock_is_refused(client, db
     ("method", "path", "body"),
     [
         ("patch", "/api/users/{id}", {"first_name": "Renamed"}),
-        ("patch", "/api/users/{id}", {"role": "none"}),
+        ("patch", "/api/users/{id}", {"role": "user"}),
         ("patch", "/api/users/{id}", {"is_active": False}),
         ("post", "/api/users/{id}/set-password", {"password": "a brand new one"}),
         ("delete", "/api/users/{id}", None),

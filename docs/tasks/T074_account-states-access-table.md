@@ -68,3 +68,79 @@ An account has a state, each method has a level in the database, `/api/auth/logi
 | `platform/backend/alembic/versions/` | New migration |
 | `platform/backend/tests/` | New `test_accounts.py`, `test_accounts_migration.py`; the ones that use the old model |
 | `platform/{dev,e2e}/docker-compose.yml` | `ALLOW_SELF_SIGNUP` goes |
+
+## Execution evidence
+**Date**: 2026-12-27
+**Files**: as listed above, plus `app/auth/pin.py` (its role check could not fail any more), `tests/test_production.py` (one more malformed key) and
+`tests/conftest.py` (`allow` fixture: sets levels).
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | `make lint-backend coverage-backend` | `docs/tasks/evidence/T074/backend.txt` | 1265 passed. `users/service.py:81-83` depended on who won a race: a test that fixes the order was added and the whole suite run again (1266), 100 % |
+| 1b | Suite in parallel shards, three rounds | the same command per shard (`evidence/T074/shards.sh`) | green three times, 100 % |
+| 2 | `alembic` up, down, up, check | `docs/tasks/evidence/T074/migration.txt` | both ways, no differences |
+
+### Decisions
+- `change-password` checks the method, and the PIN of a code account still needs its emailed code: nothing else about the PIN changed.
+- `sso` is `off` by default until T081 adds the connection (nudge does the same without its settings).
+- Migration, a departure from Step 2: only a **code** account without permissions that never confirmed its email becomes unfinished. One with a password
+  becomes waiting: "unfinished" means that a password account has no password yet, and this one has it. As unfinished it would answer `not_activated`,
+  and only a new link would let it in; waiting, an administrator approves it and its password works. 1.5.0 makes one only when an administrator uses `set-password` on an unconfirmed sign-up.
+- The documentation of `ALLOW_SELF_SIGNUP` (`.env.example`, `configuration.md`, the skills) goes with T076 and T079, as planned.
+
+## QA — RETURNED (round 1)
+
+**Date**: 2026-12-27
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | `make lint-backend` | `docs/tasks/evidence/T074/qa/lint.txt` | PASS |
+| 2 | Whole backend suite, 5 shards: 1266 passed, coverage 100 % | `docs/tasks/evidence/T074/qa/suite.txt` | PASS |
+| 3 | New and concurrency tests, three times in a row | `docs/tasks/evidence/T074/qa/targeted-x3.txt` | PASS |
+| 4 | Web tests and lint, simulator, garage host tests | `docs/tasks/evidence/T074/qa/{frontend,lint-frontend,simulator,firmware}.txt` | PASS |
+| 5 | Production image builds | `docs/tasks/evidence/T074/qa/image.txt` | PASS |
+| 6 | Alembic up, down, up, check, on an empty scratch database | `docs/tasks/evidence/T074/qa/alembic.txt` | PASS |
+| 7 | `config` and an unknown email on the running service | `docs/tasks/evidence/T074/qa/live.txt` | PASS |
+| 8 | Behaviour in all 48 method × level × state cells (QA's own probe) | `docs/tasks/evidence/T074/qa/matrix-probe.txt` | PASS |
+| 9 | DoD 2: the delivered tests cover method × level × state | `docs/tasks/evidence/T074/qa/matrix-collected.txt` | FAIL (B1) |
+| 10 | Step 2: seven kinds of account migrated both ways | `docs/tasks/evidence/T074/qa/migration-data.txt` | FAIL (B2) |
+
+### Blockers
+- **B1**: `platform/backend/tests/test_accounts.py`, `START` and `VERIFY` — DoD 2 asks for method × level × state, 24 cells each (4 code levels + 2
+  password levels, × 4 states). Found 19 and 16. The code answers the missing ones correctly (check 8); only the tests are missing.
+  - `START`: otp active `signup_access`; otp waiting `signup`, `signup_access`; otp deactivated `off`, `signup_access`.
+  - `VERIFY`: otp active `signup_access`; otp waiting `off`, `signup`; otp deactivated `off`, `signup`, `signup_access`; password waiting `off`;
+    password deactivated `off`.
+- **B2**: `platform/backend/alembic/versions/20261227_c3f8a15e2d94_account_states.py:49-56` — Step 2 (and the plan) say `none`, active, never confirmed →
+  `signup_pending`, whatever the method. The added `AND auth_method = 'otp'` sends password accounts to waiting instead (`none-pwd-unverified` in check 10),
+  and `test_accounts_migration.py` asserts that (`with-password`). It is not in the Decisions. Waiting may well be the better result, since the account
+  already has a password: either follow the text, or keep it and record the decision and its reason here and in the plan's Migration section.
+
+### Observations
+- The shards are equivalent to `make coverage-backend`: every `tests/test_*.py` is dealt once, each shard has its own database, and coverage is combined. The
+  script's exit code ignores the coverage threshold, so the report has to be read.
+- Until T076, `PATCH /api/users/{id}` with `is_active` true leaves `approval_requested_at` and `signup_pending` set, so deactivating that account later
+  shows it as waiting or unfinished. T076 already covers it; it must not be released before.
+- `users/schemas.py` is in Files as changed and needed no change.
+- Two of the new tests wait 0.2 s for a request to reach a lock. If it were late they would still pass, without testing the race.
+- The end-to-end suite was not run: the web still speaks the old model by design, until T077 and T079.
+
+## QA — APPROVED (round 2)
+
+**Date**: 2026-12-27
+
+Since round 1 only `tests/test_accounts.py`, the plan and this file changed (file times), so the round 1 checks of the code, the migration in both
+directions, the image and the other stacks still stand.
+
+| # | Check | Evidence | Result |
+|---|-------|----------|--------|
+| 1 | B1: 24 `start` and 24 `verify` cells collected; the answers match those QA derived from the task in round 1 | `docs/tasks/evidence/T074/qa/round2/collected.txt` | PASS |
+| 2 | B2: the departure and its reason are in the Decisions and in the plan's Migration section, and match what the migration does | `docs/tasks/evidence/T074/qa/migration-data.txt` | PASS |
+| 3 | `make lint-backend` | `docs/tasks/evidence/T074/qa/round2/lint.txt` | PASS |
+| 4 | Whole backend suite, 5 shards: 1279 passed (1266 + the 13 new cells), coverage 100 % | `docs/tasks/evidence/T074/qa/round2/suite.txt` | PASS |
+| 5 | `alembic check` | `docs/tasks/evidence/T074/qa/round2/alembic.txt` | PASS |
+
+### Observations
+- The B2 decision says 1.5.0 "can hardly have made" such an account. There is one more way: an administrator using `set-password` on a sign-up that never
+  confirmed. The migration handles it the same way, so nothing changes.
+- The round 1 observations still apply; none blocks.

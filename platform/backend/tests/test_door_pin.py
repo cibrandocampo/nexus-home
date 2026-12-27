@@ -206,21 +206,16 @@ async def test_the_pin_is_kept_nowhere(client, lan, device, ana, caplog):
     assert RIGHT not in ours
 
 
-@pytest.mark.parametrize(
-    ("change", "code"),
-    [({"is_active": False}, 401), ({"role": Role.none}, 403)],
-)
-async def test_an_account_changed_meanwhile_is_refused(db, ana, change, code):
+async def test_an_account_deactivated_meanwhile_is_refused(db, ana):
     user, _ = ana
     async with get_sessionmaker()() as admin:
-        for field, value in change.items():
-            setattr(await admin.get(User, user.id), field, value)
+        (await admin.get(User, user.id)).is_active = False
         await admin.commit()
 
     with pytest.raises(pins.AppError) as refused:
         await pins.check(db, user.id, RIGHT)
 
-    assert refused.value.status == code
+    assert refused.value.status == 401
 
 
 async def test_an_account_deleted_meanwhile_is_refused(db):
@@ -375,13 +370,6 @@ async def test_without_email_no_code_is_spent(client, uxia, monkeypatch):
 
     monkeypatch.setattr(get_settings(), "email_backend", "memory")
     assert (await client.post("/api/auth/pin/code", headers=headers)).status_code == 204
-
-
-async def test_accounts_without_access_have_no_pin(client, make_user):
-    headers = headers_of(await make_user("waiting@example.com", role=Role.none))
-
-    assert answer(await put_pin(client, headers, "1234")) == (403, "forbidden")
-    assert (await client.post("/api/auth/pin/code", headers=headers)).status_code == 403
 
 
 async def test_every_session_answer_says_whether_there_is_a_pin(client, make_user):

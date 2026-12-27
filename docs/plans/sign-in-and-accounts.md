@@ -71,7 +71,7 @@ stay**, also where nudge lacks them, unless this plan says otherwise.
 
 ### Migration
 
-- `none` and confirmed → waiting, with `approval_requested_at` = the account's creation; the upgrade note warns that somebody whose access was withdrawn shows up there too, and that rejecting deletes the account. `none` and never confirmed → unfinished; `none` and disabled → deactivated. All get role `user`; then `none` disappears.
+- `none` and confirmed → waiting, with `approval_requested_at` = the account's creation; the upgrade note warns that somebody whose access was withdrawn shows up there too, and that rejecting deletes the account. `none` and never confirmed → unfinished if it uses a code, waiting if it has a password (an unfinished password account is one without a password); `none` and disabled → deactivated. All get role `user`; then `none` disappears.
 - The refresh tokens of all of them are revoked, so that an old session does not come back with the approval.
 - `email_verified_at` goes away: `signup_pending` says the same.
 - By hand, because Alembic does not detect them: the check constraints `ck_users_role` (phase 1) and `ck_users_authmethod` (phase 2).

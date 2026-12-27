@@ -489,15 +489,9 @@ async def history_rows(db, device):
     return device, other
 
 
-async def test_the_history_needs_a_role(client, make_user, device):
+async def test_the_history_needs_a_session(client, device):
     assert (await client.get("/api/events")).status_code == 401
     assert (await client.get(f"/api/devices/{device.id}/events")).status_code == 401
-    none = await make_user("none@example.com", role=Role.none)
-    headers = auth(create_access_token(none.id, "none"))
-    assert (await client.get("/api/events", headers=headers)).status_code == 403
-    assert (
-        await client.get(f"/api/devices/{device.id}/events", headers=headers)
-    ).status_code == 403
 
 
 async def test_all_events_newest_first_with_their_device(client, as_user, history_rows):

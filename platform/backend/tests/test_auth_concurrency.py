@@ -9,7 +9,6 @@ from sqlalchemy import delete, func, select, update
 from app.auth import otp, sessions
 from app.auth.models import FailedLogin, RefreshToken
 from app.core import security
-from app.core.config import get_settings
 from app.core.db import get_sessionmaker
 from app.core.errors import AppError
 from app.core.security import create_access_token
@@ -90,7 +89,7 @@ async def test_reuse_log_names_only_the_user_id_and_family(db, make_user, caplog
     assert first.refresh_token not in record.getMessage()
 
 
-async def test_account_disabled_while_waiting_for_the_lock_is_refused(client, db, make_user):
+async def test_account_deactivated_while_waiting_for_the_lock_is_refused(client, db, make_user):
     user = await make_user("ana@example.com")
     async with get_sessionmaker()() as holder:
         await holder.execute(select(User).where(User.id == user.id).with_for_update(key_share=True))
@@ -106,7 +105,7 @@ async def test_account_disabled_while_waiting_for_the_lock_is_refused(client, db
 
     response = await login
 
-    assert response.json()["error"]["code"] == "account_disabled"
+    assert response.json()["error"]["code"] == "invalid_credentials"
 
 
 async def test_a_refresh_waiting_on_a_user_change_sees_its_revocation(db, make_user):
@@ -173,7 +172,6 @@ async def test_login_of_a_user_deleted_meanwhile_is_invalid_credentials(
             "ana@example.com",
             auth_method=AuthMethod.otp,
             password=None,
-            email_verified_at=datetime.now(UTC),
         )
         body = {"email": "ana@example.com", "code": await otp.issue_code(db, user)}
 
@@ -251,7 +249,7 @@ async def test_deleting_a_user_while_their_sessions_refresh_never_deadlocks(clie
     ("path", "body"),
     [
         ("/api/users/{id}/set-password", {"password": "a brand new one"}),
-        ("/api/users/{id}", {"role": "none"}),
+        ("/api/users/{id}", {"is_active": False}),
     ],
 )
 async def test_no_session_survives_an_admin_reset_while_refreshing(
@@ -292,7 +290,6 @@ async def test_login_start_for_a_user_deleted_meanwhile_is_not_found(client, mak
         "ana@example.com",
         auth_method=AuthMethod.otp,
         password=None,
-        email_verified_at=datetime.now(UTC),
     )
 
     response = await _delete_while_waiting(
@@ -303,8 +300,8 @@ async def test_login_start_for_a_user_deleted_meanwhile_is_not_found(client, mak
     assert response.json()["error"]["code"] == "user_not_found"
 
 
-async def test_parallel_sign_ups_of_one_address_create_one_account(client, db, monkeypatch):
-    monkeypatch.setattr(get_settings(), "allow_self_signup", True)
+async def test_parallel_sign_ups_of_one_address_create_one_account(client, db, allow):
+    await allow(otp="signup")
 
     responses = await asyncio.gather(
         *(client.post("/api/auth/login/start", json={"email": "new@example.com"}) for _ in range(5))

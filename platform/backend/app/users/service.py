@@ -1,7 +1,5 @@
 """User management rules shared by the admin endpoints."""
 
-from datetime import UTC, datetime
-
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -70,8 +68,6 @@ async def create_user(db: AsyncSession, body: UserCreate) -> User:
         auth_method=AuthMethod.otp,
         language=body.language,
         is_active=True,
-        # The admin vouches for the address: never treated as an unconfirmed sign-up.
-        email_verified_at=datetime.now(UTC),
     )
     if body.auth_method is AuthMethod.password:
         if not body.password:

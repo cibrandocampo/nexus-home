@@ -9,7 +9,9 @@ from app.users.schemas import OwnUserOut
 
 
 class AuthConfig(BaseModel):
-    allow_self_signup: bool
+    email_form: bool  # signing in starts with an email: codes or passwords are on
+    allow_self_signup: bool  # an unknown email registers
+    sso_name: str | None  # the identity provider's name; null when there is no button
 
 
 class LoginStart(BaseModel):

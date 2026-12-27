@@ -306,8 +306,8 @@ async def test_a_code_sign_in_without_email_is_refused_before_spending_anything(
     assert len(smtp) == 1
 
 
-async def test_a_sign_up_without_email_creates_no_account(client, db, smtp, monkeypatch):
-    monkeypatch.setattr(get_settings(), "allow_self_signup", True)
+async def test_a_sign_up_without_email_creates_no_account(client, db, smtp, allow):
+    await allow(otp="signup")
 
     response = await start(client, "new@example.com")
 

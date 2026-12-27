@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import select, update
 
 from app.auth.models import RefreshToken
+from app.core.security import create_access_token
 from app.users.models import AuthMethod, Language, Theme
 from tests.helpers import auth, cookie_header
 
@@ -212,16 +213,8 @@ async def test_change_password_ends_other_sessions_and_keeps_this_one(client, db
     assert login.status_code == 200
 
 
-async def test_otp_user_can_set_a_first_password_and_switches_to_password_login(
-    client, db, make_user, monkeypatch
-):
-    user = await make_user(
-        "ana@example.com",
-        auth_method=AuthMethod.otp,
-        password=None,
-        email_verified_at=datetime.now(UTC),
-    )
-    from app.core.security import create_access_token
+async def test_an_account_that_uses_a_code_cannot_choose_a_password(client, db, make_user):
+    user = await make_user("ana@example.com", auth_method=AuthMethod.otp, password=None)
 
     response = await client.post(
         "/api/auth/change-password",
@@ -229,10 +222,10 @@ async def test_otp_user_can_set_a_first_password_and_switches_to_password_login(
         json={"new_password": "a new long password"},
     )
 
-    assert response.status_code == 200
-    assert response.json()["user"]["auth_method"] == "password"
-    start = await client.post("/api/auth/login/start", json={"email": "ana@example.com"})
-    assert start.json() == {"method": "password"}
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "method_mismatch"
+    await db.refresh(user)
+    assert (user.auth_method, user.password_hash) == (AuthMethod.otp, None)
 
 
 async def test_expired_refresh_token_clears_the_cookie(client, db, make_user):

@@ -5,17 +5,17 @@ from sqlalchemy import select, update
 
 from app.auth.models import FailedLogin, LoginCode
 from app.auth.router import preferred_language
-from app.core.config import get_settings
 from app.emails import sender
-from app.users.models import AuthMethod, Language, Role, User
+from app.users.models import AccountState, AuthMethod, Language, Role, User
 from tests.helpers import auth, cookie_header, last_code
 
 PASSWORD = "correct horse battery"
 
 
 @pytest.fixture
-def signup_open(monkeypatch):
-    monkeypatch.setattr(get_settings(), "allow_self_signup", True)
+async def signup_open(allow):
+    """An unknown email registers and, once it enters its code, the person is in."""
+    await allow(otp="signup_access")
 
 
 async def _user(db, email) -> User:
@@ -34,13 +34,27 @@ async def _verify(client, email, **secret):
 # ---- config ----
 
 
-@pytest.mark.parametrize("enabled", [True, False])
-async def test_config_reports_whether_sign_up_is_open(client, monkeypatch, enabled):
-    monkeypatch.setattr(get_settings(), "allow_self_signup", enabled)
+@pytest.mark.parametrize(
+    ("levels", "email_form", "signup"),
+    [
+        ({}, True, False),
+        ({"otp": "signup"}, True, True),
+        ({"otp": "signup_access"}, True, True),
+        ({"otp": "off"}, True, False),
+        ({"password": "off"}, True, False),
+        ({"otp": "off", "password": "off"}, False, False),
+    ],
+)
+async def test_config_says_which_ways_in_there_are(client, allow, levels, email_form, signup):
+    await allow(**levels)
 
     response = await client.get("/api/auth/config")
 
-    assert response.json() == {"allow_self_signup": enabled}
+    assert response.json() == {
+        "email_form": email_form,
+        "allow_self_signup": signup,
+        "sso_name": None,
+    }
 
 
 # ---- login/start ----
@@ -54,7 +68,7 @@ async def test_unknown_email_with_sign_up_closed_is_not_found(client):
     assert sender.outbox == []
 
 
-async def test_sign_up_creates_a_user_without_permissions_and_sends_the_welcome_code(
+async def test_sign_up_creates_an_unfinished_account_and_sends_the_welcome_code(
     client, db, signup_open
 ):
     response = await _start(
@@ -63,10 +77,9 @@ async def test_sign_up_creates_a_user_without_permissions_and_sends_the_welcome_
 
     assert response.json() == {"method": "otp"}
     user = await _user(db, "new.person@example.com")
-    assert user.role is Role.none
+    assert user.role is Role.user
     assert user.auth_method is AuthMethod.otp
-    assert user.is_active
-    assert user.email_verified_at is None
+    assert user.state is AccountState.unfinished
     assert user.language is Language.gl
     [message] = sender.outbox
     assert message["Subject"].startswith("Dámosche a benvida")
@@ -85,7 +98,6 @@ async def test_existing_otp_user_gets_a_login_code(client, make_user):
         "ana@example.com",
         auth_method=AuthMethod.otp,
         password=None,
-        email_verified_at=datetime.now(UTC),
         language=Language.es,
     )
 
@@ -111,15 +123,6 @@ async def test_password_user_is_told_to_use_the_password_and_no_email_is_sent(cl
 
     assert response.json() == {"method": "password"}
     assert sender.outbox == []
-
-
-async def test_disabled_account_cannot_start_a_login(client, make_user):
-    await make_user("ana@example.com", is_active=False)
-
-    response = await _start(client, "ana@example.com")
-
-    assert response.status_code == 403
-    assert response.json()["error"]["code"] == "account_disabled"
 
 
 async def test_invalid_email_is_a_validation_error(client):
@@ -154,11 +157,11 @@ async def test_code_login_confirms_a_sign_up_and_returns_a_session(client, db, s
     body = response.json()
     assert body["is_new"] is True
     assert body["user"]["email"] == "new@example.com"
-    assert body["user"]["role"] == "none"
+    assert body["user"]["role"] == "user"
     assert body["access_token"]
     assert "refresh_token=" in cookie_header(response)
     user = await _user(db, "new@example.com")
-    assert user.email_verified_at is not None
+    assert user.state is AccountState.active
     assert user.last_login_at is not None
 
 
@@ -236,14 +239,6 @@ async def test_unknown_email_on_verify_is_invalid_credentials(client):
     response = await _verify(client, "nobody@example.com", code="123456")
 
     assert response.json()["error"]["code"] == "invalid_credentials"
-
-
-async def test_disabled_account_cannot_verify(client, make_user):
-    await make_user("ana@example.com", is_active=False)
-
-    response = await _verify(client, "ana@example.com", password=PASSWORD)
-
-    assert response.json()["error"]["code"] == "account_disabled"
 
 
 @pytest.mark.parametrize(

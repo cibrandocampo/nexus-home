@@ -216,7 +216,7 @@ Plan: [docs/plans/sign-in-and-accounts.md](../plans/sign-in-and-accounts.md) · 
 
 | ID | Title | Depends on | Status | QA |
 |----|-------|------------|--------|----|
-| T074 | Account states, access table and migration | — | Pending | — |
+| T074 | Account states, access table and migration | — | Completed | Approved |
 | T075 | Activation link, first administrator and way back in | T074 | Pending | — |
 | T076 | Users and access API for administrators | T075 | Pending | — |
 | T077 | Web: sign in, wait, set up and activate | T076 | Pending | — |
