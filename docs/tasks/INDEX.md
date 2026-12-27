@@ -235,7 +235,7 @@ Plan: [docs/plans/sign-in-and-accounts.md](../plans/sign-in-and-accounts.md) · 
 | T080 | OpenID Connect core and fake NAS | T079 | Completed | Approved |
 | T081 | SSO: trip, registration, linking and door PIN | T080 | Completed | Approved |
 | T082 | Web: sign in with Synology | T081 | Completed | Approved |
-| T083 | SSO: end to end, guide and docs | T082 | Pending | — |
+| T083 | SSO: end to end, guide and docs | T082 | Completed | Approved |
 
 ```
 T080 ─► T081 ─► T082 ─► T083

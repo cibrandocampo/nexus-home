@@ -137,6 +137,7 @@ services:
       SCAN_RANGES: ${E2E_NET:-172.31.250}.0/28
       BASE_URL: http://server:8000
       MAILPIT_URL: http://mailpit:8025
+      OIDC_URL: http://oidc:9000
       CI: ${CI:-}
       HOME: /tmp
     # Files written to the bind mount (the report) belong to the host user.

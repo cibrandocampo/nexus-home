@@ -63,7 +63,7 @@ which writes in `$DATA_PATH/postgres`. Step by step on a Synology:
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `SITE_URL` | `http://localhost:15173` | Public address of the app, used in email links. |
+| `SITE_URL` | `http://localhost:15173` | Public address of the app, used in email links and for the way back from the NAS. |
 | `SMTP_TIMEOUT_SECONDS` | `10` | Give up on the SMTP server after this long. |
 | `EMAIL_BACKEND` | `smtp` | `memory` keeps emails in memory without sending them (tests only). |
 
@@ -81,6 +81,7 @@ What each way to sign in allows is not a variable: an administrator sets it in *
 
 | Way | It can be |
 |---|---|
+| SSO: the account of the NAS | Off · Sign in · Register, and an administrator approves (the default) · Register and enter at once. Needs [its connection data](#signing-in-with-the-nas-oidc); off without them |
 | Code by email | Off · Sign in (the default) · Register, and an administrator approves · Register and enter at once |
 | Password | Off · Sign in (the default). An administrator creates these accounts; each person chooses their password from an emailed link, valid for 3 days |
 
@@ -95,7 +96,7 @@ It turns signing in with a password on, moves that administrator to a password (
 link to choose it. Open it on the platform's address.
 
 **What needs the mail server**: the codes to sign in, creating an account with a password or moving one to it, a forgotten
-password, and changing the door PIN of an account that uses codes. Without it only people who already have a password get in. The links
+password, and changing the door PIN of an account that uses codes or the NAS. Without it only people who already have a password, or use the NAS, get in. The links
 also need `SITE_URL` to be the real address.
 
 | Variable | Default | Purpose |
@@ -107,6 +108,21 @@ also need `SITE_URL` to be the real address.
 | `BLOCK_DISPOSABLE_EMAIL` | `true` | Refuse sign-ups from disposable email domains. |
 | `DISPOSABLE_EMAIL_EXTRA_DOMAINS` | empty | Comma-separated domains to block as well. |
 | `DISPOSABLE_EMAIL_ALLOW_DOMAINS` | empty | Comma-separated domains to allow although listed. |
+
+### Signing in with the NAS (OIDC)
+
+Adds a "Sign in with …" button to the sign-in page. Step by step on a Synology NAS: [nas-login.md](nas-login.md).
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `OIDC_DISCOVERY_URL` | empty | The provider's discovery document. On Synology: `https://<nas>/webman/sso/.well-known/openid-configuration`. **Production refuses to start** if it is not `https`. |
+| `OIDC_CLIENT_ID` | empty | Application ID given by the provider. |
+| `OIDC_CLIENT_SECRET` | empty | Application secret given by the provider. |
+| `OIDC_PROVIDER_NAME` | `Synology` | The name on the button. |
+| `OIDC_ALLOW_HTTP` | `false` | Accept a provider without `https` (tests only). |
+
+It is on when the first three are set, unless an administrator turns it off. Production then also needs `SITE_URL`: the redirect URI
+to register is `<SITE_URL>/api/auth/oidc/callback`, with no final slash.
 
 ### Rate limits and proxies
 

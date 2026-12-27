@@ -129,3 +129,6 @@ Second round: the ten resolved except for two gaps in the migration, both fixed 
 
 > **Phase 1 implemented** (2026-12-27, T074–T079, `feat/sign-in-and-accounts-accounts`). No deviation in the rules. Found on the way: a page is no longer remembered after a
 > log out, for whoever signs in next. Phase 2 (Synology SSO) starts once this one is merged; the access table has no SSO row until then.
+
+> **Phase 2 implemented** (2026-12-27, T080–T083, `feat/sign-in-and-accounts-sso`). No deviation in the rules. Differences with nudge in the browser: no text for "offline" next to the button (the connection
+> layer covers the page) and no mark of the trip in `sessionStorage`. Pending on the user: the real NAS.
