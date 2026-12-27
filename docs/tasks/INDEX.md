@@ -210,3 +210,33 @@ Plan: [docs/plans/settings-page.md](../plans/settings-page.md) · Branch: `feat/
 ```
 T069 ─► T070 ─► T071 ─► T072 ─► T073
 ```
+
+## Series T074–T079 — Sign-in methods and accounts
+Plan: [docs/plans/sign-in-and-accounts.md](../plans/sign-in-and-accounts.md) · Branch: `feat/sign-in-and-accounts-accounts`
+
+| ID | Title | Depends on | Status | QA |
+|----|-------|------------|--------|----|
+| T074 | Account states, access table and migration | — | Pending | — |
+| T075 | Activation link, first administrator and way back in | T074 | Pending | — |
+| T076 | Users and access API for administrators | T075 | Pending | — |
+| T077 | Web: sign in, wait, set up and activate | T076 | Pending | — |
+| T078 | Web: users and ways to sign in | T077 | Pending | — |
+| T079 | Accounts: end to end, upgrade rehearsal and docs | T078 | Pending | — |
+
+```
+T074 ─► T075 ─► T076 ─► T077 ─► T078 ─► T079
+```
+
+## Series T080–T083 — Sign in with Synology (SSO)
+Plan: [docs/plans/sign-in-and-accounts.md](../plans/sign-in-and-accounts.md) · Branch: `feat/sign-in-and-accounts-sso`
+
+| ID | Title | Depends on | Status | QA |
+|----|-------|------------|--------|----|
+| T080 | OpenID Connect core and fake NAS | T079 | Pending | — |
+| T081 | SSO: trip, registration, linking and door PIN | T080 | Pending | — |
+| T082 | Web: sign in with Synology | T081 | Pending | — |
+| T083 | SSO: end to end, guide and docs | T082 | Pending | — |
+
+```
+T080 ─► T081 ─► T082 ─► T083
+```
