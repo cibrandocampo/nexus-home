@@ -1,4 +1,4 @@
-import { lazy } from 'react';
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router';
 
 import { AuthProvider } from './auth/AuthContext';
@@ -8,11 +8,13 @@ import { ConnectionLayer } from './components/ConnectionLayer';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
-import { WaitingPage } from './pages/WaitingPage';
 import { WelcomePage } from './pages/WelcomePage';
 import { Providers } from './Providers';
 
 // Pages most visits never open load on demand (their own chunks).
+const ActivatePage = lazy(() =>
+  import('./pages/ActivatePage').then((module) => ({ default: module.ActivatePage })),
+);
 const ProfilePage = lazy(() =>
   import('./pages/ProfilePage').then((module) => ({ default: module.ProfilePage })),
 );
@@ -50,10 +52,17 @@ export function AppRoutes() {
         <Route element={<AnonymousOnly />}>
           <Route path="/login" element={<LoginPage />} />
         </Route>
+        <Route
+          path="/activate"
+          element={
+            <Suspense fallback={null}>
+              <ActivatePage />
+            </Suspense>
+          }
+        />
         <Route element={<RequireSession />}>
           <Route path="/welcome" element={<WelcomePage />} />
           <Route element={<AppLayout />}>
-            <Route path="/waiting" element={<WaitingPage />} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/admin/users" element={<Navigate to="/settings/users" replace />} />
             <Route path="/admin/devices" element={<Navigate to="/devices" replace />} />
@@ -63,15 +72,13 @@ export function AppRoutes() {
               <Route path="/settings/users" element={<UsersPage />} />
               <Route path="/devices/firmware" element={<FirmwarePage />} />
             </Route>
-            <Route element={<RequireRole min="user" />}>
-              <Route index element={<HomePage />} />
-              <Route path="/devices" element={<DevicesPage />} />
-              <Route path="/devices/:id" element={<DevicePage />} />
-              <Route path="/devices/:id/history" element={<HistoryPage />} />
-              <Route path="/history" element={<HistoryPage />} />
-              <Route path="/settings" element={<SettingsPage />} />
-              <Route path="*" element={<NotFoundPage />} />
-            </Route>
+            <Route index element={<HomePage />} />
+            <Route path="/devices" element={<DevicesPage />} />
+            <Route path="/devices/:id" element={<DevicePage />} />
+            <Route path="/devices/:id/history" element={<HistoryPage />} />
+            <Route path="/history" element={<HistoryPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Route>
       </Routes>

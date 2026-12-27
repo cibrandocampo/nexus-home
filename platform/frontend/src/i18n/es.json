@@ -269,18 +269,25 @@
     "errors": {
       "user_not_found": "No hay ninguna cuenta con este correo.",
       "disposable_email": "No se admiten correos desechables. Usa tu correo habitual.",
-      "account_disabled": "Esta cuenta está desactivada. Contacta con una persona administradora.",
       "invalid_credentials": "El código o la contraseña no son correctos.",
       "method_mismatch": "Esta cuenta usa otro método para entrar. Vuelve atrás e inténtalo de nuevo.",
       "locked": "Demasiados intentos fallidos. Vuelve a intentarlo en 15 minutos.",
       "rate_limited": "Demasiados intentos. Espera un momento y vuelve a intentarlo.",
       "generic": "Algo ha fallado. Inténtalo de nuevo.",
       "invalid_email": "Escribe un correo electrónico válido.",
-      "email_not_configured": "El correo no está configurado en esta plataforma. Avisa a un administrador."
+      "email_not_configured": "El correo no está configurado en esta plataforma. Avisa a un administrador.",
+      "method_off": "La forma de entrar de esta cuenta está desactivada. Avisa a un administrador.",
+      "not_activated": "Esta cuenta aún no tiene contraseña. Abre el enlace del correo que recibiste o pide otro a un administrador."
     },
     "codeDigit": "Cifra {{position}} de {{total}} del código",
     "codeSentTo": "Te hemos enviado un código de 6 cifras a",
-    "codeValid": "Es válido durante 10 minutos."
+    "codeValid": "Es válido durante 10 minutos.",
+    "noMethod": "Ahora mismo no hay ninguna forma de entrar. Avisa a un administrador.",
+    "back": "Volver",
+    "waiting": {
+      "title": "Pendiente de aprobación",
+      "text": "Un administrador tiene que aprobar tu cuenta. Te avisaremos por correo cuando puedas entrar."
+    }
   },
   "welcome": {
     "title": "¡Te damos la bienvenida!",
@@ -290,11 +297,26 @@
     "save": "Continuar",
     "required": "Obligatorio"
   },
-  "waiting": {
-    "title": "Esperando acceso",
-    "text": "Tu cuenta {{email}} está lista, pero una persona administradora tiene que darte acceso antes de que puedas usar la aplicación.",
-    "hint": "Podrás entrar como siempre en cuanto te den acceso.",
-    "profile": "Editar tu perfil"
+  "setup": {
+    "title": "Configura tu cuenta",
+    "text": "Esa contraseña era solo para la primera vez. Escribe tus datos y elige la tuya.",
+    "save": "Guardar y entrar",
+    "errors": {
+      "email_taken": "Este correo es de otra cuenta.",
+      "same_password": "Elige otra distinta: la primera contraseña deja de funcionar."
+    }
+  },
+  "activate": {
+    "title": "Elige tu contraseña",
+    "save": "Guardar y entrar",
+    "invalid": "Este enlace ya no sirve",
+    "invalidText": "Funciona una sola vez y durante 3 días. Pide otro a un administrador.",
+    "toSignIn": "Ir a la pantalla de entrada",
+    "errors": {
+      "method_off": "Entrar con contraseña está desactivado. Avisa a un administrador.",
+      "rate_limited": "Demasiados intentos. Espera un momento y vuelve a intentarlo.",
+      "generic": "No se ha podido guardar la contraseña. Inténtalo de nuevo."
+    }
   },
   "common": {
     "loading": "Cargando",
@@ -303,7 +325,6 @@
     "close": "Cerrar"
   },
   "roles": {
-    "none": "Esperando acceso",
     "user": "Usuario",
     "admin": "Administración"
   },
@@ -323,7 +344,7 @@
       "saved": "Contraseña guardada. Se han cerrado tus otras sesiones.",
       "errors": {
         "invalid_credentials": "La contraseña actual no es correcta.",
-        "weak_password": "Esta contraseña es demasiado débil. Revisa las reglas bajo el campo.",
+        "weak_password": "Esta contraseña es demasiado débil. Revisa las reglas de arriba.",
         "rate_limited": "Demasiados intentos. Espera un momento y vuelve a intentarlo.",
         "generic": "No se ha podido guardar la contraseña. Inténtalo de nuevo."
       }
@@ -346,8 +367,6 @@
     "inactiveState": "Desactivado",
     "active": "Activo (puede entrar)",
     "empty": "Ningún usuario coincide con estos filtros.",
-    "grant": "Dar acceso",
-    "granted": "{{email}} ya tiene acceso.",
     "method": {
       "label": "Forma de entrar",
       "otp": "Código por correo",

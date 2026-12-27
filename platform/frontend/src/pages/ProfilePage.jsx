@@ -24,6 +24,8 @@ import { useTranslation } from 'react-i18next';
 
 import { notifyError } from '../api/queryClient';
 import { useAuth } from '../auth/useAuth';
+import { NewPasswordFields } from '../components/NewPasswordFields';
+import { newPasswordRules } from '../components/newPasswordRules';
 import { PinSetup } from '../devices/PinSetup';
 import { LANGUAGE_NAMES, LANGUAGES } from '../i18n';
 import { TimeZonePicker } from '../components/TimeZonePicker';
@@ -109,9 +111,7 @@ function PasswordForm({ onClose }) {
     initialValues: { current_password: '', new_password: '', confirm: '' },
     validate: {
       current_password: (value) => (value ? null : t('welcome.required')),
-      new_password: (value) => (value ? null : t('welcome.required')),
-      confirm: (value, values) =>
-        value === values.new_password ? null : t('profile.password.mismatch'),
+      ...newPasswordRules(t),
     },
   });
 
@@ -139,19 +139,7 @@ function PasswordForm({ onClose }) {
           required
           {...form.getInputProps('current_password')}
         />
-        <PasswordInput
-          label={t('profile.password.new')}
-          description={t('profile.password.rules')}
-          autoComplete="new-password"
-          required
-          {...form.getInputProps('new_password')}
-        />
-        <PasswordInput
-          label={t('profile.password.confirm')}
-          autoComplete="new-password"
-          required
-          {...form.getInputProps('confirm')}
-        />
+        <NewPasswordFields form={form} />
         {error && (
           <Alert color="red" role="alert">
             {t(`profile.password.errors.${error}`)}
@@ -335,13 +323,12 @@ function Preferences() {
 
 export function ProfilePage() {
   const { t } = useTranslation();
-  const { user } = useAuth();
 
   return (
     <Stack gap="xl" maw={560} w="100%" mx="auto">
       <Title order={1}>{t('profile.title')}</Title>
       <Identity />
-      {user.role !== 'none' && <DoorPin />}
+      <DoorPin />
       <Preferences />
     </Stack>
   );

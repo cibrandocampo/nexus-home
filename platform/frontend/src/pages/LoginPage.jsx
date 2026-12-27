@@ -3,6 +3,7 @@ import {
   Anchor,
   Button,
   Group,
+  Loader,
   PasswordInput,
   PinInput,
   Stack,
@@ -17,22 +18,26 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../api/client';
 import { useAuth } from '../auth/useAuth';
 import { AuthLayout } from '../components/AuthLayout';
+import { focusOnMount } from '../components/focusOnMount';
+import { EMAIL_SHAPE } from './emailShape';
 import classes from './LoginPage.module.css';
+import { SetupForm } from './SetupForm';
 
 export const RESEND_SECONDS = 30;
-// A light check before calling the API; the server validates for real.
-const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const KNOWN_ERRORS = [
   'invalid_email',
   'user_not_found',
   'disposable_email',
-  'account_disabled',
+  'method_off',
+  'not_activated',
   'invalid_credentials',
   'method_mismatch',
   'locked',
   'rate_limited',
   'email_not_configured',
 ];
+// Answers that lead to another step instead of explaining an error.
+const STEPS = { approval_pending: 'waiting', setup_required: 'setup' };
 
 function useCountdown() {
   const [seconds, setSeconds] = useState(0);
@@ -52,7 +57,7 @@ export function LoginPage() {
     queryFn: ({ signal }) => api('/auth/config', { signal }),
   });
 
-  const [step, setStep] = useState('email'); // email | otp | password
+  const [step, setStep] = useState('email'); // email | otp | password | waiting | setup
   const [email, setEmail] = useState('');
   const [secret, setSecret] = useState('');
   const [error, setError] = useState(null);
@@ -61,7 +66,7 @@ export function LoginPage() {
   const secretInput = useRef(null);
 
   useEffect(() => {
-    if (step !== 'email') secretInput.current?.focus();
+    if (step === 'otp' || step === 'password') secretInput.current?.focus();
   }, [step]);
 
   const run = async (action) => {
@@ -70,6 +75,7 @@ export function LoginPage() {
     try {
       await action();
     } catch (err) {
+      if (STEPS[err.code]) return setStep(STEPS[err.code]);
       // Only the email step sends free text the server can reject as invalid.
       const code = err.code === 'validation_error' && step === 'email' ? 'invalid_email' : err.code;
       setError(KNOWN_ERRORS.includes(code) ? code : 'generic');
@@ -104,10 +110,10 @@ export function LoginPage() {
       await loginVerify({ email: email.trim(), ...credentials });
     });
 
-  const back = () => {
+  const back = (reason = null) => {
     setStep('email');
     setSecret('');
-    setError(null);
+    setError(reason);
   };
 
   const submit = (event) => {
@@ -116,6 +122,39 @@ export function LoginPage() {
     else verify();
   };
 
+  if (step === 'setup') {
+    return (
+      <AuthLayout>
+        <SetupForm
+          email={email.trim()}
+          password={secret}
+          onExpired={() => back('invalid_credentials')}
+        />
+      </AuthLayout>
+    );
+  }
+
+  if (step === 'waiting') {
+    return (
+      <AuthLayout>
+        <Stack gap="lg">
+          <Title order={1} tabIndex={-1} ref={focusOnMount} style={{ outline: 'none' }}>
+            {t('login.waiting.title')}
+          </Title>
+          <Text>{t('login.waiting.text')}</Text>
+          <Button variant="default" onClick={() => back()}>
+            {t('login.back')}
+          </Button>
+        </Stack>
+      </AuthLayout>
+    );
+  }
+
+  // Until the server says what it allows there is no form that could go away; if it never does, the
+  // form shows and its answers explain the rest.
+  const loading = step === 'email' && config.isPending;
+  const closed = step === 'email' && config.data?.email_form === false;
+  const form = !loading && !closed;
   const heading = config.data?.allow_self_signup ? t('login.titleSignup') : t('login.title');
 
   return (
@@ -124,7 +163,10 @@ export function LoginPage() {
         <Stack gap="lg">
           <Title order={1}>{heading}</Title>
 
-          {step === 'email' && (
+          {loading && <Loader aria-label={t('common.loading')} />}
+          {closed && <Text>{t('login.noMethod')}</Text>}
+
+          {step === 'email' && form && (
             <>
               <Text c="dimmed">{t('login.emailHelp')}</Text>
               <TextInput
@@ -173,7 +215,7 @@ export function LoginPage() {
                 />
               </Stack>
               <Group justify="space-between">
-                <Anchor component="button" type="button" onClick={back}>
+                <Anchor component="button" type="button" onClick={() => back()}>
                   {t('login.changeEmail')}
                 </Anchor>
                 {resendIn > 0 ? (
@@ -214,7 +256,7 @@ export function LoginPage() {
                 onChange={(e) => setSecret(e.currentTarget.value)}
                 ref={secretInput}
               />
-              <Anchor component="button" type="button" onClick={back}>
+              <Anchor component="button" type="button" onClick={() => back()}>
                 {t('login.changeEmail')}
               </Anchor>
             </>
@@ -226,15 +268,17 @@ export function LoginPage() {
             </Alert>
           )}
 
-          <Button
-            type="submit"
-            loading={busy}
-            disabled={
-              step === 'email' ? !email.trim() : step === 'otp' ? secret.length !== 6 : !secret
-            }
-          >
-            {step === 'email' ? t('login.continue') : t('login.signIn')}
-          </Button>
+          {form && (
+            <Button
+              type="submit"
+              loading={busy}
+              disabled={
+                step === 'email' ? !email.trim() : step === 'otp' ? secret.length !== 6 : !secret
+              }
+            >
+              {step === 'email' ? t('login.continue') : t('login.signIn')}
+            </Button>
+          )}
         </Stack>
       </form>
     </AuthLayout>

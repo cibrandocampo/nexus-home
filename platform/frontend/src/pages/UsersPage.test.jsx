@@ -14,17 +14,10 @@ const ADMIN = makeUser({
   last_name: 'Admin',
   role: 'admin',
 });
-const PENDING = makeUser({
-  id: 2,
-  email: 'new@example.com',
-  first_name: '',
-  last_name: '',
-  role: 'none',
-});
 const USER = makeUser({ id: 3, email: 'ana@example.com', role: 'user' });
 const OFF = makeUser({ id: 4, email: 'off@example.com', role: 'user', is_active: false });
 
-function listing(items = [ADMIN, PENDING, USER, OFF], total = items.length) {
+function listing(items = [ADMIN, USER, OFF], total = items.length) {
   const requests = [];
   const handler = http.get('/api/users', ({ request }) => {
     requests.push(new URL(request.url).searchParams);
@@ -62,7 +55,6 @@ describe('UsersPage', () => {
 
     expect(await screen.findByText('ana@example.com')).toBeInTheDocument();
     expect(within(row('admin@example.com')).getByText('Administrator')).toBeInTheDocument();
-    expect(within(row('new@example.com')).getByText('Waiting for access')).toBeInTheDocument();
     expect(within(row('ana@example.com')).queryByText('Disabled')).not.toBeInTheDocument();
     expect(within(row('off@example.com')).getByText('Disabled')).toBeInTheDocument();
   });
@@ -96,8 +88,8 @@ describe('UsersPage', () => {
     await waitFor(() => expect(requests.at(-1).get('q')).toBe('ana'), { timeout: 2000 });
     await userEvent.click(screen.getByRole('button', { name: 'Filters' }));
     await userEvent.click(await screen.findByRole('combobox', { name: 'Role' }));
-    await userEvent.click(await screen.findByRole('option', { name: 'Waiting for access' }));
-    await waitFor(() => expect(requests.at(-1).get('role')).toBe('none'));
+    await userEvent.click(await screen.findByRole('option', { name: 'Administrator' }));
+    await waitFor(() => expect(requests.at(-1).get('role')).toBe('admin'));
     await userEvent.click(screen.getByRole('combobox', { name: 'Status' }));
     await userEvent.click(await screen.findByRole('option', { name: 'Disabled' }));
 
@@ -120,45 +112,6 @@ describe('UsersPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Next page' }));
 
     await waitFor(() => expect(requests.at(-1).get('page')).toBe('2'));
-  });
-
-  it('grants access to a waiting account in one click', async () => {
-    let body;
-    const { handler } = listing();
-    await renderPage(
-      handler,
-      http.patch('/api/users/2', async ({ request }) => {
-        body = await request.json();
-        return HttpResponse.json({ ...PENDING, role: 'user' });
-      }),
-    );
-
-    await userEvent.click(
-      await within(await screen.findByRole('row', { name: /new@example.com/ })).findByRole(
-        'button',
-        { name: 'Grant access' },
-      ),
-    );
-
-    await waitFor(() => expect(body).toEqual({ role: 'user' }));
-    expect(await screen.findByText('new@example.com now has access.')).toBeInTheDocument();
-  });
-
-  it('shows why granting access failed', async () => {
-    const { handler } = listing();
-    await renderPage(
-      handler,
-      http.patch('/api/users/2', () => apiError(404, 'user_not_found')),
-    );
-
-    await userEvent.click(
-      await within(await screen.findByRole('row', { name: /new@example.com/ })).findByRole(
-        'button',
-        { name: 'Grant access' },
-      ),
-    );
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('This user no longer exists.');
   });
 
   it('creates a code user', async () => {
@@ -318,7 +271,7 @@ describe('UsersPage', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Delete user' });
     expect(within(dialog).getByRole('button', { name: 'Close' })).toBeInTheDocument();
 
-    server.use(listing([ADMIN, PENDING]).handler);
+    server.use(listing([ADMIN]).handler);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
     await waitFor(() =>

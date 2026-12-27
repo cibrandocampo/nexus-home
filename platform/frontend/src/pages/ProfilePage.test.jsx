@@ -274,14 +274,4 @@ describe('ProfilePage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
   });
-
-  it('is reachable from the waiting page by an account without permissions', async () => {
-    server.use(withSession(makeUser({ role: 'none' })));
-    const { router } = renderWithProviders(<AppRoutes />);
-
-    await userEvent.click(await screen.findByRole('link', { name: 'Edit your profile' }));
-
-    expect(router.location.pathname).toBe('/profile');
-    expect(await screen.findByText('Waiting for access')).toBeInTheDocument(); // role badge
-  });
 });

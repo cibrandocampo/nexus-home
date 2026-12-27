@@ -93,12 +93,17 @@ export function networkSettings(overrides = {}) {
   };
 }
 
+// GET /api/auth/config: what the server allows before signing in.
+export function authConfig(overrides = {}) {
+  return { email_form: true, allow_self_signup: false, sso_name: null, ...overrides };
+}
+
 // Defaults: nobody is logged in and sign-up is closed. Tests override with server.use(...).
 export const server = setupServer(
   // The platform answers its health check: a failed request in a test asks it (api/connection.js).
   http.get('/api/health', () => HttpResponse.json({ status: 'ok' })),
   http.post('/api/auth/refresh', unauthorized),
-  http.get('/api/auth/config', () => HttpResponse.json({ allow_self_signup: false })),
+  http.get('/api/auth/config', () => HttpResponse.json(authConfig())),
   http.get('/api/devices', () => HttpResponse.json({ items: [], total: 0, page: 1, size: 100 })),
   // A device with nothing to update (pages show the firmware next to the version).
   http.get('/api/devices/:id/firmware', () => HttpResponse.json(noUpdate())),

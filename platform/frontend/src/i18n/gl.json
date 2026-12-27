@@ -269,18 +269,25 @@
     "errors": {
       "user_not_found": "Non hai ningunha conta con este correo.",
       "disposable_email": "Non se admiten correos desbotables. Usa o teu correo habitual.",
-      "account_disabled": "Esta conta está desactivada. Contacta cunha persoa administradora.",
       "invalid_credentials": "O código ou o contrasinal non son correctos.",
       "method_mismatch": "Esta conta usa outro método para entrar. Volve atrás e téntao de novo.",
       "locked": "Demasiados intentos fallidos. Volve tentalo en 15 minutos.",
       "rate_limited": "Demasiados intentos. Agarda un momento e volve tentalo.",
       "generic": "Algo fallou. Téntao de novo.",
       "invalid_email": "Escribe un correo electrónico válido.",
-      "email_not_configured": "O correo non está configurado nesta plataforma. Avisa a un administrador."
+      "email_not_configured": "O correo non está configurado nesta plataforma. Avisa a un administrador.",
+      "method_off": "O xeito de entrar desta conta está desactivado. Avisa a un administrador.",
+      "not_activated": "Esta conta aínda non ten contrasinal. Abre a ligazón do correo que recibiches ou pide outra a un administrador."
     },
     "codeDigit": "Cifra {{position}} de {{total}} do código",
     "codeSentTo": "Enviámosche un código de 6 cifras a",
-    "codeValid": "É válido durante 10 minutos."
+    "codeValid": "É válido durante 10 minutos.",
+    "noMethod": "Agora mesmo non hai ningún xeito de entrar. Avisa a un administrador.",
+    "back": "Volver",
+    "waiting": {
+      "title": "Pendente de aprobación",
+      "text": "Un administrador ten que aprobar a túa conta. Avisarémoste por correo cando poidas entrar."
+    }
   },
   "welcome": {
     "title": "Dámosche a benvida!",
@@ -290,11 +297,26 @@
     "save": "Continuar",
     "required": "Obrigatorio"
   },
-  "waiting": {
-    "title": "Agardando acceso",
-    "text": "A túa conta {{email}} está lista, pero unha persoa administradora ten que darche acceso antes de que poidas usar a aplicación.",
-    "hint": "Poderás entrar coma sempre en canto che dean acceso.",
-    "profile": "Editar o teu perfil"
+  "setup": {
+    "title": "Configura a túa conta",
+    "text": "Ese contrasinal era só para a primeira vez. Escribe os teus datos e escolle o teu.",
+    "save": "Gardar e entrar",
+    "errors": {
+      "email_taken": "Este correo é doutra conta.",
+      "same_password": "Escolle outro distinto: o primeiro contrasinal deixa de funcionar."
+    }
+  },
+  "activate": {
+    "title": "Escolle o teu contrasinal",
+    "save": "Gardar e entrar",
+    "invalid": "Esta ligazón xa non serve",
+    "invalidText": "Funciona unha soa vez e durante 3 días. Pide outra a un administrador.",
+    "toSignIn": "Ir á pantalla de entrada",
+    "errors": {
+      "method_off": "Entrar con contrasinal está desactivado. Avisa a un administrador.",
+      "rate_limited": "Demasiados intentos. Agarda un momento e volve tentalo.",
+      "generic": "Non se puido gardar o contrasinal. Téntao de novo."
+    }
   },
   "common": {
     "loading": "Cargando",
@@ -303,7 +325,6 @@
     "close": "Pechar"
   },
   "roles": {
-    "none": "Agardando acceso",
     "user": "Usuario",
     "admin": "Administración"
   },
@@ -323,7 +344,7 @@
       "saved": "Contrasinal gardado. Pecháronse as túas outras sesións.",
       "errors": {
         "invalid_credentials": "O contrasinal actual non é correcto.",
-        "weak_password": "Este contrasinal é demasiado débil. Revisa as regras baixo o campo.",
+        "weak_password": "Este contrasinal é demasiado débil. Revisa as regras de arriba.",
         "rate_limited": "Demasiados intentos. Agarda un momento e volve tentalo.",
         "generic": "Non se puido gardar o contrasinal. Téntao de novo."
       }
@@ -346,8 +367,6 @@
     "inactiveState": "Desactivado",
     "active": "Activo (pode entrar)",
     "empty": "Ningún usuario coincide con estes filtros.",
-    "grant": "Dar acceso",
-    "granted": "{{email}} xa ten acceso.",
     "method": {
       "label": "Forma de entrar",
       "otp": "Código por correo",

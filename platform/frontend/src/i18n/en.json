@@ -269,18 +269,25 @@
     "errors": {
       "user_not_found": "There is no account with this email.",
       "disposable_email": "Disposable email addresses cannot be used. Please use your usual email.",
-      "account_disabled": "This account is disabled. Contact an administrator.",
       "invalid_credentials": "The code or password is not correct.",
       "method_mismatch": "This account uses another sign-in method. Go back and try again.",
       "locked": "Too many failed attempts. Try again in 15 minutes.",
       "rate_limited": "Too many attempts. Please wait a moment and try again.",
       "generic": "Something went wrong. Please try again.",
       "invalid_email": "Enter a valid email address.",
-      "email_not_configured": "Email is not set up on this platform. Ask an administrator."
+      "email_not_configured": "Email is not set up on this platform. Ask an administrator.",
+      "method_off": "The way this account signs in is turned off. Ask an administrator.",
+      "not_activated": "This account has no password yet. Open the link in the email you were sent, or ask an administrator for another."
     },
     "codeDigit": "Code digit {{position}} of {{total}}",
     "codeSentTo": "We have sent a 6-digit code to",
-    "codeValid": "It is valid for 10 minutes."
+    "codeValid": "It is valid for 10 minutes.",
+    "noMethod": "There is no way to sign in at the moment. Ask an administrator.",
+    "back": "Back",
+    "waiting": {
+      "title": "Waiting for approval",
+      "text": "An administrator has to approve your account. We will email you when you can sign in."
+    }
   },
   "welcome": {
     "title": "Welcome!",
@@ -290,11 +297,26 @@
     "save": "Continue",
     "required": "Required"
   },
-  "waiting": {
-    "title": "Waiting for access",
-    "text": "Your account {{email}} is ready, but an administrator has to give you access before you can use the application.",
-    "hint": "You will be able to sign in as usual once access is granted.",
-    "profile": "Edit your profile"
+  "setup": {
+    "title": "Set up your account",
+    "text": "That password was only for the first time. Give your details and choose your own.",
+    "save": "Save and sign in",
+    "errors": {
+      "email_taken": "This email belongs to another account.",
+      "same_password": "Choose a different one: the first password stops working."
+    }
+  },
+  "activate": {
+    "title": "Choose your password",
+    "save": "Save and sign in",
+    "invalid": "This link no longer works",
+    "invalidText": "It works once and for 3 days. Ask an administrator for another.",
+    "toSignIn": "Go to sign in",
+    "errors": {
+      "method_off": "Signing in with a password is turned off. Ask an administrator.",
+      "rate_limited": "Too many attempts. Please wait a moment and try again.",
+      "generic": "The password could not be saved. Please try again."
+    }
   },
   "common": {
     "loading": "Loading",
@@ -303,7 +325,6 @@
     "close": "Close"
   },
   "roles": {
-    "none": "Waiting for access",
     "user": "User",
     "admin": "Administrator"
   },
@@ -323,7 +344,7 @@
       "saved": "Password saved. Your other sessions have been closed.",
       "errors": {
         "invalid_credentials": "The current password is not correct.",
-        "weak_password": "This password is too weak. Check the rules under the field.",
+        "weak_password": "This password is too weak. Check the rules above.",
         "rate_limited": "Too many attempts. Please wait a moment and try again.",
         "generic": "The password could not be saved. Please try again."
       }
@@ -346,8 +367,6 @@
     "inactiveState": "Disabled",
     "active": "Active (can sign in)",
     "empty": "No users match these filters.",
-    "grant": "Grant access",
-    "granted": "{{email}} now has access.",
     "method": {
       "label": "Sign-in method",
       "otp": "Code by email",

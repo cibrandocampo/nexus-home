@@ -6,7 +6,7 @@ import { ColorSchemeMenu } from './ColorSchemeMenu';
 import { InstallBanner } from './InstallBanner';
 import { LanguageMenu } from './LanguageMenu';
 
-// Screens before the app (login, welcome, waiting): a narrow, left-aligned column on the page
+// Screens before the app (login, welcome, activate): a narrow, left-aligned column on the page
 // background, the brand at the top, the preferences in a quiet corner. No card. On a phone browser
 // the install banner sits below the brand.
 export function AuthLayout({ children }) {

@@ -86,14 +86,6 @@ describe('BottomNav', () => {
     );
   });
 
-  it('is not shown to an account waiting for access (one tab is not navigation)', async () => {
-    server.use(withSession(makeUser({ role: 'none' })));
-    renderWithProviders(<AppRoutes />);
-
-    await screen.findByRole('heading', { name: 'Waiting for access' });
-    expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument();
-  });
-
   it('hides while the on-screen keyboard is open', async () => {
     const listeners = {};
     const viewport = {

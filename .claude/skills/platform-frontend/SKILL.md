@@ -18,8 +18,8 @@ Prettier. Plain JavaScript (JSX), named exports, one component per file.
 See the platform-architecture skill for the folders. Rules:
 
 - A route = a page in `pages/` (helpers only admins use stay in `pages/admin/`), registered in `App.jsx` behind the
-  right guard: `AnonymousOnly` (login), `RequireSession` (any signed-in account), `RequireRole min="user"`
-  or `"admin"`. Pages most users never open are `lazy()` (they get their own chunk).
+  right guard: `AnonymousOnly` (login), `RequireSession` (any signed-in account, which is at least a `user`),
+  `RequireRole min="admin"`. `/activate` (the link to choose a password) has none: it works with and without a session. Pages most users never open are `lazy()` (they get their own chunk).
 - Shared UI goes to `components/` only when a second page uses it. Page-specific helpers stay next to
   the page (`pages/admin/usersApi.js`, `UserDialogs.jsx`).
 - Styles: Mantine props and theme first; a CSS module (`Name.module.css`) next to the component for the
@@ -38,7 +38,11 @@ See the platform-architecture skill for the folders. Rules:
   (no toast) and stops its `refetchInterval` on error. Live pages refetch every 2 s while visible
   (`devices/devicesApi.js`: the platform polls the boards at that pace).
 - Session state only in `AuthContext` (`useAuth()`: `user`, `status`, `loginStart`, `loginVerify`,
-  `updateProfile`, `changePassword`, `logout`). No other global store.
+  `setUp`, `choosePassword`, `updateProfile`, `changePassword`, `logout`, `loggedOut`). No other global store. A session that
+  ends goes to `/login` and the guard remembers the page, except after a log out: whoever signs in next may be somebody
+  else. Without a session to begin with, a refused refresh moves nobody (`/activate` depends on it).
+- New passwords: `components/NewPasswordFields.jsx` (twice, `autocomplete="new-password"`, the rules under the label),
+  with `newPasswordRules.js` for the form.
 - Map API error `code`s to translated messages; unknown codes fall back to a generic message.
 - Connection problems (`api/connection.js`, `docs/plans/pwa.md`): a rejected fetch, a proxy 502/503/504, an
   app JSON 500/503 or a request pending over 5 s never decide anything: they ask the store to check
@@ -176,7 +180,7 @@ Minimal and professional, from nudge's palette; made with the `frontend-design` 
   `aria-label`.
 - `BottomNav` is the app's only navigation: fixed to the bottom on every screen size, `--nav-h` (64 px) plus
   `env(safe-area-inset-bottom)`. Tabs in `TABS` (order: Overview, Devices, History, Profile, Settings), each
-  with the routes that keep it current (`match`, `except`) and a minimum role (`none`/`user`/`admin`). Every
+  with the routes that keep it current (`match`, `except`). Every
   tab is an equal slot (`flex: 1 1 0`) with its icon above its label, both always shown (the label ends in
   an ellipsis rather than widening its slot): nothing in the bar changes size or position between states
   (nudge's bar, T151). One tile (`[data-nav-indicator]`) sits under the current tab and slides with
@@ -197,9 +201,11 @@ Minimal and professional, from nudge's palette; made with the `frontend-design` 
   | | `/devices/:id` | user | `DevicePage`: state, information, "Refresh"; admin sections inline (lazy) |
   | | `/devices/firmware` | admin | `FirmwarePage`: the firmware catalogue |
   | History | `/history`, `/devices/:id/history` | user | `HistoryPage` |
-  | Profile | `/profile` | none | `ProfilePage` |
+  | Profile | `/profile` | user | `ProfilePage` |
   | Settings | `/settings` | user | `SettingsPage`: users link (admins), platform status, services (admins) |
   | | `/settings/users` | admin | `UsersPage` (lazy) |
+
+  Before the app: `/login` (with the first administrator's setup, `SetupForm`), `/activate` (lazy), `/welcome`.
 
   The old `/admin/users`, `/admin/devices`, `/admin/devices/:id` and `/admin/firmware` redirect (`App.jsx`).
 - Space under the bar: the shell's content reserves `--nav-h` + safe area + 2 rem at the bottom, and
@@ -207,7 +213,7 @@ Minimal and professional, from nudge's palette; made with the `frontend-design` 
   Do not override the content's bottom padding (`py` on the container would).
 - The app's top bar holds the brand and, on the right, log out (plus whatever actions each app adds). Language
   and colour scheme are set in `/profile` once signed in; the language and colour-scheme menus appear only on
-  the screens before the app (`AuthLayout`: login, welcome). Name and password live on `/profile`.
+  the screens before the app (`AuthLayout`: login, activate, welcome). Name and password live on `/profile`.
 - Dialogs: name the close button (`closeButtonProps={{ 'aria-label': t('common.close') }}`); a dialog mounted
   on open must give focus back to its trigger on close (or a stable fallback); a failed action moves focus to
   its error alert.

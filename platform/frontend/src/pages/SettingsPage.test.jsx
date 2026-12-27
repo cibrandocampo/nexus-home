@@ -189,13 +189,6 @@ describe('settings page', () => {
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(asked).toBe(1);
   });
-
-  it('keeps accounts without a role out', async () => {
-    show(makeUser({ role: 'none' }));
-
-    expect(await screen.findByRole('heading', { name: 'Waiting for access' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Platform status' })).not.toBeInTheDocument();
-  });
 });
 
 describe('users page', () => {

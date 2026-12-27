@@ -23,7 +23,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { useAuth } from '../auth/useAuth';
-import { DeleteDialog, ErrorAlert, SetPasswordDialog, UserFormDialog } from './admin/UserDialogs';
+import { DeleteDialog, SetPasswordDialog, UserFormDialog } from './admin/UserDialogs';
 import {
   PAGE_SIZE,
   useCreateUser,
@@ -55,7 +55,7 @@ function Filters({ role, active, onRole, onActive }) {
           <Select
             label={t('users.role')}
             placeholder={t('users.all')}
-            data={['none', 'user', 'admin'].map((value) => ({ value, label: t(`roles.${value}`) }))}
+            data={['user', 'admin'].map((value) => ({ value, label: t(`roles.${value}`) }))}
             value={role}
             onChange={onRole}
             clearable
@@ -94,7 +94,6 @@ export function UsersPage() {
   const update = useUpdateUser();
   const setPassword = useSetPassword();
   const remove = useDeleteUser();
-  const grant = useUpdateUser();
 
   // Dialogs mount on open, so Mantine cannot return focus itself: put it back on the control that
   // opened the dialog (the row's actions menu, or "New user"), or on "New user" when that row is gone
@@ -161,8 +160,6 @@ export function UsersPage() {
         />
       </Group>
 
-      <ErrorAlert error={grant.error} />
-
       {data && data.items.length === 0 ? (
         <Text c="dimmed">{t('users.empty')}</Text>
       ) : (
@@ -187,30 +184,9 @@ export function UsersPage() {
                 </Table.Td>
                 <Table.Td>
                   <Group gap="xs" className={classes.badges}>
-                    {user.role === 'none' ? (
-                      <>
-                        <Badge variant="light" color="red">
-                          {t('roles.none')}
-                        </Badge>
-                        <Button
-                          size="compact-sm"
-                          variant="light"
-                          loading={grant.isPending && grant.variables?.id === user.id}
-                          onClick={() =>
-                            grant.mutate(
-                              { id: user.id, role: 'user' },
-                              { onSuccess: done(t('users.granted', { email: user.email })) },
-                            )
-                          }
-                        >
-                          {t('users.grant')}
-                        </Button>
-                      </>
-                    ) : (
-                      <Badge variant="light" color={user.role === 'admin' ? 'slate' : 'gray'}>
-                        {t(`roles.${user.role}`)}
-                      </Badge>
-                    )}
+                    <Badge variant="light" color={user.role === 'admin' ? 'slate' : 'gray'}>
+                      {t(`roles.${user.role}`)}
+                    </Badge>
                     {!user.is_active && (
                       <Badge variant="outline" color="gray">
                         {t('users.inactiveState')}

@@ -29,6 +29,8 @@ const toColorScheme = (theme) => (theme === 'system' ? 'auto' : theme);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [status, setStatus] = useState('loading'); // loading | anonymous | authenticated
+  // Whoever signs in next may be somebody else: the guards do not keep the page for them.
+  const [loggedOut, setLoggedOut] = useState(false);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { colorScheme, setColorScheme } = useMantineColorScheme();
@@ -37,6 +39,7 @@ export function AuthProvider({ children }) {
     setAccessToken(session.access_token);
     setUser(session.user);
     setStatus('authenticated');
+    setLoggedOut(false);
   }, []);
 
   const signOut = useCallback(() => {
@@ -85,13 +88,16 @@ export function AuthProvider({ children }) {
     };
   }, [signIn]);
 
-  // A session the server ended (expired, revoked, deleted account): back to the login page.
+  // A session the server ended (expired, revoked, deleted account): back to the login page. Without
+  // one to begin with, nobody is moved: the guards send to it, and /activate needs no session.
+  const endSession = useEffectEvent(() => {
+    const wasSignedIn = status === 'authenticated';
+    signOut();
+    if (wasSignedIn) navigate('/login', { replace: true });
+  });
   useEffect(() => {
-    onSessionEnd(() => {
-      signOut();
-      navigate('/login', { replace: true });
-    });
-  }, [navigate, signOut]);
+    onSessionEnd(() => endSession());
+  }, []);
 
   // The user's saved preferences win over this browser's once they are known, and again whenever
   // the saved value changes. Keyed on the saved values only: a choice made in a menu applies at once
@@ -125,6 +131,16 @@ export function AuthProvider({ children }) {
       return result;
     };
 
+    // The first administrator, over the password of the server's `.env`.
+    const setUp = async (body) => signIn(await api('/auth/setup', { method: 'POST', body }));
+
+    // From the link of an email. Somebody else may be signed in here: nothing of theirs stays.
+    const choosePassword = async (body) => {
+      const session = await api('/auth/password-link', { method: 'POST', body });
+      queryClient.clear();
+      signIn(session);
+    };
+
     const updateProfile = async (changes) => {
       const updated = await api('/auth/me', { method: 'PATCH', body: changes });
       setUser(updated);
@@ -150,6 +166,7 @@ export function AuthProvider({ children }) {
       } catch {
         // Offline or server error: the local session ends anyway; the cookie expires on its own.
       }
+      setLoggedOut(true);
       signOut();
       navigate('/login', { replace: true });
     };
@@ -157,9 +174,12 @@ export function AuthProvider({ children }) {
     return {
       user,
       status,
+      loggedOut,
       isNew: Boolean(user && !user.first_name && !user.last_name),
       loginStart,
       loginVerify,
+      setUp,
+      choosePassword,
       updateProfile,
       changePassword,
       savePin,
@@ -167,7 +187,7 @@ export function AuthProvider({ children }) {
       markPin,
       logout,
     };
-  }, [user, status, signIn, signOut, navigate]);
+  }, [user, status, loggedOut, signIn, signOut, navigate, queryClient]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

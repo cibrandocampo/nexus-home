@@ -44,7 +44,7 @@ export function ErrorAlert({ error }) {
 }
 
 function roleOptions(t) {
-  return ['none', 'user', 'admin'].map((value) => ({ value, label: t(`roles.${value}`) }));
+  return ['user', 'admin'].map((value) => ({ value, label: t(`roles.${value}`) }));
 }
 
 // Create (no `user`) or edit (`user`) an account.
